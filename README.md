@@ -29,13 +29,16 @@ Mobile motion and immersive VR support depend on the browser and device. Motion 
 
 ## The world
 
-The Wilds is a deterministic, procedurally generated landscape of rocky hills, canyons, cliffs, varied braided arches, and angular underground chambers connected to surface openings. A density field combines fractal surface detail and cave volumes; marching cubes extracts nearby chunks on a Web Worker. Scattered rocks share one instanced mesh, and a lower-detail horizon includes the same arches. Nearby chunks are prefetched in the direction of travel, retained briefly when leaving the area, and faded as they enter or leave view. Pilots see the same base world without transferring terrain over the network.
+The Wilds is a deterministic, procedurally generated landscape of mossy stone spires, interwoven arches, and underground chambers connected to surface openings. A density field combines fractal surface detail and cave volumes; marching cubes extracts nearby chunks on a Web Worker. Scattered rocks, cave formations, and mineral accents share one instanced mesh, while a lower-detail horizon represents the same landmarks. A local cloud panorama and world-space stone detail have procedural fallbacks. Nearby chunks are prefetched in the direction of travel, retained briefly when leaving the area, and faded as they enter or leave view. Pilots see the same base world without transferring terrain over the network.
 
 There is no fixed flight boundary, and chunks use local coordinates to improve precision at a distance. The world is not mathematically infinite: JavaScript floating-point precision and the relay's numeric safety limit ultimately constrain very large coordinates, and procedural patterns can repeat.
 
 The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Collision detection is not implemented. Performance and VR comfort still need testing on physical mobile devices.
 
-The field, mesher, worker, and A-Frame component are separate modules. After changing the field or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.
+The field, formation geometry, mesher, worker, materials, atmosphere, lighting, and A-Frame component are separate modules. After changing the field, formations, or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.
+
+The cloud panorama is a resized conversion of [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, provided by Poly Haven under CC0.
+The stone-detail texture is a resized version of [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) by Amal Kumar, also provided under CC0.
 
 ### World Settings
 
@@ -43,10 +46,13 @@ Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and re
 
 - `terrainDetailAmplitude`, `terrainDetailOctaves`, and `terrainDetailScale` control surface detail; `terrainBumpHeight` and `terrainBumpScale` control larger bumps. `caveDetailAmplitude`, `caveDetailScale`, and `caveAngularity` control cave-wall relief and angularity. Try 0–5 octaves and angularity from 0 to 1; more detail costs generation time.
 - `rockSpacing`, `rockChance`, `largeRockChance`, `rockSize`, and `rockMaxSlope` control the scattered rocks. The chance values range from 0 to 1; `maxVisibleRocks` limits the shared instance budget.
+- `mossSpacing`, `mossChance`, and `mossSize` control the small mossy ground clusters, which share that same instance budget.
 - `cliffHeight`, `mountainHeight`, `caveGridSpacing`, and `caveRadiusScale` control the landscape and cave dimensions. Smaller positive cave spacing produces more cave networks.
+- `spireSpacing`, `spireHeight`, `spireChance`, and `spireKnotChance` control the tall stone landmarks. `caveChamberRadius`, `caveRibChance`, `caveFormationsPerChunk`, `caveFormationChance`, and `caveCrystalChance` control the underground formations.
 - `archGridSpacing`, `archChance`, `archTwist`, `archThicknessScale`, and `archThicknessVariation` control arch frequency and shape. Smaller spacing produces more arches; keep it at least 160. `archTwist` of 0 produces simpler loops, and thickness variation from 0 to 1 changes the range of sizes.
 - `caveEntranceChance` controls entrance frequency from 0 to 1; `landmarkSpacing` controls the spacing of major landmarks.
 - `cellsPerChunk` controls near-mesh resolution. `visibleChunkRadius`, `prefetchChunkRadius`, `retainChunkRadius`, their vertical counterparts, `prefetchAheadChunks`, `chunkFadeMilliseconds`, and `horizonChunkRadius` control streaming. Keep visible < prefetch < retain, and keep the horizon larger than the prefetch radius. Higher values increase memory and generation costs.
+- `maxPixelRatio` caps non-immersive rendering density for high-DPI devices. Immersive VR rendering remains under the browser's control.
 
 The prefetch and fade system reduces visible loading during ordinary flight, but rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface is an approximation; cave openings and small details resolve as detailed chunks arrive.
 

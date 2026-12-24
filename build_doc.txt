@@ -46,3 +46,48 @@ cave system. We won't worry about texturing just yet.
 We just need a vast, procedural, performant, finely detailed
 and interesting underground environment. As this is developed,
  make squaresproject is modular (separate js files etc).
+
+## future developed
+
+0 ui too low when toggled
+
+0 right and left roll toggle both used? Some confusion over this.
+
+0 collisions with landscape. Sliding when in contact.
+
+0 Sky and land textures terrible. Think
+on better solutions.
+
+0 deeper idea for aesthetic experience:
+goal to create a surreal 80s feeling
+like Labyrinth gives me watching the
+fire creatures: darkness, creatures,
+the atmospheric, other-worldly music.
+
+0 boids. droids. Oh, could be 'blit bots' -- cubes or
+something like, simple and small, intriguing.
+
+0 very atmospheric lighting.
+
+0 gradual variation and organisation into biomes.
+
+0 infrastructure for tube transport or something like.
+
+0 system for avatar creation and organisation to avoid
+doubling up at start.
+
+0 multiplayer ability to find other players easily.
+Perhaps minimap screen; can cycle through
+other subjects to be directed to.
+
+0 begin by sliding down great slope?
+
+0 interactivity -- gaze buttons. What mechanisms
+and landscape-interactivity can we develop?
+
+0 number mines. Very tacticle flying through
+strings and streams of meaningful numbers.
+
+0 Perhaps create some intricate and grand 
+3D assets in Grok. For use to boost performance also.
+

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, rockAt, landmarkArchAt, naturalArchAt } = require('../cave-field');
+const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt } = require('../cave-field');
+const { strandAt } = require('../formation-field');
 
 test('surface, caverns and openings are deterministic at distant coordinates', () => {
   for (const index of [-100, -1, 0, 1, 100]) {
@@ -51,9 +52,26 @@ test('terrain detail configuration changes a repeatable landscape', () => {
   }
 });
 
+test('procedural spires are deterministic and add substantial elevation', () => {
+  const original = { spireChance: config.spireChance, spireHeight: config.spireHeight };
+  try {
+    config.spireChance = 1;
+    const spire = spireAt(0, 0);
+    const tall = surfaceHeight(spire.x, spire.z);
+    config.spireHeight = 0;
+    const base = surfaceHeight(spire.x, spire.z);
+    assert.ok(tall - base > 100);
+    assert.deepEqual(spireAt(2, -3), spireAt(2, -3));
+  } finally {
+    Object.assign(config, original);
+  }
+});
+
 test('cave angularity changes rock profiles deterministically', () => {
   const original = config.caveAngularity;
+  const originalRibs = config.caveRibChance;
   try {
+    config.caveRibChance = 0;
     config.caveAngularity = 0;
     const rounded = baseDensity(24, -77, 42);
     config.caveAngularity = 0.9;
@@ -62,6 +80,7 @@ test('cave angularity changes rock profiles deterministically', () => {
     assert.equal(angular, baseDensity(24, -77, 42));
   } finally {
     config.caveAngularity = original;
+    config.caveRibChance = originalRibs;
   }
 });
 
@@ -84,6 +103,21 @@ test('arch thickness varies deterministically between landmarks', () => {
   assert.equal(landmarks[4], landmarkArchAt(4).thickness);
 });
 
+test('cave ribs add stone while preserving the chamber center', () => {
+  const original = config.caveRibChance;
+  try {
+    config.caveRibChance = 1;
+    const rib = caveRibAt(0, 0, 0);
+    const point = strandAt(rib, 0, 0, config.archTwist, config.archThicknessScale);
+    assert.ok(baseDensity(point.x, point.y, point.z) > 0);
+    assert.ok(baseDensity(0, -100, 0) < 0);
+    config.caveRibChance = 0;
+    assert.ok(baseDensity(point.x, point.y, point.z) < 0);
+  } finally {
+    config.caveRibChance = original;
+  }
+});
+
 test('rock scatter is deterministic and includes varied sizes', () => {
   const rocks = [];
   for (let x = -5; x <= 5; x++) {
@@ -95,6 +129,19 @@ test('rock scatter is deterministic and includes varied sizes', () => {
   assert.ok(rocks.length > 10);
   assert.ok(Math.max(...rocks.map((rock) => rock.scaleX)) > Math.min(...rocks.map((rock) => rock.scaleX)) * 2);
   assert.deepEqual(rockAt(1, 2), rockAt(1, 2));
+});
+
+test('moss scatter is deterministic and can be disabled', () => {
+  const original = config.mossChance;
+  try {
+    config.mossChance = 1;
+    assert.deepEqual(mossAt(1, -2), mossAt(1, -2));
+    assert.equal(mossAt(1, -2).moss, true);
+    config.mossChance = 0;
+    assert.equal(mossAt(1, -2), null);
+  } finally {
+    config.mossChance = original;
+  }
 });
 
 test('feature controls change arches and cave entrances', () => {

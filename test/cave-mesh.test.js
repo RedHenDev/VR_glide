@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { buildChunk, buildHorizon } = require('../cave-mesh');
-const { config, baseDensity, landmarkArchAt, surfaceHeight } = require('../cave-field');
+const { config, baseDensity, landmarkArchAt, spireKnotAt, surfaceHeight } = require('../cave-field');
+const { strandAt, knotStrandAt, knotStrandRadius } = require('../formation-field');
 
 test('marching cubes produces deterministic bounded chunk geometry', () => {
   const first = buildChunk([0, 0, 0], 96, 12);
@@ -74,7 +75,7 @@ test('distant terrain is deterministic and leaves the nearby surface to detailed
   assert.deepEqual(first, second);
   assert.ok(first.indices.length > 0);
   assert.deepEqual(first.origin, [-768, 0, -768]);
-  assert.ok(first.positions.length / 3 < 20000);
+  assert.ok(first.positions.length / 3 < 40000);
 });
 
 test('distant arches follow the same configured shape as detailed terrain', () => {
@@ -84,13 +85,34 @@ test('distant arches follow the same configured shape as detailed terrain', () =
     const withArches = buildHorizon([0, 0, 0], 96);
     const arch = landmarkArchAt(0);
     const angle = 0.7;
-    const bend = config.archTwist * (0.17 * Math.sin(angle * 3 + arch.phase) + 0.06 * Math.sin(angle * 7 - arch.phase));
-    const weave = config.archTwist * 16 * Math.sin(angle * 2 + arch.phase);
-    assert.ok(baseDensity(arch.x + Math.cos(angle) * arch.radiusX * (1 + bend), arch.y + Math.sin(angle) * arch.radiusY * (1 + bend), arch.z + weave) > 0);
+    const point = strandAt(arch, angle, 0, config.archTwist, config.archThicknessScale);
+    assert.ok(baseDensity(point.x, point.y, point.z) > 0);
     config.archChance = 0;
     const withoutArches = buildHorizon([0, 0, 0], 96);
     assert.ok(withArches.positions.length > withoutArches.positions.length);
   } finally {
     config.archChance = original;
+  }
+});
+
+test('distant stone knots match the detailed density field', () => {
+  const original = config.spireKnotChance;
+  try {
+    config.spireKnotChance = 1;
+    const knot = spireKnotAt(0, 0);
+    const point = knotStrandAt(knot, 0.5, 0);
+    assert.ok(baseDensity(point.x, point.y, point.z) > 0);
+    const horizon = buildHorizon([0, 0, 0], 96);
+    const expectedX = point.x - horizon.origin[0] + knotStrandRadius(knot, 0.5, 0);
+    const expectedZ = point.z - horizon.origin[2];
+    let found = false;
+    for (let index = 0; index < horizon.positions.length; index += 3) {
+      if (Math.abs(horizon.positions[index] - expectedX) < 0.01 && Math.abs(horizon.positions[index + 1] - point.y) < 0.01 && Math.abs(horizon.positions[index + 2] - expectedZ) < 0.01) { found = true; break; }
+    }
+    assert.ok(found);
+    config.spireKnotChance = 0;
+    assert.ok(baseDensity(point.x, point.y, point.z) < 0);
+  } finally {
+    config.spireKnotChance = original;
   }
 });

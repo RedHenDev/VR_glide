@@ -1,5 +1,8 @@
 const { marchingCubes } = require('isosurface');
-const { config, createField, surfaceHeight, rockAt, landmarkArchAt, naturalArchAt } = require('./cave-field');
+const { config, createField, surfaceHeight, rockAt, mossAt, landmarkArchAt, naturalArchAt, spireKnotAt } = require('./cave-field');
+const { strandCount, strandAt, knotStrandAt, knotStrandEnd, knotStrandRadius } = require('./formation-field');
+const { caveFormations } = require('./cave-formations');
+const { weldVertices } = require('./geometry-utils');
 
 function buildChunk(origin, size, cells, edits = []) {
   const field = createField();
@@ -25,33 +28,35 @@ function buildChunk(origin, size, cells, edits = []) {
     const localZ = Math.round((z - origin[2]) * cells / size);
     return samples[localX + stride * (localY + stride * localZ)];
   }, [origin, origin.map((value) => value + extent)]);
-  const positions = new Float32Array(mesh.positions.length * 3);
-  const indices = new Uint32Array(mesh.cells.length * 3);
-  mesh.positions.forEach((position, index) => positions.set(position.map((value, axis) => value - origin[axis]), index * 3));
-  mesh.cells.forEach((cell, index) => indices.set(cell, index * 3));
+  const { positions, indices } = weldVertices(mesh, origin);
   const rocks = [];
-  const firstX = Math.floor(origin[0] / config.rockSpacing);
-  const lastX = Math.floor((origin[0] + size) / config.rockSpacing);
-  const firstZ = Math.floor(origin[2] / config.rockSpacing);
-  const lastZ = Math.floor((origin[2] + size) / config.rockSpacing);
-  for (let gridX = firstX; gridX <= lastX; gridX++) {
-    for (let gridZ = firstZ; gridZ <= lastZ; gridZ++) {
-      const rock = rockAt(gridX, gridZ);
-      if (!rock || rock.x < origin[0] || rock.x >= origin[0] + size || rock.z < origin[2] || rock.z >= origin[2] + size) continue;
-      if (rock.ground < origin[1] || rock.ground >= origin[1] + size || field.sample(rock.x, rock.ground - 1, rock.z, rock.ground) <= 0) continue;
-      const sampleRadius = Math.max(3, Math.min(rock.scaleX, rock.scaleZ) * 0.5);
-      const slopeX = (surfaceHeight(rock.x + sampleRadius, rock.z) - surfaceHeight(rock.x - sampleRadius, rock.z)) / (2 * sampleRadius);
-      const slopeZ = (surfaceHeight(rock.x, rock.z + sampleRadius) - surfaceHeight(rock.x, rock.z - sampleRadius)) / (2 * sampleRadius);
-      if (Math.hypot(slopeX, slopeZ) > config.rockMaxSlope) continue;
-      rocks.push(rock);
+  const scatter = (spacing, create) => {
+    const firstX = Math.floor(origin[0] / spacing);
+    const lastX = Math.floor((origin[0] + size) / spacing);
+    const firstZ = Math.floor(origin[2] / spacing);
+    const lastZ = Math.floor((origin[2] + size) / spacing);
+    for (let gridX = firstX; gridX <= lastX; gridX++) {
+      for (let gridZ = firstZ; gridZ <= lastZ; gridZ++) {
+        const rock = create(gridX, gridZ);
+        if (!rock || rock.x < origin[0] || rock.x >= origin[0] + size || rock.z < origin[2] || rock.z >= origin[2] + size) continue;
+        if (rock.ground < origin[1] || rock.ground >= origin[1] + size || field.sample(rock.x, rock.ground - 1, rock.z, rock.ground) <= 0) continue;
+        const sampleRadius = Math.max(3, Math.min(rock.scaleX, rock.scaleZ) * 0.5);
+        const slopeX = (surfaceHeight(rock.x + sampleRadius, rock.z) - surfaceHeight(rock.x - sampleRadius, rock.z)) / (2 * sampleRadius);
+        const slopeZ = (surfaceHeight(rock.x, rock.z + sampleRadius) - surfaceHeight(rock.x, rock.z - sampleRadius)) / (2 * sampleRadius);
+        if (Math.hypot(slopeX, slopeZ) > config.rockMaxSlope) continue;
+        rocks.push(rock);
+      }
     }
-  }
+  };
+  scatter(config.rockSpacing, rockAt);
+  scatter(config.mossSpacing, mossAt);
+  rocks.push(...caveFormations(positions, indices, origin, field));
   return { positions, indices, rocks };
 }
 
 function buildHorizon(center, size) {
   const radius = config.horizonChunkRadius;
-  const divisions = 4;
+  const divisions = 6;
   const cells = (radius * 2 + 1) * divisions;
   const step = size / divisions;
   const origin = [(center[0] - radius) * size, 0, (center[2] - radius) * size];
@@ -84,17 +89,15 @@ function buildHorizon(center, size) {
     if (!arch.enabled || arch.x < origin[0] - horizontalMargin || arch.x > origin[0] + cells * step + horizontalMargin || arch.z < origin[2] - depthMargin || arch.z > origin[2] + cells * step + depthMargin) return;
     const segments = 24;
     const sides = 5;
-    for (let strand = 0; strand < 2; strand++) {
+    for (let strand = 0; strand < strandCount; strand++) {
       const start = positions.length / 3;
       for (let segment = 0; segment <= segments; segment++) {
         const angle = segment / segments * Math.PI * 2;
-        const bend = config.archTwist * (0.17 * Math.sin(angle * 3 + arch.phase) + 0.06 * Math.sin(angle * 7 - arch.phase));
-        const weave = config.archTwist * 16 * Math.sin(angle * 2 + arch.phase);
-        const strandRadius = arch.thickness * config.archThicknessScale * (strand ? 0.7 : 1);
+        const point = strandAt(arch, angle, strand, config.archTwist, config.archThicknessScale);
         for (let side = 0; side <= sides; side++) {
           const section = side / sides * Math.PI * 2;
-          const radius = 1 + (strand ? -bend * 0.8 : bend) + strandRadius * Math.cos(section) / arch.radiusY;
-          positions.push(arch.x - origin[0] + Math.cos(angle) * arch.radiusX * radius, arch.y + Math.sin(angle) * arch.radiusY * radius, arch.z - origin[2] + (strand ? -weave : weave) + strandRadius * Math.sin(section));
+          const radial = point.thickness * Math.cos(section);
+          positions.push(point.x - origin[0] + Math.cos(angle) * arch.radiusX / arch.radiusY * radial, point.y + Math.sin(angle) * radial, point.z - origin[2] + point.thickness * Math.sin(section));
           colors.push(1, 1, 1, 1);
         }
       }
@@ -116,6 +119,38 @@ function buildHorizon(center, size) {
   const lastArchZ = Math.ceil((origin[2] + cells * step) / config.archGridSpacing);
   for (let x = firstArchX; x <= lastArchX; x++) {
     for (let z = firstArchZ; z <= lastArchZ; z++) addArch(naturalArchAt(x, z));
+  }
+  const firstSpireX = Math.floor((origin[0] - 160) / config.spireSpacing);
+  const lastSpireX = Math.ceil((origin[0] + cells * step) / config.spireSpacing);
+  const firstSpireZ = Math.floor((origin[2] + 140) / config.spireSpacing);
+  const lastSpireZ = Math.ceil((origin[2] + cells * step + 300) / config.spireSpacing);
+  for (let gridX = firstSpireX; gridX <= lastSpireX; gridX++) {
+    for (let gridZ = firstSpireZ; gridZ <= lastSpireZ; gridZ++) {
+      const knot = spireKnotAt(gridX, gridZ);
+      if (!knot.enabled || knot.x < origin[0] - 90 || knot.x > origin[0] + cells * step + 90 || knot.z < origin[2] - 90 || knot.z > origin[2] + cells * step + 90) continue;
+      const segments = 20;
+      const sides = 5;
+      for (let strand = 0; strand < strandCount; strand++) {
+        const start = positions.length / 3;
+        const end = knotStrandEnd(knot, strand);
+        for (let segment = 0; segment <= segments; segment++) {
+          const progress = segment / segments * end;
+          const point = knotStrandAt(knot, progress, strand);
+          const strandRadius = knotStrandRadius(knot, progress, strand);
+          for (let side = 0; side <= sides; side++) {
+            const angle = side / sides * Math.PI * 2;
+            positions.push(point.x - origin[0] + Math.cos(angle) * strandRadius, point.y, point.z - origin[2] + Math.sin(angle) * strandRadius);
+            colors.push(1, 1, 1, 1);
+          }
+        }
+        for (let segment = 0; segment < segments; segment++) {
+          for (let side = 0; side < sides; side++) {
+            const index = start + segment * (sides + 1) + side;
+            indices.push(index, index + sides + 1, index + 1, index + 1, index + sides + 1, index + sides + 2);
+          }
+        }
+      }
+    }
   }
   return { origin, positions: new Float32Array(positions), colors: new Float32Array(colors), indices: new Uint32Array(indices) };
 }

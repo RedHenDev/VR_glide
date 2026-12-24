@@ -1,25 +1,38 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.GlideCaveField = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./formation-field'));
+  else root.GlideCaveField = factory(root.GlideFormations);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (formations) {
   const WORLD_CONFIG = {
     seed: 0,
-    terrainDetailAmplitude: 7,
+    terrainDetailAmplitude: 9,
     terrainDetailOctaves: 3,
     terrainDetailScale: 38,
-    terrainBumpHeight: 28,
+    terrainBumpHeight: 34,
     terrainBumpScale: 65,
     rockSpacing: 30,
     rockChance: 0.7,
     largeRockChance: 0.22,
     rockSize: 5,
     rockMaxSlope: 0.8,
+    mossSpacing: 24,
+    mossChance: 0.58,
+    mossSize: 2.4,
     maxVisibleRocks: 600,
+    maxPixelRatio: 1.5,
     cliffHeight: 72,
     mountainHeight: 45,
+    spireSpacing: 340,
+    spireHeight: 190,
+    spireChance: 0.8,
+    spireKnotChance: 0.7,
     caveDetailAmplitude: 10,
     caveDetailScale: 22,
     caveAngularity: 0.9,
+    caveFormationsPerChunk: 3,
+    caveFormationChance: 0.35,
+    caveCrystalChance: 0.18,
+    caveRibChance: 0.8,
+    caveChamberRadius: 85,
     caveGridSpacing: 360,
     caveEntranceChance: 1,
     caveRadiusScale: 1,
@@ -69,6 +82,28 @@
     return 32 * Math.sin(z * 0.003) + 14 * Math.sin(z * 0.009);
   }
 
+  function spireAt(gridX, gridZ) {
+    return {
+      x: gridX * WORLD_CONFIG.spireSpacing + 85 + 42 * (hash(gridX + 719, gridZ + 431) - 0.5),
+      z: gridZ * WORLD_CONFIG.spireSpacing - 220 + 42 * (hash(gridX - 229, gridZ + 601) - 0.5),
+      radius: 65 + 22 * hash(gridX + 59, gridZ + 89),
+      height: WORLD_CONFIG.spireHeight * (0.7 + 0.6 * hash(gridX + 167, gridZ - 193)),
+      enabled: hash(gridX + 317, gridZ + 727) < WORLD_CONFIG.spireChance
+    };
+  }
+
+  function spireKnotAt(gridX, gridZ) {
+    const spire = spireAt(gridX, gridZ);
+    return {
+      x: spire.x, y: surfaceHeight(spire.x, spire.z) - 110, z: spire.z,
+      radius: 35 + 12 * hash(gridX + 929, gridZ + 223),
+      height: 155 + 45 * hash(gridX + 937, gridZ - 227),
+      thickness: 14 + 5 * hash(gridX + 941, gridZ + 239),
+      phase: hash(gridX + 947, gridZ - 241) * Math.PI * 2,
+      enabled: spire.enabled && (gridX === 0 && gridZ === 0 ? 0 : hash(gridX + 953, gridZ + 251)) < WORLD_CONFIG.spireKnotChance
+    };
+  }
+
   function surfaceHeight(x, z) {
     const distance = Math.abs(x - canyonCenter(z));
     const cliffs = WORLD_CONFIG.cliffHeight * smoothstep(34, 88, distance);
@@ -81,10 +116,22 @@
     }
     const mountains = WORLD_CONFIG.mountainHeight * Math.pow(Math.max(0, noise(x / 240 + 5, z / 240 - 7) + 0.35), 1.4);
     const bumps = WORLD_CONFIG.terrainBumpHeight * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.terrainBumpScale + 17, z / WORLD_CONFIG.terrainBumpScale - 23) + 0.2), 1.7);
-    const mainTerrain = -8 + cliffs + broad + ridges + detail + mountains + bumps;
+    const spireX = Math.round((x - 85) / WORLD_CONFIG.spireSpacing);
+    const spireZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
+    const spire = spireAt(spireX, spireZ);
+    let spires = 0;
+    if (spire.enabled && Math.abs(x - spire.x) < spire.radius && Math.abs(z - spire.z) < spire.radius) {
+      const dx = (x - spire.x) / spire.radius;
+      const dz = (z - spire.z) / spire.radius;
+      const core = Math.max(0, 1 - Math.hypot(dx * 1.1, dz));
+      const shoulder = Math.max(0, 1 - Math.hypot((dx + 0.37) * 1.9, (dz - 0.16) * 1.7));
+      const crest = 0.75 + 0.65 * Math.abs(noise(x / 19, z / 19));
+      spires = spire.height * Math.max(Math.pow(core, 1.45) * crest, Math.pow(shoulder, 1.2) * 0.55);
+    }
+    const mainTerrain = -8 + cliffs + broad + ridges + detail + mountains + bumps + spires;
     const branchIndex = Math.round(z / 620);
     const branchCenter = branchIndex * 620 + 55 * Math.sin(x * 0.004 + branchIndex);
-    const sideCanyon = -3 + 75 * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps;
+    const sideCanyon = -3 + 75 * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps + spires;
     return Math.min(mainTerrain, sideCanyon);
   }
 
@@ -111,18 +158,13 @@
     };
   }
 
-  function braidedArch(x, y, z, centerX, centerY, centerZ, radiusX, radiusY, thickness, phase) {
-    thickness *= WORLD_CONFIG.archThicknessScale;
-    const horizontal = (x - centerX) / radiusX;
-    const vertical = (y - centerY) / radiusY;
-    const angle = Math.atan2(vertical, horizontal);
-    const radius = Math.hypot(horizontal, vertical);
-    const twist = WORLD_CONFIG.archTwist;
-    const bend = twist * (0.17 * Math.sin(angle * 3 + phase) + 0.06 * Math.sin(angle * 7 - phase));
-    const weave = twist * 16 * Math.sin(angle * 2 + phase);
-    const first = thickness - Math.hypot((radius - 1 - bend) * radiusY, z - centerZ - weave);
-    const second = thickness * 0.7 - Math.hypot((radius - 1 + bend * 0.8) * radiusY, z - centerZ + weave);
-    return Math.max(first, second);
+  function mossAt(gridX, gridZ) {
+    if (hash(gridX + 1009, gridZ - 997) >= WORLD_CONFIG.mossChance) return null;
+    const x = (gridX + hash(gridX + 1013, gridZ - 991)) * WORLD_CONFIG.mossSpacing;
+    const z = (gridZ + hash(gridX - 983, gridZ + 1019)) * WORLD_CONFIG.mossSpacing;
+    const ground = surfaceHeight(x, z);
+    const size = WORLD_CONFIG.mossSize * (0.7 + 0.8 * hash(gridX + 1021, gridZ + 1031));
+    return { x, y: ground - size * 0.12, z, ground, scaleX: size * 1.4, scaleY: size * 0.65, scaleZ: size, rotation: hash(gridX + 1033, gridZ - 1039) * Math.PI * 2, shade: 0.65 + 0.4 * hash(gridX + 1049, gridZ + 1051), moss: true };
   }
 
   function caveRotation(phase) {
@@ -161,6 +203,12 @@
     return { x, y: surfaceHeight(x, z) + 2, z, radiusX: radius, radiusY: radius * 1.1, thickness, phase: hash(gridX, gridZ + 39) * Math.PI * 2, enabled: hash(gridX + 113, gridZ - 53) < WORLD_CONFIG.archChance };
   }
 
+  function caveRibAt(gridX, gridZ, index) {
+    const x = gridX * WORLD_CONFIG.caveGridSpacing + 12 * (hash(gridX + 811, gridZ + index) - 0.5);
+    const z = gridZ * WORLD_CONFIG.caveGridSpacing + (index === 0 ? -18 : 20);
+    return { x, y: -110, z, radiusX: 68, radiusY: 65, thickness: 7 + 4 * hash(gridX + index, gridZ + 547), phase: hash(gridX + 823, gridZ + index) * Math.PI * 2, enabled: hash(gridX + 853, gridZ + index) < WORLD_CONFIG.caveRibChance };
+  }
+
   function prepareColumn(x, z) {
     const passageX = canyonCenter(z) + 24 * Math.sin(z * 0.007);
     const branchIndex = Math.round(z / 320);
@@ -181,6 +229,17 @@
     const naturalRadius = 35 + 20 * hash(archGridZ, archGridX);
     const landmark = WORLD_CONFIG.archChance > 0 && hash(featureIndex + 317, 41) < WORLD_CONFIG.archChance && Math.abs(z - archZ) < archDepth ? landmarkArchAt(featureIndex) : null;
     const natural = hash(archGridX + 113, archGridZ - 53) < WORLD_CONFIG.archChance && Math.abs(x - naturalX) < naturalRadius * (1 + 0.23 * Math.abs(WORLD_CONFIG.archTwist)) + archDepth && Math.abs(z - naturalZ) < archDepth ? naturalArchAt(archGridX, archGridZ) : null;
+    const ribs = [];
+    if (Math.abs(x - caveX) < 105 && Math.abs(z - caveZ) < 55) {
+      for (let index = 0; index < 2; index++) {
+        const rib = caveRibAt(gridX, gridZ, index);
+        if (rib.enabled && Math.abs(z - rib.z) < 30) ribs.push(rib);
+      }
+    }
+    const spireGridX = Math.round((x - 85) / WORLD_CONFIG.spireSpacing);
+    const spireGridZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
+    const spire = spireAt(spireGridX, spireGridZ);
+    const knot = spire.enabled && Math.abs(x - spire.x) < 90 && Math.abs(z - spire.z) < 90 ? spireKnotAt(spireGridX, spireGridZ) : null;
     return {
       passageX: x - passageX,
       passageY: -88 + 15 * Math.sin(z * 0.004),
@@ -200,7 +259,9 @@
       opening: hash(gridX + 71, gridZ - 19) < WORLD_CONFIG.caveEntranceChance ? Math.hypot(x - caveX, z - caveZ) - (13 + 19 * hash(gridX, gridZ)) : Infinity,
       shaft: hash(featureIndex + 271, 41) < WORLD_CONFIG.caveEntranceChance ? Math.hypot(x - featureX, z - featureZ) - (19 + 10 * hash(featureIndex, 31)) : Infinity,
       landmark,
-      natural
+      natural,
+      ribs,
+      knot
     };
   }
 
@@ -211,7 +272,7 @@
     const chamber = caveChamber(column.chamberX, (y + 95) * 1.05, column.chamberZ) - 65 * WORLD_CONFIG.caveRadiusScale;
     const crossPassage = caveCrossSection(column.crossX, (y + 100) * 1.1, column.crossXRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
     const crossBranch = caveCrossSection(column.crossZ, (y + 100) * 1.1, column.crossZRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
-    const crossChamber = caveChamber(column.crossChamberX, y + 100, column.crossChamberZ) - 58 * WORLD_CONFIG.caveRadiusScale;
+    const crossChamber = caveChamber(column.crossChamberX, y + 100, column.crossChamberZ) - WORLD_CONFIG.caveChamberRadius * WORLD_CONFIG.caveRadiusScale;
     density = Math.min(density, passage, branch, chamber, crossPassage, crossBranch, crossChamber, Math.max(column.opening, -140 - y), Math.max(column.shaft, -110 - y));
 
     if (y < ground - 8 && Math.abs(density) < 20) {
@@ -223,11 +284,16 @@
 
     if (column.landmark) {
       const arch = column.landmark;
-      density = Math.max(density, braidedArch(x, y, z, arch.x, arch.y, arch.z, arch.radiusX, arch.radiusY, arch.thickness, arch.phase));
+      density = Math.max(density, formations.archDensity(arch, x, y, z, WORLD_CONFIG.archTwist, WORLD_CONFIG.archThicknessScale));
     }
     if (column.natural) {
       const arch = column.natural;
-      density = Math.max(density, braidedArch(x, y, z, arch.x, arch.y, arch.z, arch.radiusX, arch.radiusY, arch.thickness, arch.phase));
+      density = Math.max(density, formations.archDensity(arch, x, y, z, WORLD_CONFIG.archTwist, WORLD_CONFIG.archThicknessScale));
+    }
+    if (column.knot && column.knot.enabled) density = Math.max(density, formations.knotDensity(column.knot, x, y, z));
+    if (y < ground - 20) {
+      for (const rib of column.ribs) density = Math.max(density, formations.archDensity(rib, x, y, z, WORLD_CONFIG.archTwist, WORLD_CONFIG.archThicknessScale));
+      density = Math.min(density, Math.max(column.opening, -140 - y), Math.max(column.shaft, -110 - y));
     }
     return density;
   }
@@ -254,5 +320,5 @@
     };
   }
 
-  return { config: WORLD_CONFIG, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, rockAt, landmarkArchAt, naturalArchAt };
+  return { config: WORLD_CONFIG, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });
