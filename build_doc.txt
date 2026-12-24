@@ -1,0 +1,26 @@
+Overview and key principles
+
+-multiplayer via Socket.io or equivalent,
+server hosted on free site (like Glitch).
+
+-A-Frame library (JS) used as framework for
+VR, desktop, and mobile platform, as well
+as 3D rendering (A-Frame uses Three.js).
+
+-1st person perspective in coherently
+designed environment conducive to enjoyable
+flight and exploration (caves, looping rock formations, etc).
+-VR controls for user with google cardboard
+(so, no buttons necessarily) -- z-roll 
+left to toggle engine thrust. Right roll for
+other toggle. Perpahs far-right roll for
+opening menu for further options displayed
+to user on 2D UI in front of them which they
+can select via ray (A-frame has built in
+systems for this).
+
+-First, we need to establish basic foundation
+for project (client side will be hosted on
+github pages).
+
+
