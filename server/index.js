@@ -19,7 +19,7 @@ function createServer() {
     socket.emit('players', Object.fromEntries(players));
 
     socket.on('move', (state) => {
-      if (!state || !validVector(state.position, 10000) || !validVector(state.rotation, 3600)) return;
+      if (!state || !validVector(state.position, Number.MAX_SAFE_INTEGER / 1024) || !validVector(state.rotation, 3600)) return;
       const cleanState = {
         position: { x: state.position.x, y: state.position.y, z: state.position.z },
         rotation: { x: state.rotation.x, y: state.rotation.y, z: state.rotation.z }

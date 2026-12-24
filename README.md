@@ -1,6 +1,6 @@
 # VR Glide
 
-An A-Frame flying world for desktop, mobile, and compatible VR headsets. Fly solo, or connect to a Socket.IO relay to share the sky.
+An A-Frame flying world for desktop, mobile, and compatible VR headsets. Fly solo, or connect to a Socket.IO relay to explore together.
 
 ## Run locally
 
@@ -29,13 +29,30 @@ Mobile motion and immersive VR support depend on the browser and device. Motion 
 
 ## The world
 
-The current landscape combines six floating islands with procedurally shaped hills and folded, fly-through formations. Their layout and shapes are deterministic, so connected pilots see the same world. Geometry is shared or instanced where practical to keep the scene lightweight.
+The Wilds is a deterministic, procedurally generated landscape of rocky hills, canyons, cliffs, varied braided arches, and angular underground chambers connected to surface openings. A density field combines fractal surface detail and cave volumes; marching cubes extracts nearby chunks on a Web Worker. Scattered rocks share one instanced mesh, and a lower-detail horizon includes the same arches. Nearby chunks are prefetched in the direction of travel, retained briefly when leaving the area, and faded as they enter or leave view. Pilots see the same base world without transferring terrain over the network.
 
-This is an initial environment: caves, collision detection, and streamed terrain are not yet implemented. Performance and VR comfort still need testing on physical mobile devices.
+There is no fixed flight boundary, and chunks use local coordinates to improve precision at a distance. The world is not mathematically infinite: JavaScript floating-point precision and the relay's numeric safety limit ultimately constrain very large coordinates, and procedural patterns can repeat.
+
+The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Collision detection is not implemented. Performance and VR comfort still need testing on physical mobile devices.
+
+The field, mesher, worker, and A-Frame component are separate modules. After changing the field or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.
+
+### World Settings
+
+Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and reload the client. All multiplayer clients must use the same settings and seed to see the same world.
+
+- `terrainDetailAmplitude`, `terrainDetailOctaves`, and `terrainDetailScale` control surface detail; `terrainBumpHeight` and `terrainBumpScale` control larger bumps. `caveDetailAmplitude`, `caveDetailScale`, and `caveAngularity` control cave-wall relief and angularity. Try 0–5 octaves and angularity from 0 to 1; more detail costs generation time.
+- `rockSpacing`, `rockChance`, `largeRockChance`, `rockSize`, and `rockMaxSlope` control the scattered rocks. The chance values range from 0 to 1; `maxVisibleRocks` limits the shared instance budget.
+- `cliffHeight`, `mountainHeight`, `caveGridSpacing`, and `caveRadiusScale` control the landscape and cave dimensions. Smaller positive cave spacing produces more cave networks.
+- `archGridSpacing`, `archChance`, `archTwist`, `archThicknessScale`, and `archThicknessVariation` control arch frequency and shape. Smaller spacing produces more arches; keep it at least 160. `archTwist` of 0 produces simpler loops, and thickness variation from 0 to 1 changes the range of sizes.
+- `caveEntranceChance` controls entrance frequency from 0 to 1; `landmarkSpacing` controls the spacing of major landmarks.
+- `cellsPerChunk` controls near-mesh resolution. `visibleChunkRadius`, `prefetchChunkRadius`, `retainChunkRadius`, their vertical counterparts, `prefetchAheadChunks`, `chunkFadeMilliseconds`, and `horizonChunkRadius` control streaming. Keep visible < prefetch < retain, and keep the horizon larger than the prefetch radius. Higher values increase memory and generation costs.
+
+The prefetch and fade system reduces visible loading during ordinary flight, but rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface is an approximation; cave openings and small details resolve as detailed chunks arrive.
 
 ## Deployment
 
-Publish the repository root as a GitHub Pages site. The client is static and loads A-Frame, Socket.IO's browser client, fonts, and icons from CDNs; no build step is required. In a project Pages site, relative asset paths work under the repository subpath.
+Publish the repository root as a GitHub Pages site. The client is static and loads A-Frame, Socket.IO's browser client, fonts, and icons from CDNs. The worker bundle is checked in, so deployment does not require a build step. In a project Pages site, relative asset paths work under the repository subpath.
 
 Deploy the Node relay separately to a host that supports a persistent Node process and WebSocket connections. Set its start command to `npm start`; it listens on the host's `PORT` environment variable. Free hosting availability and sleep policies vary by provider. Configure its public **HTTPS** URL in the client settings, or share a link with `?server=https%3A%2F%2Fyour-relay.example.com`. The setting is stored in the browser. A public HTTPS client cannot connect to an insecure HTTP relay.
 

@@ -37,3 +37,12 @@ hills, imaginative alien formations, perhaps based
 on hexagonal voxels; definitely a sense of 
 breath-taking scale. Definitely not realism:
 we want something 'clean' and 'wonderful'.
+
+0 Let's overhaul the environment. 3D marching
+squares. And perhaps a system that permits on-going
+evolution of forms. Deformations and reformations.
+We want to appear to be inside a vast underground
+cave system. We won't worry about texturing just yet.
+We just need a vast, procedural, performant, finely detailed
+and interesting underground environment. As this is developed,
+ make squaresproject is modular (separate js files etc).

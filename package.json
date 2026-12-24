@@ -4,6 +4,7 @@
   "private": true,
   "description": "A shared, browser-based flying world",
   "scripts": {
+    "build": "esbuild cave-worker-entry.js --bundle --platform=browser --outfile=cave-worker.bundle.js --minify",
     "start": "node server/index.js",
     "test": "node --test"
   },
@@ -11,9 +12,11 @@
     "node": ">=18"
   },
   "dependencies": {
+    "isosurface": "^1.0.0",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "socket.io-client": "^4.8.1"
   }
 }

@@ -22,7 +22,7 @@ test('relays player movement, existing players, and departures', async (context)
   });
 
   await Promise.all([once(first, 'connect'), once(second, 'connect')]);
-  const state = { position: { x: 1, y: 2, z: 3 }, rotation: { x: 4, y: 5, z: 6 } };
+  const state = { position: { x: 50000, y: -300, z: -90000 }, rotation: { x: 4, y: 5, z: 6 } };
   const moved = once(second, 'player-moved');
   first.emit('move', state);
   assert.deepEqual(await moved, { id: first.id, ...state });
