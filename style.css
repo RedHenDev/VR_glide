@@ -131,6 +131,11 @@ a-scene {
   left: 8.8%;
   top: 24%;
   text-shadow: 0 1px 18px rgba(227, 247, 233, 0.3);
+  transition: opacity 0.5s, visibility 0.5s;
+}
+.in-flight .intro {
+  opacity: 0;
+  visibility: hidden;
 }
 .eyebrow {
   font-size: 10px;

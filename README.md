@@ -27,6 +27,12 @@ Open `http://localhost:8000`. Open the settings button and enter `http://localho
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 
+## The world
+
+The current landscape combines six floating islands with procedurally shaped hills and folded, fly-through formations. Their layout and shapes are deterministic, so connected pilots see the same world. Geometry is shared or instanced where practical to keep the scene lightweight.
+
+This is an initial environment: caves, collision detection, and streamed terrain are not yet implemented. Performance and VR comfort still need testing on physical mobile devices.
+
 ## Deployment
 
 Publish the repository root as a GitHub Pages site. The client is static and loads A-Frame, Socket.IO's browser client, fonts, and icons from CDNs; no build step is required. In a project Pages site, relative asset paths work under the repository subpath.
