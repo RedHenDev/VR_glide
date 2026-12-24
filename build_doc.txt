@@ -23,4 +23,17 @@ systems for this).
 for project (client side will be hosted on
 github pages).
 
+0 Basic framework established with testable
+multiplayer across devices.
 
+## Current Dev
+
+0 The environment. We want to first innovate
+a performant, possibly procedural landscape
+that users can explore joyfully. First, let's
+list candidate ideas. Constraints will be
+being able, in the future, to include caves,
+hills, imaginative alien formations, perhaps based
+on hexagonal voxels; definitely a sense of 
+breath-taking scale. Definitely not realism:
+we want something 'clean' and 'wonderful'.
