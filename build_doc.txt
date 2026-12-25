@@ -26,6 +26,18 @@ github pages).
 0 Basic framework established with testable
 multiplayer across devices.
 
+## Running live server etc
+
+Keep all four terminals running and the Mac 
+awake. The relay is public and 
+unauthenticated, so share the link only 
+with people you trust.
+If cloudflared no longer exists, reinstall 
+the temporary client first:
+curl -fL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64.tgz -o /tmp/cloudflared.tgz
+tar -xzf /tmp/cloudflared.tgz -C /tmp
+chmod u+x /tmp/cloudflared
+
 ## Current Dev
 
 0 The environment. We want to first innovate
