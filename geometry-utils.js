@@ -24,4 +24,56 @@ function weldVertices(mesh, origin) {
   return { positions: new Float32Array(positions), indices };
 }
 
-module.exports = { weldVertices };
+function computeVertexNormals(positions, indices) {
+  const normals = new Float32Array(positions.length);
+  for (let index = 0; index < indices.length; index += 3) {
+    const first = indices[index] * 3;
+    const second = indices[index + 1] * 3;
+    const third = indices[index + 2] * 3;
+    const abX = positions[first] - positions[second];
+    const abY = positions[first + 1] - positions[second + 1];
+    const abZ = positions[first + 2] - positions[second + 2];
+    const cbX = positions[third] - positions[second];
+    const cbY = positions[third + 1] - positions[second + 1];
+    const cbZ = positions[third + 2] - positions[second + 2];
+    const normalX = cbY * abZ - cbZ * abY;
+    const normalY = cbZ * abX - cbX * abZ;
+    const normalZ = cbX * abY - cbY * abX;
+    for (const vertex of [first, second, third]) {
+      normals[vertex] += normalX;
+      normals[vertex + 1] += normalY;
+      normals[vertex + 2] += normalZ;
+    }
+  }
+  for (let index = 0; index < normals.length; index += 3) {
+    const length = Math.hypot(normals[index], normals[index + 1], normals[index + 2]) || 1;
+    normals[index] /= length;
+    normals[index + 1] /= length;
+    normals[index + 2] /= length;
+  }
+  return normals;
+}
+
+function computeChunkColors(positions, normals, origin) {
+  const linear = (value) => {
+    value /= 255;
+    return value < 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const rock = [0x8b, 0x89, 0x7f].map(linear);
+  const grass = [0x52, 0x6e, 0x4a].map(linear);
+  const cave = [0x63, 0x79, 0x7c].map(linear);
+  const colors = new Float32Array(positions.length);
+  for (let index = 0; index < positions.length; index += 3) {
+    const worldX = positions[index] + origin[0];
+    const height = positions[index + 1] + origin[1];
+    const worldZ = positions[index + 2] + origin[2];
+    const moss = 0.75 + 0.25 * Math.sin(worldX * 0.036 + Math.sin(worldZ * 0.025));
+    const blend = height < -25 ? 0 : Math.max(0, Math.min(0.82, (Math.abs(normals[index + 1]) - 0.52) * 2.2 * moss));
+    const shade = 0.9 + 0.1 * Math.sin(height * 0.11 + worldX * 0.012 + worldZ * 0.009);
+    const base = height < -25 ? cave : rock;
+    for (let channel = 0; channel < 3; channel++) colors[index + channel] = (base[channel] + (grass[channel] - base[channel]) * blend) * shade;
+  }
+  return colors;
+}
+
+module.exports = { weldVertices, computeVertexNormals, computeChunkColors };

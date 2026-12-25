@@ -1,0 +1,57 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { move } = require('../flight-collision');
+const { baseDensity, surfaceHeight, featureAt } = require('../cave-field');
+
+test('free flight is unchanged and avoids expensive gradients away from terrain', () => {
+  let samples = 0;
+  const result = move({ x: 0, y: 30, z: 0 }, { x: 1, y: 0, z: -1 }, (x, y) => { samples++; return -y; });
+  assert.deepEqual(result.position, { x: 1, y: 30, z: -1 });
+  assert.equal(result.collided, false);
+  assert.ok(samples < 10);
+});
+
+test('slides along the floor without tunnelling through it', () => {
+  let samples = 0;
+  const result = move({ x: 0, y: 4, z: 0 }, { x: 8, y: -8, z: 0 }, (x, y) => { samples++; return -y; }, { radius: 1 });
+  assert.equal(result.collided, true);
+  assert.ok(result.position.y >= 1);
+  assert.ok(result.position.x > 7.5);
+  assert.ok(samples < 500);
+});
+
+test('slides along walls and stops at corners', () => {
+  const result = move({ x: 3, y: 3, z: 0 }, { x: -5, y: -5, z: 4 }, (x, y) => Math.max(-x, -y), { radius: 1 });
+  assert.equal(result.collided, true);
+  assert.ok(result.position.x >= 0.9 && result.position.y >= 0.9);
+  assert.ok(result.position.z > 3.5);
+});
+
+test('recovers from shallow penetration', () => {
+  const result = move({ x: 0, y: 0.6, z: 0 }, { x: 1, y: 0, z: 0 }, (x, y) => -y, { radius: 1 });
+  assert.ok(result.position.y >= 1);
+  assert.ok(result.position.x > 0.9);
+});
+
+test('does not pass through a thin wall between movement samples', () => {
+  const result = move({ x: -4.3, y: 0, z: 0 }, { x: 8, y: 0, z: 2 }, (x) => 0.1 - Math.abs(x), { radius: 1 });
+  assert.equal(result.collided, true);
+  assert.ok(result.position.x <= -1.05);
+  assert.ok(result.position.z > 1.5);
+});
+
+test('slides against the generated landscape', () => {
+  const start = { x: 180, y: surfaceHeight(180, 200) + 8, z: 200 };
+  const result = move(start, { x: 0, y: -16, z: -8 }, baseDensity);
+  assert.equal(result.collided, true);
+  assert.ok(baseDensity(result.position.x, result.position.y, result.position.z) < 0);
+  assert.ok(result.position.z < start.z - 1);
+});
+
+test('allows passage through an open cave entrance', () => {
+  const entrance = featureAt(0);
+  const start = { x: entrance.x, y: entrance.y + 20, z: entrance.z };
+  const result = move(start, { x: 0, y: -120, z: 0 }, baseDensity);
+  assert.ok(result.position.y < entrance.y - 90);
+  assert.ok(baseDensity(result.position.x, result.position.y, result.position.z) < 0);
+});

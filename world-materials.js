@@ -51,11 +51,26 @@
     return texture;
   }
 
-  function addRockDetail(shader, texture, remap) {
+  function addRockDetail(shader, texture, remap, mossTexture) {
     shader.uniforms.geologyMap = texture;
     shader.uniforms.geologyRemap = remap;
+    shader.uniforms.mossMap = mossTexture;
     shader.vertexShader = 'varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngeologyPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;\ngeologyNormal = normalize(mat3(modelMatrix) * objectNormal);');
-    shader.fragmentShader = 'uniform sampler2D geologyMap; uniform vec2 geologyRemap; varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec3 geologyWeights = pow(abs(normalize(geologyNormal)), vec3(4.0));\ngeologyWeights /= max(dot(geologyWeights, vec3(1.0)), 0.0001);\nvec3 geologyUV = geologyPosition * 0.045;\nfloat geology = texture2D(geologyMap, geologyUV.zy).r * geologyWeights.x + texture2D(geologyMap, geologyUV.xz).r * geologyWeights.y + texture2D(geologyMap, geologyUV.xy).r * geologyWeights.z;\ngeology = clamp(geology * geologyRemap.x + geologyRemap.y, 0.0, 1.0);\ndiffuseColor.rgb *= mix(0.58, 1.42, geology);');
+    shader.fragmentShader = 'uniform sampler2D geologyMap; uniform sampler2D mossMap; uniform vec2 geologyRemap; varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  vec3 surfaceNormal = normalize(geologyNormal);
+  vec3 geologyWeights = pow(abs(surfaceNormal), vec3(4.0));
+  geologyWeights /= max(dot(geologyWeights, vec3(1.0)), 0.0001);
+  vec3 geologyUV = geologyPosition * 0.045;
+  float geology = texture2D(geologyMap, geologyUV.zy).r * geologyWeights.x + texture2D(geologyMap, geologyUV.xz).r * geologyWeights.y + texture2D(geologyMap, geologyUV.xy).r * geologyWeights.z;
+  geology = clamp(geology * geologyRemap.x + geologyRemap.y, 0.0, 1.0);
+  float broadStone = texture2D(geologyMap, geologyPosition.xz * 0.009 + vec2(0.17, 0.31)).g;
+  float layering = 0.5 + 0.5 * sin(geologyPosition.y * 0.12 + sin(geologyPosition.x * 0.018) * 1.4 + sin(geologyPosition.z * 0.021));
+  vec3 stoneTint = mix(vec3(0.82, 0.84, 0.8), vec3(1.12, 1.08, 0.98), broadStone);
+  diffuseColor.rgb *= stoneTint * mix(0.76, 1.16, geology) * mix(0.93, 1.04, layering);
+  vec3 mossDetail = texture2D(mossMap, geologyPosition.xz * 0.035).rgb;
+  float moss = smoothstep(0.18, 0.68, abs(surfaceNormal.y)) * (0.35 + 0.65 * smoothstep(0.16, 0.42, mossDetail.g)) * smoothstep(-30.0, -10.0, geologyPosition.y);
+  vec3 mossTint = mix(vec3(0.65, 1.05, 0.65), mossDetail * vec3(1.7, 2.0, 1.5), 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mossTint, moss * 0.7);`);
   }
 
   return { createRockPixels, createRockTexture, addRockDetail };

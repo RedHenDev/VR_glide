@@ -49,14 +49,14 @@ and interesting underground environment. As this is developed,
 
 ## future developed
 
-0 ui too low when toggled
+0 ui too low when toggled in VR
 
 0 right and left roll toggle both used? Some confusion over this.
 
 0 collisions with landscape. Sliding when in contact.
 
 0 Sky and land textures terrible. Think
-on better solutions.
+on deeply and then solve for better solutions.
 
 0 deeper idea for aesthetic experience:
 goal to create a surreal 80s feeling

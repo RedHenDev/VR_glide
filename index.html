@@ -18,6 +18,8 @@
   <script defer src="world-lighting.js"></script>
   <script defer src="cave-field.js"></script>
   <script defer src="streaming-plan.js"></script>
+  <script defer src="flight-controls.js"></script>
+  <script defer src="flight-collision.js"></script>
   <script defer src="cave-world.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -35,7 +37,7 @@
           <a-plane class="gaze-target" data-action="brake" position="0 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="BRAKE" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
           <a-plane class="gaze-target" data-action="reset" position="0.48 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="RESET" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
       </a-entity>
-      <a-entity id="camera" camera look-controls="touchEnabled: true" position="0 0 0">
+      <a-entity id="camera" camera="near: 0.1; far: 3000" look-controls="touchEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
         <a-cursor id="gaze" visible="false" fuse="true" fuse-timeout="1200" raycaster="objects: .gaze-target" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
       </a-entity>
@@ -70,7 +72,7 @@
     <form method="dialog" class="settings-header"><div><span class="eyebrow">FLIGHT SETTINGS</span><h2>Fly together.</h2></div><button class="icon-button" aria-label="Close settings"><i data-lucide="x"></i></button></form>
     <p>Connect to a VR Glide relay to see other pilots in the same sky.</p>
     <form id="server-form"><label for="server-url">MULTIPLAYER SERVER URL</label><div class="server-input"><input id="server-url" type="url" placeholder="https://your-relay.example.com"><button type="submit">CONNECT <i data-lucide="arrow-right"></i></button></div></form>
-    <p class="settings-note">Leave empty for solo flight. In VR, roll left for thrust and right for brake. Return upright between toggles.</p>
+    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles.</p>
   </dialog>
 </body>
 </html>

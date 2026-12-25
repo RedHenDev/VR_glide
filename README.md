@@ -22,8 +22,8 @@ Open `http://localhost:8000`. Open the settings button and enter `http://localho
 ## Controls
 
 - Drag to look; engage thrust with the on-screen button or Space. Flight follows your view.
-- Toggle the air brake with the on-screen button or B. Reset with the reset button or R.
-- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Roll left to toggle thrust or right to toggle the brake; return upright before toggling again. The headset panel also offers gaze-activated controls.
+- Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
+- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Hold a left roll briefly to toggle thrust or a right roll to toggle the brake; return upright before toggling again. The headset panel also offers gaze-activated controls.
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 
@@ -33,12 +33,13 @@ The Wilds is a deterministic, procedurally generated landscape of mossy stone sp
 
 There is no fixed flight boundary, and chunks use local coordinates to improve precision at a distance. The world is not mathematically infinite: JavaScript floating-point precision and the relay's numeric safety limit ultimately constrain very large coordinates, and procedural patterns can repeat.
 
-The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Collision detection is not implemented. Performance and VR comfort still need testing on physical mobile devices.
+The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Flight collides and slides against the procedural terrain; decorative rocks and crystals are not collision objects. Performance and VR comfort still need testing on physical mobile devices.
 
 The field, formation geometry, mesher, worker, materials, atmosphere, lighting, and A-Frame component are separate modules. After changing the field, formations, or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.
 
-The cloud panorama is a resized conversion of [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, provided by Poly Haven under CC0.
+The legacy `sky-clouds.jpg` panorama is a resized conversion of [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, provided by Poly Haven under CC0. The current `sky-painted.jpg` is generated from the procedural sky in `world-atmosphere.js`; run `npm run build:sky` after changing it.
 The stone-detail texture is a resized version of [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) by Amal Kumar, also provided under CC0.
+The moss-detail texture is a resized version of [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel, provided under CC0.
 
 ### World Settings
 
@@ -53,6 +54,7 @@ Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and re
 - `caveEntranceChance` controls entrance frequency from 0 to 1; `landmarkSpacing` controls the spacing of major landmarks.
 - `cellsPerChunk` controls near-mesh resolution. `visibleChunkRadius`, `prefetchChunkRadius`, `retainChunkRadius`, their vertical counterparts, `prefetchAheadChunks`, `chunkFadeMilliseconds`, and `horizonChunkRadius` control streaming. Keep visible < prefetch < retain, and keep the horizon larger than the prefetch radius. Higher values increase memory and generation costs.
 - `maxPixelRatio` caps non-immersive rendering density for high-DPI devices. Immersive VR rendering remains under the browser's control.
+- `collisionRadius` controls the pilot's terrain-clearance radius in metres.
 
 The prefetch and fade system reduces visible loading during ordinary flight, but rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface is an approximation; cave openings and small details resolve as detailed chunks arrive.
 

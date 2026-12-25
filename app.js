@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide */
+/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -14,7 +14,7 @@ let thrust = false;
 let brake = false;
 let speed = 0;
 let socket;
-let rollReady = true;
+const rollController = GlideFlightControls.createRollController();
 let noticeTimer;
 let lastBroadcast = 0;
 
@@ -63,15 +63,23 @@ document.querySelector('#vr-button').addEventListener('click', async () => {
 });
 scene.addEventListener('enter-vr', () => {
   const panel = document.querySelector('#vr-panel');
-  const forward = new THREE.Vector3();
-  camera.object3D.getWorldDirection(forward);
-  const yaw = Math.atan2(-forward.x, -forward.z);
-  panel.object3D.position.set(-Math.sin(yaw) * 1.8, camera.object3D.position.y - 0.5, -Math.cos(yaw) * 1.8);
-  panel.object3D.rotation.y = yaw;
+  scene.object3D.updateMatrixWorld(true);
+  const head = new THREE.Vector3();
+  const headRotation = new THREE.Quaternion();
+  const rigRotation = new THREE.Quaternion();
+  scene.camera.getWorldPosition(head);
+  rig.object3D.worldToLocal(head);
+  scene.camera.getWorldQuaternion(headRotation);
+  rig.object3D.getWorldQuaternion(rigRotation).invert();
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(headRotation).applyQuaternion(rigRotation);
+  const placement = GlideFlightControls.panelPlacement(head, forward);
+  panel.object3D.position.set(placement.position.x, placement.position.y, placement.position.z);
+  panel.object3D.rotation.y = placement.yaw;
+  rollController.reset();
   panel.setAttribute('visible', true);
   document.querySelector('#gaze').setAttribute('visible', true);
 });
-scene.addEventListener('exit-vr', () => { document.querySelector('#vr-panel').setAttribute('visible', false); document.querySelector('#gaze').setAttribute('visible', false); });
+scene.addEventListener('exit-vr', () => { rollController.reset(); document.querySelector('#vr-panel').setAttribute('visible', false); document.querySelector('#gaze').setAttribute('visible', false); });
 
 function removePilots() {
   remotePilots.forEach((pilot) => pilot.remove());
@@ -120,26 +128,56 @@ document.querySelector('#server-form').addEventListener('submit', (event) => {
 serverInput.addEventListener('input', () => serverInput.setCustomValidity(''));
 
 AFRAME.registerComponent('flight-loop', {
-  init() { this.direction = new THREE.Vector3(); this.right = new THREE.Vector3(); this.up = new THREE.Vector3(); this.rotation = new THREE.Euler(); this.quaternion = new THREE.Quaternion(); },
+  init() {
+    this.direction = new THREE.Vector3();
+    this.displacement = new THREE.Vector3();
+    this.headPosition = new THREE.Vector3();
+    this.previousPosition = new THREE.Vector3();
+    this.rotation = new THREE.Euler();
+    this.quaternion = new THREE.Quaternion();
+    this.field = GlideCaveField.createField();
+    this.sampleTerrain = this.field.sample.bind(this.field);
+    this.editRevision = -1;
+    this.collisionOptions = { radius: GlideCaveField.config.collisionRadius };
+  },
   tick(time, delta) {
     if (!delta) return;
     const seconds = Math.min(delta / 1000, 0.05);
-    camera.object3D.getWorldQuaternion(this.quaternion);
+    scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
     const targetSpeed = brake ? 0 : thrust ? 28 : 0;
     speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
-    rig.object3D.position.addScaledVector(this.direction, speed * seconds);
+    if (targetSpeed === 0 && speed < 0.01) speed = 0;
+    const world = document.querySelector('#world').components['cave-world'];
+    let terrainChanged = false;
+    if (world && world.editRevision !== this.editRevision) {
+      this.field = GlideCaveField.createField();
+      world.edits.forEach((edit) => this.field.addEdit(edit));
+      this.sampleTerrain = this.field.sample.bind(this.field);
+      this.editRevision = world.editRevision;
+      terrainChanged = true;
+    }
+    this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
+    this.previousPosition.copy(rig.object3D.position);
+    if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
+      scene.camera.getWorldPosition(this.headPosition);
+      const motion = GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
+      rig.object3D.position.x += motion.position.x - this.headPosition.x;
+      rig.object3D.position.y += motion.position.y - this.headPosition.y;
+      rig.object3D.position.z += motion.position.z - this.headPosition.z;
+      this.collided = motion.collided;
+    } else {
+      this.collided = false;
+    }
+    const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
     const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
     document.querySelector('#altitude').innerHTML = `${Math.round(rig.object3D.position.y)} <small>M</small>`;
-    document.querySelector('#speed').innerHTML = `${String(Math.round(speed)).padStart(2, '0')} <small>M/S</small>`;
+    document.querySelector('#speed').innerHTML = `${String(Math.round(actualSpeed)).padStart(2, '0')} <small>M/S</small>`;
     document.querySelector('#heading').innerHTML = `${compass} <small>${String(Math.round(degrees) % 360).padStart(3, '0')}°</small>`;
     if (scene.is('vr-mode')) {
-      this.right.set(1, 0, 0).applyQuaternion(this.quaternion);
-      this.up.set(0, 1, 0).applyQuaternion(this.quaternion);
-      const roll = Math.atan2(this.right.y, this.up.y) * 180 / Math.PI;
-      if (Math.abs(roll) < 15) rollReady = true;
-      else if (rollReady && Math.abs(roll) > 40 && Math.abs(this.direction.y) < 0.85) { action(roll > 0 ? 'thrust' : 'brake'); rollReady = false; }
+      const gesture = rollController.update(this.quaternion, time);
+      if (gesture) action(gesture);
     }
     if (socket && socket.connected && time - lastBroadcast > 100) {
       this.rotation.setFromQuaternion(this.quaternion, 'YXZ');

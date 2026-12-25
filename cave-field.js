@@ -19,6 +19,7 @@
     mossSize: 2.4,
     maxVisibleRocks: 600,
     maxPixelRatio: 1.5,
+    collisionRadius: 1.5,
     cliffHeight: 72,
     mountainHeight: 45,
     spireSpacing: 340,

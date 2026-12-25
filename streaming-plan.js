@@ -35,5 +35,20 @@
     return distance - config.prefetchAheadChunks * (offset[0] * direction[0] + offset[1] * direction[1] + offset[2] * direction[2]);
   }
 
-  return { desiredChunks, retained, visible, priority };
+  function horizonCoverage(chunks, center, config, pixels) {
+    const width = config.visibleChunkRadius * 2 + 1;
+    const height = config.visibleVerticalRadius * 2 + 1;
+    pixels.fill(0);
+    for (const [key, chunk] of chunks) {
+      if (!chunk.active && !chunk.transition) continue;
+      const coordinates = key.split(',').map(Number);
+      const x = coordinates[0] - center[0] + config.visibleChunkRadius;
+      const y = coordinates[1] - center[1] + config.visibleVerticalRadius;
+      const z = coordinates[2] - center[2] + config.visibleChunkRadius;
+      if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= width) continue;
+      pixels[(x + (z + y * width) * width) * 4] = 255;
+    }
+  }
+
+  return { desiredChunks, retained, visible, priority, horizonCoverage };
 });

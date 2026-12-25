@@ -29,16 +29,20 @@
     const pixels = new Uint8Array(width * height * 4);
     for (let y = 0; y < height; y++) {
       const vertical = y / (height - 1);
-      const horizon = Math.exp(-Math.abs(vertical - 0.51) * 5);
-      const cloudBand = smoothstep(0.13, 0.3, vertical) * (1 - smoothstep(0.53, 0.68, vertical));
+      const elevation = Math.min(1, Math.abs(vertical - 0.5) * 2);
+      const horizon = Math.exp(-Math.abs(vertical - 0.5) * 8);
+      const cloudBand = smoothstep(0.05, 0.2, vertical) * (1 - smoothstep(0.58, 0.72, vertical));
       for (let x = 0; x < width; x++) {
         const horizontal = x / width;
-        const clouds = noise(horizontal * 8, vertical * 8, 8) * 0.55 + noise(horizontal * 16, vertical * 16, 16) * 0.3 + noise(horizontal * 32, vertical * 32, 32) * 0.15;
-        const cloud = smoothstep(0.47, 0.72, clouds) * cloudBand * 0.8;
-        const base = [139 + horizon * 54, 169 + horizon * 43, 182 + horizon * 25];
-        const highlight = [241, 238, 221];
+        const broad = noise(horizontal * 6, vertical * 10, 6);
+        const middle = noise(horizontal * 12, vertical * 22, 12);
+        const fine = noise(horizontal * 24, vertical * 44, 24);
+        const cloud = smoothstep(0.36, 0.64, broad * 0.58 + middle * 0.3 + fine * 0.12) * cloudBand * 0.8;
+        const light = smoothstep(0.28, 0.74, middle * 0.65 + fine * 0.35);
+        const base = [178 - elevation * 48 + horizon * 25, 205 - elevation * 48 + horizon * 12, 208 - elevation * 36 + horizon * 3];
+        const cloudColor = [163 + light * 67 + horizon * 8, 183 + light * 46 + horizon * 3, 180 + light * 39];
         const index = (x + y * width) * 4;
-        for (let channel = 0; channel < 3; channel++) pixels[index + channel] = Math.round(base[channel] * (1 - cloud) + highlight[channel] * cloud);
+        for (let channel = 0; channel < 3; channel++) pixels[index + channel] = Math.round(base[channel] * (1 - cloud) + cloudColor[channel] * cloud);
         pixels[index + 3] = 255;
       }
     }
@@ -59,7 +63,7 @@
     const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: true, transparent: true });
     let disposed = false;
     let fallback = null;
-    const panorama = new THREE.TextureLoader().load('sky-clouds.jpg', (loaded) => {
+    const panorama = new THREE.TextureLoader().load('sky-painted.jpg', (loaded) => {
       if (disposed) { loaded.dispose(); return; }
       if (THREE.SRGBColorSpace) loaded.colorSpace = THREE.SRGBColorSpace;
       loaded.anisotropy = 2;
