@@ -52,7 +52,7 @@
 
   function inscription(parent, texture, position, rotation, width) {
     const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(width || 18, (width || 18) * 0.137),
+      new THREE.PlaneGeometry(width || 18, (width || 18) * 0.156),
       new THREE.MeshBasicMaterial({ map: texture, transparent: false })
     );
     mesh.position.set(position[0], position[1], position[2]);
@@ -126,18 +126,21 @@
   function lincolnImp(materials) {
     const group = new THREE.Group();
     const stone = materials.grey;
-    addMesh(group, new THREE.SphereGeometry(0.55, 10, 8), stone, [0, 0.55, 0], null, [1.15, 0.9, 0.9]);
-    addMesh(group, new THREE.SphereGeometry(0.38, 10, 8), stone, [0.08, 1.12, 0.12]);
-    addMesh(group, new THREE.ConeGeometry(0.12, 0.55, 6), stone, [-0.18, 1.52, 0.05], [0.2, 0, 0.4]);
-    addMesh(group, new THREE.ConeGeometry(0.12, 0.55, 6), stone, [0.32, 1.52, 0.05], [0.2, 0, -0.4]);
-    addMesh(group, new THREE.SphereGeometry(0.16, 8, 6), stone, [-0.28, 1.22, 0.18], null, [0.5, 1.1, 0.4]);
-    addMesh(group, new THREE.SphereGeometry(0.16, 8, 6), stone, [0.38, 1.22, 0.18], null, [0.5, 1.1, 0.4]);
-    addMesh(group, new THREE.SphereGeometry(0.05, 6, 6), materials.obsidian, [-0.04, 1.16, 0.44]);
-    addMesh(group, new THREE.SphereGeometry(0.05, 6, 6), materials.obsidian, [0.2, 1.16, 0.44]);
-    addMesh(group, new THREE.SphereGeometry(0.22, 8, 6), stone, [-0.42, 0.28, 0.18]);
-    addMesh(group, new THREE.SphereGeometry(0.22, 8, 6), stone, [0.38, 0.28, 0.22]);
-    addMesh(group, new THREE.BoxGeometry(0.7, 0.16, 0.16), stone, [0.55, 0.72, 0.28], [0, 0.4, 0.5]);
-    group.scale.setScalar(1.35);
+    addMesh(group, new THREE.SphereGeometry(0.58, 14, 10), stone, [0, 0.52, 0], null, [1.2, 0.92, 0.95]);
+    addMesh(group, new THREE.SphereGeometry(0.42, 14, 10), stone, [0.06, 1.14, 0.14]);
+    addMesh(group, new THREE.SphereGeometry(0.22, 10, 8), stone, [0.1, 1.02, 0.42], null, [0.85, 0.7, 1.1]);
+    addMesh(group, new THREE.ConeGeometry(0.11, 0.62, 7), stone, [-0.2, 1.58, 0.04], [0.15, 0, 0.45]);
+    addMesh(group, new THREE.ConeGeometry(0.11, 0.62, 7), stone, [0.34, 1.58, 0.04], [0.15, 0, -0.45]);
+    addMesh(group, new THREE.SphereGeometry(0.18, 10, 8), stone, [-0.3, 1.26, 0.16], null, [0.45, 1.15, 0.35]);
+    addMesh(group, new THREE.SphereGeometry(0.18, 10, 8), stone, [0.4, 1.26, 0.16], null, [0.45, 1.15, 0.35]);
+    addMesh(group, new THREE.SphereGeometry(0.055, 8, 6), materials.obsidian, [-0.06, 1.18, 0.5]);
+    addMesh(group, new THREE.SphereGeometry(0.055, 8, 6), materials.obsidian, [0.22, 1.18, 0.5]);
+    addMesh(group, new THREE.BoxGeometry(0.22, 0.05, 0.08), stone, [0.08, 1.28, 0.48], [0.2, 0, 0]);
+    addMesh(group, new THREE.SphereGeometry(0.24, 10, 8), stone, [-0.46, 0.26, 0.2]);
+    addMesh(group, new THREE.SphereGeometry(0.24, 10, 8), stone, [0.4, 0.26, 0.24]);
+    addMesh(group, new THREE.BoxGeometry(0.78, 0.14, 0.14), stone, [0.58, 0.74, 0.3], [0, 0.35, 0.55]);
+    addMesh(group, new THREE.ConeGeometry(0.08, 0.42, 6), stone, [-0.18, 0.42, -0.42], [1.1, 0, 0.2]);
+    group.scale.setScalar(1.45);
     return group;
   }
 
@@ -203,6 +206,7 @@
 
     const root = new THREE.Group();
     root.position.set(config.PYRAMID.origin.x, config.PYRAMID.origin.y, config.PYRAMID.origin.z);
+    root.scale.setScalar(config.PYRAMID.scale || 1);
     sceneRoot.add(root);
 
     const interactives = [];
@@ -210,20 +214,23 @@
     const state = logic.createState();
 
     // Plaza, pool, exterior shell
-    addMesh(root, new THREE.CylinderGeometry(config.PYRAMID.plazaRadius, config.PYRAMID.plazaRadius + 4, 3.2, 48), materials.grey, [0, -1.6, 0]);
+    const plazaRadius = config.PYRAMID.plazaRadius / (config.PYRAMID.scale || 1);
+    addMesh(root, new THREE.CylinderGeometry(plazaRadius, plazaRadius + 4, 3.2, 64), materials.grey, [0, -1.6, 0]);
     addMesh(root, new THREE.BoxGeometry(28, 0.35, 18), materials.slate, [0, 0.2, 92]);
-    const pyramidGeo = new THREE.ConeGeometry(config.PYRAMID.halfBase * 1.42, config.PYRAMID.height, 4, 1);
+    const localHalf = config.PYRAMID.halfBase / (config.PYRAMID.scale || 1);
+    const localHeight = config.PYRAMID.height / (config.PYRAMID.scale || 1);
+    const pyramidGeo = new THREE.ConeGeometry(localHalf * 1.42, localHeight, 4, 1);
     materials.cream.side = THREE.DoubleSide;
     materials.grey.side = THREE.DoubleSide;
-    const shell = addMesh(root, pyramidGeo, materials.cream, [0, config.PYRAMID.height / 2, 0], [0, Math.PI / 4, 0]);
+    const shell = addMesh(root, pyramidGeo, materials.cream, [0, localHeight / 2, 0], [0, Math.PI / 4, 0]);
     shell.material = materials.cream;
-    addMesh(root, new THREE.ConeGeometry(7.5, 10, 4), materials.gold, [0, config.PYRAMID.height + 3.2, 0], [0, Math.PI / 4, 0]);
+    addMesh(root, new THREE.ConeGeometry(7.5, 10, 4), materials.gold, [0, localHeight + 3.2, 0], [0, Math.PI / 4, 0]);
     addMesh(root, new THREE.BoxGeometry(16, 16, 8), materials.obsidian, [0, 8, 74]);
     const entrance = pointedArch(14, 16, 1.4, materials.gold);
     entrance.position.set(0, 0.2, 72.6);
     root.add(entrance);
     inscription(root, plates.threshold, [0, 18.4, 73.6], [0, 0, 0], 22);
-    inscription(root, plates.apex, [0, config.PYRAMID.height - 2, 0], [-Math.PI / 2, 0, 0], 14);
+    inscription(root, plates.apex, [0, localHeight - 2, 0], [-Math.PI / 2, 0, 0], 14);
 
     const fill = new THREE.PointLight(0xffe2b0, 1.4, 90, 1.4);
     fill.position.set(0, 18, 20);
@@ -347,7 +354,7 @@
     animated.sieveGate = sieveGate;
 
     // Hall of Ma'at
-    roomShell(space.ROOMS.maat, materials.wings, materials.slate, materials.obsidian, { north: true, east: true });
+    roomShell(space.ROOMS.maat, materials.wings, materials.slate, materials.obsidian, { north: true });
     inscription(root, plates.maat, [0, 34, -9], [0, Math.PI, 0], 16);
     const silence = inscription(root, plates.silence, [0, 28, -39.4], [0, 0, 0], 16);
     silence.visible = false;
@@ -384,7 +391,7 @@
     root.add(maatImp);
 
     // Quiet crossing
-    roomShell(space.ROOMS.crossing, materials.gothic, materials.cream, materials.grey, { west: true, south: true });
+    roomShell(space.ROOMS.crossing, materials.gothic, materials.cream, materials.grey, { west: true });
     addMesh(root, new THREE.BoxGeometry(16, 0.2, 12), materials.slate, [28, 16.3, -4]);
     const crossingImp = lincolnImp(materials);
     crossingImp.position.set(20, 22, -2);
@@ -392,11 +399,11 @@
     root.add(crossingImp);
     addMesh(root, new THREE.CylinderGeometry(1.3, 1.5, 5, 10), materials.grey, [20, 18.5, -2]);
     const crossingPortal = pointedArch(6, 10, 0.6, materials.gold);
-    crossingPortal.position.set(28, 16.4, -17.4);
+    crossingPortal.position.set(28, 16.4, -15.2);
     root.add(crossingPortal);
-    addMesh(root, new THREE.TorusGeometry(2.4, 0.07, 8, 20), materials.azure, [28, 23.2, -17.2]);
+    addMesh(root, new THREE.TorusGeometry(2.4, 0.07, 8, 20), materials.azure, [28, 23.2, -15.0]);
     inscription(root, plates.crossing, [28, 32, 9.4], [0, Math.PI, 0], 16);
-    const crossingTrigger = addMesh(root, new THREE.BoxGeometry(4, 8, 1), new THREE.MeshBasicMaterial({ visible: false }), [28, 21, -16.6]);
+    const crossingTrigger = addMesh(root, new THREE.BoxGeometry(4, 8, 1), new THREE.MeshBasicMaterial({ visible: false }), [28, 21, -14.6]);
     crossingTrigger.userData.switch = { kind: 'crossing-portal' };
     crossingTrigger.userData.hit = true;
     interactives.push(crossingTrigger);
@@ -439,6 +446,8 @@
 
     // Benben chimney
     const chimney = new THREE.Group();
+    materials.alabaster.side = THREE.DoubleSide;
+    addMesh(chimney, new THREE.CylinderGeometry(9.8, 10.4, 64, 24, 1, true), materials.alabaster, [0, 101, 0]);
     for (let i = 0; i < 18; i += 1) {
       const y = 70 + i * 3.4;
       const creamBand = i % 2 === 0;
@@ -530,10 +539,10 @@
       const hits = raycaster.intersectObjects(interactives, true);
       hover = hits.length ? hits[0].object : null;
       while (hover && !hover.userData.hit && hover.parent) hover = hover.parent;
-      const length = hits.length ? hits[0].distance : 18;
+      const length = hits.length ? hits[0].distance : 18 * (config.PYRAMID.scale || 1);
       const mid = cam.pos.clone().add(cam.dir.clone().multiplyScalar(length * 0.5));
       laser.position.copy(root.worldToLocal(mid.clone()));
-      laser.scale.set(1, length, 1);
+      laser.scale.set(1, length / (config.PYRAMID.scale || 1), 1);
       const localDir = cam.dir.clone().transformDirection(root.matrixWorld.clone().invert());
       laser.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), localDir);
       if (hover && hover.userData.switch && hover.userData.switch.kind === 'chimney') {
@@ -561,7 +570,7 @@
       }
       const point = animated.slideCurve.getPoint(slideT);
       const world = space.toWorld(point);
-      rig.object3D.position.set(world.x, world.y + 1.4, world.z);
+        rig.object3D.position.set(world.x, world.y + 1.4 * (config.PYRAMID.scale || 1), world.z);
       return true;
     }
 

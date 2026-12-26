@@ -15,14 +15,16 @@
     { id: 'apex', text: "Some enchanted evening I'll sing you a song", plate: 'inscription-10-apex.png' }
   ];
 
+  const SCALE = 3;
   const PYRAMID = {
-    origin: { x: -32, y: 138, z: -260 },
-    halfBase: 78,
-    height: 132,
-    plazaRadius: 96,
-    plazaY: 138,
-    interiorSpeed: 12,
-    rayRange: 48
+    scale: SCALE,
+    origin: { x: -32, y: 270, z: -260 },
+    halfBase: 78 * SCALE,
+    height: 132 * SCALE,
+    plazaRadius: 96 * SCALE,
+    plazaY: 270,
+    interiorSpeed: 24,
+    rayRange: 48 * SCALE
   };
 
   const GATES = [
@@ -39,15 +41,23 @@
   const MAAT_OUTLIERS = ['o1', 'o2', 'o3', 'o4'];
   const CHIMNEY_NODES = ['n1', 'n2', 'n3'];
 
+  function worldFromLocal(local) {
+    return {
+      x: PYRAMID.origin.x + local.x * SCALE,
+      y: PYRAMID.origin.y + local.y * SCALE,
+      z: PYRAMID.origin.z + local.z * SCALE
+    };
+  }
+
   const WARPS = {
-    exterior: { position: { x: -32, y: 168, z: -96 }, look: { x: -32, y: 188, z: -260 } },
-    nave: { position: { x: -32, y: 146, z: -214 }, look: { x: -32, y: 150, z: -246 } },
-    sieve: { position: { x: -32, y: 146, z: -246 }, look: { x: -32, y: 148, z: -274 } },
-    maat: { position: { x: -32, y: 156, z: -274 }, look: { x: -32, y: 168, z: -292 } },
-    conjunction: { position: { x: -32, y: 186, z: -262 }, look: { x: -32, y: 204, z: -270 } },
-    crossing: { position: { x: -6, y: 162, z: -256 }, look: { x: -4, y: 164, z: -272 } },
-    chimney: { position: { x: -32, y: 216, z: -254 }, look: { x: -32, y: 250, z: -260 } },
-    aqueduct: { position: { x: 0, y: 144, z: -230 }, look: { x: 8, y: 144, z: -248 } }
+    exterior: { position: worldFromLocal({ x: 0, y: 28, z: 128 }), look: worldFromLocal({ x: 0, y: 52, z: 0 }) },
+    nave: { position: worldFromLocal({ x: 0, y: 8, z: 46 }), look: worldFromLocal({ x: 0, y: 12, z: 14 }) },
+    sieve: { position: worldFromLocal({ x: 0, y: 8, z: 14 }), look: worldFromLocal({ x: 0, y: 10, z: -14 }) },
+    maat: { position: worldFromLocal({ x: 0, y: 18, z: -14 }), look: worldFromLocal({ x: 0, y: 26, z: -32 }) },
+    conjunction: { position: worldFromLocal({ x: 0, y: 48, z: -2 }), look: worldFromLocal({ x: 0, y: 66, z: -10 }) },
+    crossing: { position: worldFromLocal({ x: 26, y: 24, z: 4 }), look: worldFromLocal({ x: 28, y: 26, z: -12 }) },
+    chimney: { position: worldFromLocal({ x: 0, y: 78, z: 6 }), look: worldFromLocal({ x: 0, y: 112, z: 0 }) },
+    aqueduct: { position: worldFromLocal({ x: 32, y: 6, z: 30 }), look: worldFromLocal({ x: 40, y: 6, z: 12 }) }
   };
 
   function isPrime(n) {
@@ -56,5 +66,5 @@
     return true;
   }
 
-  return { QUOTATIONS, PYRAMID, GATES, SIEVE_PRIMES, SIEVE_BEAMS, MAAT_OUTLIERS, CHIMNEY_NODES, WARPS, isPrime };
+  return { QUOTATIONS, PYRAMID, GATES, SIEVE_PRIMES, SIEVE_BEAMS, MAAT_OUTLIERS, CHIMNEY_NODES, WARPS, isPrime, worldFromLocal };
 });
