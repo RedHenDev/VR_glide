@@ -17,7 +17,8 @@ AFRAME.registerComponent('cave-world', {
     this.direction = [0, 0, -1];
     this.previousPosition = null;
     this.horizonKey = '';
-    this.horizonCenter = null;
+    this.seed = window.glideSeed || 0;
+    if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(this.seed);
     this.horizon = null;
     this.lastCheck = 0;
     this.ready = false;
@@ -249,7 +250,7 @@ AFRAME.registerComponent('cave-world', {
     const visiblePending = pending.length && GlideStreaming.visible(pending[0].coordinates, this.center, this.config);
     if (this.lastCenter && GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && this.coreReady() && (!this.ready || !visiblePending || GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter, 4))) {
       this.inFlight = 'horizon';
-      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size });
+      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size, seed: this.seed });
       return;
     }
     if (!pending.length) return;
@@ -257,7 +258,7 @@ AFRAME.registerComponent('cave-world', {
     const revision = this.revisions.get(item.key) || 0;
     this.inFlight = item.key;
     const proxy = this.ready && this.underground > 0.5 && this.proxies.size < 2 && GlideStreaming.visible(item.coordinates, this.center, this.config) && !this.chunks.has(item.key) && !this.proxies.has(item.key);
-    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits });
+    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits, seed: this.seed });
   },
 
   receiveChunk(data) {

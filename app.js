@@ -9,6 +9,36 @@ const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
 const dialog = document.querySelector('#settings-dialog');
+const seedInput = document.querySelector('#world-seed');
+
+function seedFromInput(raw) {
+  const text = (raw || '').trim();
+  if (!text) return Math.floor(Math.random() * 0x7fffffff);
+  const parts = text.split(/\s+/);
+  if (parts.length >= 3 && parts.every((p) => /^-?\d+$/.test(p))) {
+    return (Number(parts[0]) * 73856093 ^ Number(parts[1]) * 19349663 ^ Number(parts[2]) * 83492791) | 0;
+  }
+  let value = 0;
+  for (const ch of text) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
+  return value | 0;
+}
+
+const urlSeed = new URLSearchParams(location.search).get('seed');
+const storedSeed = localStorage.getItem('glide-seed');
+const initialSeed = urlSeed || storedSeed || '';
+const worldSeed = seedFromInput(initialSeed);
+if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
+window.glideSeed = worldSeed;
+if (seedInput) seedInput.value = initialSeed || String(worldSeed);
+
+document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const raw = seedInput.value.trim();
+  localStorage.setItem('glide-seed', raw);
+  const url = new URL(location.href);
+  if (raw) url.searchParams.set('seed', raw); else url.searchParams.delete('seed');
+  location.href = url.toString();
+});
 const remotePilots = new Map();
 let thrust = false;
 let brake = false;

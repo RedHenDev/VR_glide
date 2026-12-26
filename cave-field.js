@@ -323,5 +323,9 @@
     };
   }
 
-  return { config: WORLD_CONFIG, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
+  function setSeed(value) {
+    WORLD_CONFIG.seed = value | 0;
+  }
+
+  return { config: WORLD_CONFIG, setSeed, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });
