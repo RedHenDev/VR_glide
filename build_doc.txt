@@ -40,6 +40,8 @@ chmod u+x /tmp/cloudflared
 
 ## Current Dev
 
+0 Minimap screen. Topology.
+
 0 Remove brake. For desktop, non-VR mobile, thrust is not toggle.
 Instead, a thrust only as keydown/tap; also, extend desktop 
 movement controls to wsad, so not just spacebar. DONE
@@ -58,7 +60,7 @@ being able, in the future, to include caves,
 hills, imaginative alien formations, perhaps based
 on hexagonal voxels; definitely a sense of 
 breath-taking scale. Definitely not realism:
-we want something 'clean' and 'wonderful'.
+we want something 'clean' and 'wonderful'. DONE
 
 0 Let's overhaul the environment. 3D marching
 squares. And perhaps a system that permits on-going
@@ -68,17 +70,21 @@ cave system. We won't worry about texturing just yet.
 We just need a vast, procedural, performant, finely detailed
 and interesting underground environment. As this is developed,
  make squaresproject is modular (separate js files etc).
+ DONE
 
 ## future developed
 
-0 ui too low when toggled in VR
+0 ui too low when toggled in VR DONE
 
 0 right and left roll toggle both used? Some confusion over this.
+DONE
 
 0 collisions with landscape. Sliding when in contact.
+DONE
 
 0 Sky and land textures terrible. Think
 on deeply and then solve for better solutions.
+DONE
 
 0 deeper idea for aesthetic experience:
 goal to create a surreal 80s feeling
