@@ -86,18 +86,58 @@ function removePilots() {
   remotePilots.clear();
 }
 
+function createPixelSlice(size, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  draw(ctx, size);
+  return canvas.toDataURL();
+}
+
 function createFalconAvatar() {
   const falcon = document.createElement('a-entity');
-  falcon.innerHTML = `
-    <a-cylinder color="#c8c8c8" radius="1.8" height="0.22" rotation="0 0 0" position="0 0 0"></a-cylinder>
-    <a-cylinder color="#a0a0a0" radius="1.55" height="0.12" position="0 0.14 0"></a-cylinder>
-    <a-box color="#8a8a8a" width="0.9" height="0.18" depth="1.4" position="1.1 0.05 0"></a-box>
-    <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 0.35"></a-box>
-    <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 -0.35"></a-box>
-    <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 0.9"></a-box>
-    <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 -0.9"></a-box>
-    <a-box color="#4fc3f7" width="0.25" height="0.12" depth="0.4" position="-1.6 0.02 0" material="emissive: #4fc3f7; emissiveIntensity: 0.8"></a-box>
-  `;
+  const size = 48;
+  const slices = [
+    // Bottom hull
+    createPixelSlice(size, (ctx, s) => {
+      ctx.fillStyle = '#9a9a9a';
+      ctx.beginPath(); ctx.ellipse(s * 0.5, s * 0.5, s * 0.42, s * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6e6e6e';
+      ctx.fillRect(s * 0.62, s * 0.42, s * 0.22, s * 0.16);
+    }),
+    // Mid saucer with red panels
+    createPixelSlice(size, (ctx, s) => {
+      ctx.fillStyle = '#c4c4c4';
+      ctx.beginPath(); ctx.ellipse(s * 0.48, s * 0.5, s * 0.4, s * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d24a4a';
+      ctx.fillRect(s * 0.28, s * 0.32, s * 0.06, s * 0.12);
+      ctx.fillRect(s * 0.28, s * 0.56, s * 0.06, s * 0.12);
+      ctx.fillStyle = '#8a8a8a';
+      ctx.fillRect(s * 0.55, s * 0.44, s * 0.18, s * 0.12);
+    }),
+    // Upper detail + cockpit
+    createPixelSlice(size, (ctx, s) => {
+      ctx.fillStyle = '#d0d0d0';
+      ctx.beginPath(); ctx.ellipse(s * 0.46, s * 0.5, s * 0.36, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#555';
+      ctx.beginPath(); ctx.arc(s * 0.42, s * 0.5, s * 0.08, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4fc3f7';
+      ctx.fillRect(s * 0.08, s * 0.46, s * 0.1, s * 0.08);
+    })
+  ];
+
+  slices.forEach((src, i) => {
+    const plane = document.createElement('a-plane');
+    plane.setAttribute('src', src);
+    plane.setAttribute('width', 3.6);
+    plane.setAttribute('height', 3.6);
+    plane.setAttribute('position', `0 ${(i - 1) * 0.12} 0`);
+    plane.setAttribute('material', 'transparent: true; alphaTest: 0.1; side: double');
+    falcon.appendChild(plane);
+  });
+
   falcon.setAttribute('scale', '0.9 0.9 0.9');
   return falcon;
 }
