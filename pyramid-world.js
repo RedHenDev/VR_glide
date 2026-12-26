@@ -200,51 +200,71 @@
           'uniform float uOpen,uAim,uPulse,uTime;',
           'varying vec2 vUv; varying float vDist;',
           'float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
-          'float stars(vec2 uv,float scale,float drift,float t){',
-          '  vec2 p=uv*scale+vec2(t*drift,t*drift*0.41);',
+          'float softStar(vec2 uv,float scale,vec2 drift,float t,float radius,float keep){',
+          '  vec2 p=uv*scale+drift*t;',
           '  vec2 cell=floor(p); vec2 f=fract(p)-0.5;',
-          '  float h=hash(cell);',
-          '  return smoothstep(0.16,0.0,length(f))*step(0.84,h)*(0.55+0.45*hash(cell+2.7));',
+          '  float d=length(f);',
+          '  float core=smoothstep(radius,radius*0.18,d);',
+          '  float glow=smoothstep(radius*2.1,0.0,d)*0.42;',
+          '  return (core+glow)*step(keep,hash(cell))*(0.62+0.38*hash(cell+3.4));',
           '}',
           'void main(){',
-          '  float far=smoothstep(22.0,110.0,vDist);',
+          '  float far=smoothstep(18.0,95.0,vDist);',
           '  vec2 uv=vUv;',
-          '  float wobble=0.028+0.018*uOpen;',
-          '  uv.x+=wobble*sin(uv.y*8.5+uTime*1.55);',
-          '  uv.y+=wobble*0.72*sin(uv.x*6.8-uTime*1.22);',
-          '  uv+=0.014*vec2(sin(uv.y*13.0+uTime*0.9),cos(uv.x*11.0-uTime*0.75));',
-          '  float ripple=0.5+0.5*sin((uv.x+uv.y)*9.5+uTime*1.9);',
-          '  ripple*=0.5+0.5*sin(length(uv-0.5)*15.0-uTime*1.45);',
-          '  vec3 azure=vec3(0.05,0.38,1.0);',
-          '  vec3 violet=vec3(0.22,0.18,0.86);',
-          '  vec3 deep=mix(azure,violet,0.10+0.16*uv.y+0.08*ripple);',
-          '  float starFade=1.0-far*0.88;',
-          '  float s=stars(uv,mix(16.0,7.0,far),0.06,uTime);',
-          '  s+=stars(uv+2.4,mix(28.0,11.0,far),-0.10,uTime);',
-          '  s+=stars(uv+4.8,mix(42.0,15.0,far),0.15,uTime)*0.72;',
-          '  s*=starFade;',
-          '  vec3 glow=deep*(0.92+0.28*ripple+0.16*uPulse);',
-          '  glow+=vec3(0.62,0.84,1.0)*s*(1.05+0.35*uOpen);',
-          '  glow+=vec3(0.12,0.46,1.0)*(0.10+0.16*uAim);',
-          '  vec3 closed=mix(violet,azure,0.72)*0.82+vec3(0.50,0.76,1.0)*s*0.42;',
-          '  vec3 opened=glow*(1.04+0.12*uOpen);',
+          '  float t=uTime;',
+          '  uv.x+=0.120*sin(uv.y*2.20+t*0.34);',
+          '  uv.y+=0.095*sin(uv.x*1.90-t*0.27);',
+          '  uv.x+=0.055*sin(uv.y*3.6-t*0.20+1.6);',
+          '  uv.y+=0.045*cos(uv.x*2.9+t*0.23);',
+          '  float band=0.5+0.5*sin(uv.y*7.6+uv.x*2.4+t*0.38);',
+          '  float band2=0.5+0.5*sin(uv.x*5.6-uv.y*3.8-t*0.29);',
+          '  vec3 azure=vec3(0.04,0.30,0.95);',
+          '  vec3 violet=vec3(0.40,0.16,0.96);',
+          '  vec3 deep=mix(azure,violet,band);',
+          '  deep=mix(deep,vec3(0.10,0.58,1.0),band2*0.38);',
+          '  float large=softStar(uv,3.4,vec2(0.030,0.015),t,0.20,0.62);',
+          '  float mid=softStar(uv+1.8,5.6,vec2(-0.050,0.024),t,0.14,0.70);',
+          '  float small=softStar(uv+3.3,8.8,vec2(0.076,-0.036),t,0.09,0.78);',
+          '  small*=1.0-far;',
+          '  float stars=large*1.20+mid*0.95+small*0.70;',
+          '  vec3 starCol=vec3(0.78,0.92,1.0)*stars;',
+          '  vec3 opened=deep*(0.82+0.42*band+0.12*uPulse)+starCol*(1.10+0.20*uOpen);',
+          '  opened+=vec3(0.12,0.46,1.0)*(0.10+0.16*uAim);',
+          '  vec3 closed=mix(azure,violet,0.42)*0.46+deep*0.38+starCol*0.92+vec3(0.10,0.26,0.64)*band*0.36;',
           '  vec3 color=mix(closed,opened,uOpen);',
-          '  float alpha=mix(0.90,0.64,uOpen)+0.07*s;',
+          '  float alpha=mix(0.88,0.66,uOpen)+0.05*stars;',
           '  gl_FragColor=vec4(color,alpha);',
           '}'
         ].join('\n')
       });
     }
 
+    function tuckPath(path, pad) {
+      return path.map((p) => [p[0] + (p[0] === 0 ? 0 : Math.sign(p[0]) * pad), p[1] + (p[1] > 0.2 ? pad * 0.45 : 0)]);
+    }
+
     function curtainGeometry(portal) {
-      if (portal.shape === 'oculus') return new THREE.CircleGeometry(portal.halfWidth * 0.92, 28);
+      if (portal.shape === 'oculus') return new THREE.CircleGeometry(3.35 + 0.08, 28);
+      const pad = portal.kind === 'gate' ? 0.04 : (portal.id === 'entrance' ? 0.09 : 0.055);
       const path = portal.shape === 'rounded'
-        ? roundedPath(portal.width * 0.92, portal.spring, 16, 0)
-        : pointedPath(portal.width * 0.92, portal.spring, portal.rise * 0.96, 14, 0);
+        ? roundedPath(portal.width, portal.spring, 16, 0)
+        : pointedPath(portal.width, portal.spring, portal.rise, 14, 0);
+      const tucked = tuckPath(path, pad);
       const shape = new THREE.Shape();
-      shape.moveTo(path[0][0], path[0][1]);
-      for (let i = 1; i < path.length; i += 1) shape.lineTo(path[i][0], path[i][1]);
-      return new THREE.ShapeGeometry(shape);
+      shape.moveTo(tucked[0][0], tucked[0][1]);
+      for (let i = 1; i < tucked.length; i += 1) shape.lineTo(tucked[i][0], tucked[i][1]);
+      const geometry = new THREE.ShapeGeometry(shape);
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox;
+      const uv = geometry.attributes.uv;
+      const pos = geometry.attributes.position;
+      const spanX = Math.max(1e-4, box.max.x - box.min.x);
+      const spanY = Math.max(1e-4, box.max.y - box.min.y);
+      for (let i = 0; i < uv.count; i += 1) {
+        uv.setXY(i, (pos.getX(i) - box.min.x) / spanX, (pos.getY(i) - box.min.y) / spanY);
+      }
+      uv.needsUpdate = true;
+      return geometry;
     }
 
     function rimMaterial() {
@@ -267,6 +287,7 @@
         g.rotation.x = Math.PI / 2;
         rimMesh = mesh(g, new THREE.TorusGeometry(3.35, 0.065, 6, 28), rim);
         veilMesh = mesh(g, curtainGeometry(portal), veil, 3);
+        veilMesh.position.z = -0.02;
       } else {
         const base = portal.kind === 'gate' ? 0 : (portal.base || 0);
         g.position.set(portal.position.x, base, portal.position.z);
@@ -276,7 +297,7 @@
           : pointedPath(portal.width, portal.spring, portal.rise, 14, 0);
         rimMesh = mesh(g, rimGeometry(path, portal.kind === 'gate' ? 0.038 : (portal.id === 'entrance' ? 0.08 : 0.05)), rim);
         veilMesh = mesh(g, curtainGeometry(portal), veil, 3);
-        veilMesh.position.z = 0.12;
+        veilMesh.position.z = -0.02;
       }
       const haloSize = portal.id === 'entrance' ? 7.2 : (portal.kind === 'gate' ? 2.4 : 3.6);
       const halo = flare(g, portal.shape === 'oculus' ? [0, 0, 0] : [0, portal.spring * 0.55, 0.2], haloSize, portal.id === 'entrance' ? 0.55 : 0.35);
