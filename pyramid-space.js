@@ -41,7 +41,14 @@
   function inPlaza(position) {
     const dx = position.x - origin.x;
     const dz = position.z - origin.z;
-    return Math.hypot(dx, dz) <= config.PYRAMID.plazaRadius && position.y < origin.y + config.PYRAMID.height + 12;
+    // The terrace is a surface. The open air under the plinth is outside, not plaza.
+    return Math.hypot(dx, dz) <= config.PYRAMID.plazaRadius
+      && position.y >= config.PYRAMID.plazaY - 1
+      && position.y < origin.y + config.PYRAMID.height + 12;
+  }
+
+  function isInteriorRoom(name) {
+    return Boolean(name && ROOMS[name]);
   }
 
   function inPyramidShell(position) {
@@ -169,14 +176,8 @@
     return inPlaza(position) ? 'plaza' : 'exterior';
   }
 
-  function constrain(position) {
+  function resolveExterior(position) {
     const local = toLocal(position);
-    const roomName = namedRoom(local);
-    if (roomName) {
-      const clamped = clampToRoom(local, ROOMS[roomName]);
-      const collided = clamped.x !== local.x || clamped.y !== local.y || clamped.z !== local.z;
-      return { position: toWorld(clamped), room: roomName, collided };
-    }
     if (inEntranceOpening(local)) {
       if (inPlaza(position) && position.y < config.PYRAMID.plazaY + 1.2 && local.y >= 0.2) {
         return { position: { x: position.x, y: config.PYRAMID.plazaY + 1.2, z: position.z }, room: 'plaza', collided: true };
@@ -191,6 +192,24 @@
       return { position: { x: position.x, y: config.PYRAMID.plazaY + 1.2, z: position.z }, room: 'plaza', collided: true };
     }
     return { position: { x: position.x, y: position.y, z: position.z }, room: outsideRoom(position), collided: false };
+  }
+
+  function constrain(position, options) {
+    const from = options && options.from;
+    const allowInterior = Boolean(options && options.allowInterior);
+    const local = toLocal(position);
+    const roomName = namedRoom(local);
+    // Outside flyers stay outside unless a portal or warp already placed them inside.
+    if (from && !allowInterior && !isInteriorRoom(roomAt(from)) && (roomName || isInteriorRoom(roomAt(position)))) {
+      const held = resolveExterior(from);
+      return { position: held.position, room: held.room, collided: true };
+    }
+    if (roomName) {
+      const clamped = clampToRoom(local, ROOMS[roomName]);
+      const collided = clamped.x !== local.x || clamped.y !== local.y || clamped.z !== local.z;
+      return { position: toWorld(clamped), room: roomName, collided };
+    }
+    return resolveExterior(position);
   }
 
   function ignoresTerrain(position) {
