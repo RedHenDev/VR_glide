@@ -82,12 +82,13 @@ AFRAME.registerComponent('cave-world', {
     this.rockColor = new THREE.Color(0x8b897f);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
-    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, transparent: true, alphaTest: 0.02 });
+    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: false, transparent: true, alphaTest: 0.02 });
     this.rockMaterial.onBeforeCompile = (shader) => {
-      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;');
-      shader.fragmentShader = 'varying float rockFade; varying float rockGlow;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.025, 0.12, 0.16) * rockGlow;');
+      shader.uniforms.geologyMap = this.geologyUniform;
+      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat stone = texture2D(geologyMap, rockWorldPos.xz * 0.012).r;\ndiffuseColor.rgb *= mix(0.78, 1.18, stone);\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.025, 0.12, 0.16) * rockGlow;');
     };
-    this.rockGeometry = new THREE.IcosahedronGeometry(1, 0);
+    this.rockGeometry = new THREE.IcosahedronGeometry(1, 1);
     this.rockGeometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
     this.rockGeometry.setAttribute('instanceGlow', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
     this.rocks = new THREE.InstancedMesh(this.rockGeometry, this.rockMaterial, this.config.maxVisibleRocks);

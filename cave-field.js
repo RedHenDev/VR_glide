@@ -52,7 +52,7 @@
     prefetchVerticalRadius: 2,
     retainVerticalRadius: 3,
     prefetchAheadChunks: 1.5,
-    chunkFadeMilliseconds: 700,
+    chunkFadeMilliseconds: 1100,
     horizonChunkRadius: 8
   };
 
@@ -146,16 +146,28 @@
     if (hash(gridX + 401, gridZ - 271) >= WORLD_CONFIG.rockChance) return null;
     const x = (gridX + hash(gridX + 37, gridZ - 91)) * WORLD_CONFIG.rockSpacing;
     const z = (gridZ + hash(gridX - 143, gridZ + 67)) * WORLD_CONFIG.rockSpacing;
-    const large = hash(gridX + 503, gridZ + 197) < WORLD_CONFIG.largeRockChance;
-    const size = WORLD_CONFIG.rockSize * (large ? 2.2 : 1) * (0.65 + 0.7 * hash(gridX - 17, gridZ + 263));
+    const roll = hash(gridX + 503, gridZ + 197);
+    let size;
+    if (roll < 0.012) {
+      // Rare stadium-scale outcrop
+      size = 80 + 140 * hash(gridX - 17, gridZ + 263);
+    } else if (roll < 0.08) {
+      // Large formation
+      size = 18 + 32 * hash(gridX - 17, gridZ + 263);
+    } else if (roll < WORLD_CONFIG.largeRockChance) {
+      size = WORLD_CONFIG.rockSize * 2.4 * (0.7 + 0.6 * hash(gridX - 17, gridZ + 263));
+    } else {
+      // Small to medium
+      size = WORLD_CONFIG.rockSize * (0.35 + 1.1 * hash(gridX - 17, gridZ + 263));
+    }
     const ground = surfaceHeight(x, z);
     return {
-      x, y: ground - size * 0.4, z, ground,
-      scaleX: size * (0.8 + 0.5 * hash(gridX + 311, gridZ)),
-      scaleY: size * (0.55 + 0.45 * hash(gridX, gridZ + 353)),
-      scaleZ: size * (0.8 + 0.5 * hash(gridX - 379, gridZ)),
+      x, y: ground - size * 0.35, z, ground,
+      scaleX: size * (0.75 + 0.55 * hash(gridX + 311, gridZ)),
+      scaleY: size * (0.45 + 0.5 * hash(gridX, gridZ + 353)),
+      scaleZ: size * (0.75 + 0.55 * hash(gridX - 379, gridZ)),
       rotation: hash(gridX + 43, gridZ + 59) * Math.PI * 2,
-      shade: 0.8 + 0.35 * hash(gridX - 83, gridZ + 109)
+      shade: 0.75 + 0.4 * hash(gridX - 83, gridZ + 109)
     };
   }
 
