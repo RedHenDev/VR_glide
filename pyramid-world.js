@@ -693,7 +693,7 @@
     init() {
       this.api = null;
     },
-    // Nothing is built or downloaded until the pilot asks for the pyramid.
+    // The approach loads first; chambers follow one at a time while the pilot flies.
     spawn() {
       if (!this.api) {
         this.api = createPyramid(this.el.object3D, this.el.sceneEl);
