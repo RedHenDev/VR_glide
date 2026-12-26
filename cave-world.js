@@ -96,7 +96,7 @@ AFRAME.registerComponent('cave-world', {
     this.rockRoughnessMap = this.createRockRoughnessMap(THREE);
     this.rockMetalnessMap = this.createRockMetalnessMap(THREE);
     this.rockMaterial.normalMap = this.rockNormalMap;
-    this.rockMaterial.normalScale = new THREE.Vector2(1.6, 1.6);
+    this.rockMaterial.normalScale = new THREE.Vector2(2.2, 2.2);
     this.rockMaterial.roughnessMap = this.rockRoughnessMap;
     this.rockMaterial.metalnessMap = this.rockMetalnessMap;
     // Do not assign the brown stone texture as the base map; keep grey base colour.
@@ -478,25 +478,37 @@ AFRAME.registerComponent('cave-world', {
 
   createRockVariants(THREE) {
     const variants = [];
-    const makeSlab = (w, h, d) => new THREE.BoxGeometry(w, h, d, 2, 1, 2);
+    const makeSlab = (w, h, d) => new THREE.BoxGeometry(w, h, d, 4, 2, 4);
     const makeWedge = () => {
-      const g = new THREE.CylinderGeometry(0.6, 1.1, 0.5, 5, 1);
+      const g = new THREE.CylinderGeometry(0.6, 1.1, 0.5, 8, 2);
       g.rotateX(Math.PI / 2);
       return g;
+    };
+    const bumpGeometry = (geometry, seed) => {
+      const pos = geometry.attributes.position;
+      const normal = geometry.attributes.normal;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
+        const bump = 0.06 * Math.sin(x * 9 + seed) * Math.cos(z * 7 + seed * 0.7) + 0.04 * Math.sin(y * 11 + seed);
+        pos.setXYZ(i, x + nx * bump, y + ny * bump, z + nz * bump);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
     };
 
     for (let v = 0; v < 8; v++) {
       const parts = [];
       const seed = v * 31.7;
       // Base body
-      const base = makeSlab(1.6 + (v % 3) * 0.3, 0.7, 1.2 + (v % 2) * 0.4);
+      const base = bumpGeometry(makeSlab(1.6 + (v % 3) * 0.3, 0.7, 1.2 + (v % 2) * 0.4), seed);
       parts.push(base);
       // Overhanging top slab, offset
-      const top = makeSlab(1.9, 0.35, 1.4);
+      const top = bumpGeometry(makeSlab(1.9, 0.35, 1.4), seed + 3);
       top.translate(0.25 * Math.sin(seed), 0.55, 0.15 * Math.cos(seed));
       parts.push(top);
       // Side ledge that creates an undercut
-      const ledge = makeSlab(0.7, 0.25, 0.9);
+      const ledge = bumpGeometry(makeSlab(0.7, 0.25, 0.9), seed + 7);
       ledge.translate(0.85, 0.15, -0.2);
       parts.push(ledge);
       // Occasional vertical fin or second shelf
