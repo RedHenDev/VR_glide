@@ -90,7 +90,18 @@ function updatePilot(id, state) {
   let pilot = remotePilots.get(id);
   if (!pilot) {
     pilot = document.createElement('a-entity');
-    pilot.innerHTML = '<a-cone color="#e2f45d" radius-bottom="0.7" radius-top="0" height="2.4" rotation="-90 0 0"></a-cone><a-box color="#f0f3db" width="3.5" height="0.12" depth="0.55"></a-box>';
+    // Lightweight pixel-style Millennium Falcon (saucer + mandibles + engine glow)
+    pilot.innerHTML = `
+      <a-cylinder color="#c8c8c8" radius="1.8" height="0.22" rotation="0 0 0" position="0 0 0"></a-cylinder>
+      <a-cylinder color="#a0a0a0" radius="1.55" height="0.12" position="0 0.14 0"></a-cylinder>
+      <a-box color="#8a8a8a" width="0.9" height="0.18" depth="1.4" position="1.1 0.05 0"></a-box>
+      <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 0.35"></a-box>
+      <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 -0.35"></a-box>
+      <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 0.9"></a-box>
+      <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 -0.9"></a-box>
+      <a-box color="#4fc3f7" width="0.25" height="0.12" depth="0.4" position="-1.6 0.02 0" material="emissive: #4fc3f7; emissiveIntensity: 0.8"></a-box>
+    `;
+    pilot.setAttribute('scale', '0.9 0.9 0.9');
     pilots.appendChild(pilot);
     remotePilots.set(id, pilot);
   }
