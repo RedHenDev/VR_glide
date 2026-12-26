@@ -45,15 +45,15 @@
     landmarkSpacing: 480,
     cellsPerChunk: 28,
     chunkSize: 96,
-    visibleChunkRadius: 2,
-    visibleVerticalRadius: 1,
-    prefetchChunkRadius: 3,
-    retainChunkRadius: 4,
-    prefetchVerticalRadius: 2,
-    retainVerticalRadius: 3,
-    prefetchAheadChunks: 1.5,
-    chunkFadeMilliseconds: 1100,
-    horizonChunkRadius: 8
+    visibleChunkRadius: 3,
+    visibleVerticalRadius: 2,
+    prefetchChunkRadius: 4,
+    retainChunkRadius: 5,
+    prefetchVerticalRadius: 3,
+    retainVerticalRadius: 4,
+    prefetchAheadChunks: 2,
+    chunkFadeMilliseconds: 1600,
+    horizonChunkRadius: 12
   };
 
   function hash(x, z) {
