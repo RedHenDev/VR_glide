@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig */
+/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -164,7 +164,20 @@ document.addEventListener('keyup', (event) => {
   if (event.code === 'KeyA' && strafe < 0) strafe = 0;
   if (event.code === 'KeyD' && strafe > 0) strafe = 0;
 });
-document.querySelector('#scene').addEventListener('click', () => firePyramidRay());
+let pyramidPointer = null;
+document.querySelector('#scene').addEventListener('pointerdown', (event) => {
+  pyramidPointer = { x: event.clientX, y: event.clientY };
+});
+document.querySelector('#scene').addEventListener('pointerup', (event) => {
+  if (!pyramidPointer) return;
+  const allowed = !window.GlidePyramidAim || GlidePyramidAim.clickAllowed(event.clientX - pyramidPointer.x, event.clientY - pyramidPointer.y);
+  pyramidPointer = null;
+  if (allowed) firePyramidRay();
+});
+['#left-hand', '#right-hand'].forEach((selector) => {
+  const hand = document.querySelector(selector);
+  if (hand) hand.addEventListener('triggerdown', () => firePyramidRay());
+});
 
 // The pyramid is not built, downloaded or solid until the pilot presses P.
 function raisePyramid() {
@@ -177,35 +190,82 @@ function raisePyramid() {
   }
 }
 
-function warpTo(name) {
-  if (!window.GlidePyramid) { notify('PRESS P TO RAISE THE PYRAMID'); return; }
-  const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
-  rig.object3D.position.set(warp.position.x, warp.position.y, warp.position.z);
+function lookAlong(position, look) {
   const cameraEl = document.querySelector('#camera');
-  const dx = warp.look.x - warp.position.x;
-  const dy = warp.look.y - warp.position.y;
-  const dz = warp.look.z - warp.position.z;
+  const dx = look.x - position.x;
+  const dy = look.y - position.y;
+  const dz = look.z - position.z;
   const pitch = Math.atan2(dy, Math.hypot(dx, dz));
   const yaw = Math.atan2(-dx, -dz);
   cameraEl.object3D.rotation.set(pitch, yaw, 0);
-  const look = cameraEl.components['look-controls'];
-  if (look && look.yawObject && look.pitchObject) {
-    look.yawObject.rotation.y = yaw;
-    look.pitchObject.rotation.x = pitch;
+  const controls = cameraEl.components['look-controls'];
+  if (controls && controls.yawObject && controls.pitchObject) {
+    controls.yawObject.rotation.y = yaw;
+    controls.pitchObject.rotation.x = pitch;
   }
+}
+
+function arriveAt(arrive) {
+  rig.object3D.position.set(arrive.position.x, arrive.position.y, arrive.position.z);
+  lookAlong(arrive.position, arrive.look);
   speed = 0;
   thrust = false;
+}
+
+function setPortalFade(amount) {
+  const fade = document.querySelector('#portal-fade');
+  if (fade) fade.style.opacity = String(amount || 0);
+}
+
+function warpTo(name) {
+  if (!window.GlidePyramid) { notify('PRESS P TO RAISE THE PYRAMID'); return; }
+  const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
+  arriveAt(warp);
   document.body.classList.add('in-flight');
   notify(`WARP ${name.toUpperCase()}`);
 }
 
 window.glideWarp = warpTo;
 
+const PYRAMID_NOTICES = {
+  'prime-advance': 'THE GATE OPENS',
+  'composite-slide': 'THE GATE FALLS AWAY',
+  'sieve-tap': 'THE LIGHT SHIFTS',
+  'sieve-open': 'THE COLONNADE OPENS',
+  'maat-tag': 'THE SCALE STIRS',
+  'maat-balanced': 'THE SCALE IS STILL',
+  'conjunction-miss': 'THE STAR IS DARK',
+  'conjunction-lock': 'THE STAR LOCKS',
+  'chimney-sweep': 'THE NODE FALLS SILENT',
+  'chimney-launch': 'THE CHIMNEY OPENS',
+  'portal-enter': 'THE PORTAL TAKES YOU',
+  'portal-closed': 'THE WAY IS CLOSED',
+  'nave-focus': 'THE NAVE ANSWERS'
+};
+
 function firePyramidRay() {
   const pyramid = window.GlidePyramid;
-  if (!pyramid) return;
+  if (!pyramid || pyramid.transitioning()) return;
   const eventName = pyramid.activateHover();
-  if (eventName) notify(eventName.replace(/-/g, ' ').toUpperCase());
+  if (eventName) notify(PYRAMID_NOTICES[eventName] || eventName.replace(/-/g, ' ').toUpperCase());
+}
+
+function paintAimHud(pyramid) {
+  const hint = document.querySelector('#aim-hint');
+  const crosshair = document.querySelector('.crosshair');
+  const gaze = document.querySelector('#gaze');
+  if (!pyramid) {
+    if (hint) hint.textContent = '';
+    return;
+  }
+  const prompt = pyramid.hoverPrompt();
+  if (hint && hint.textContent !== prompt) hint.textContent = prompt;
+  if (crosshair) crosshair.classList.toggle('aimed', Boolean(prompt));
+  if (gaze && scene.is('vr-mode')) {
+    const ring = gaze.getAttribute('geometry') || {};
+    const outer = 0.009 + (pyramid._dwell || 0) * 0.006;
+    if (ring.radiusOuter !== outer) gaze.setAttribute('geometry', 'radiusOuter', outer);
+  }
 }
 document.querySelector('#settings-button').addEventListener('click', () => dialog.showModal());
 document.querySelector('#vr-button').addEventListener('click', async () => {
@@ -426,7 +486,21 @@ AFRAME.registerComponent('flight-loop', {
       this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
     }
     this.previousPosition.copy(rig.object3D.position);
-    if (pyramid && pyramid.applySlide(rig, delta)) {
+    const portalStep = pyramid && pyramid.portalStep(delta);
+    if (portalStep && portalStep.event) notify(PYRAMID_NOTICES[portalStep.event] || portalStep.event.replace(/-/g, ' ').toUpperCase());
+    if (portalStep && portalStep.closed) {
+      const inward = portalStep.closed.inward;
+      const push = 2.8 * (GlidePyramidConfig.PYRAMID.scale || 1);
+      rig.object3D.position.x -= inward.x * push;
+      rig.object3D.position.y -= inward.y * push;
+      rig.object3D.position.z -= inward.z * push;
+      notify('THE WAY IS CLOSED');
+    }
+    if (portalStep && (portalStep.active || portalStep.arrive || portalStep.finished)) {
+      setPortalFade(portalStep.fade);
+      if (portalStep.arrive) arriveAt(portalStep.arrive);
+      this.collided = false;
+    } else if (pyramid && pyramid.applySlide(rig, delta)) {
       this.collided = false;
     } else if (Math.abs(speed) > 0.01 || scene.is('vr-mode') || terrainChanged) {
       scene.camera.getWorldPosition(this.headPosition);
@@ -478,6 +552,14 @@ AFRAME.registerComponent('flight-loop', {
     document.querySelector('#altitude').innerHTML = `${Math.round(rig.object3D.position.y)} <small>M</small>`;
     document.querySelector('#speed').innerHTML = `${String(Math.round(actualSpeed)).padStart(2, '0')} <small>M/S</small>`;
     document.querySelector('#heading').innerHTML = `${compass} <small>${String(Math.round(degrees) % 360).padStart(3, '0')}°</small>`;
+    if (pyramid) {
+      const aimState = pyramid.updateLaser(time, delta);
+      pyramid._dwell = aimState && aimState.dwell;
+      if (aimState && aimState.activated) notify(PYRAMID_NOTICES[aimState.activated] || aimState.activated.replace(/-/g, ' ').toUpperCase());
+      paintAimHud(pyramid);
+      if (aimState && aimState.confirm) document.querySelector('.crosshair')?.classList.add('confirm');
+      else document.querySelector('.crosshair')?.classList.remove('confirm');
+    }
     if (scene.is('vr-mode')) {
       const gesture = rollController.update(this.quaternion, time);
       if (gesture) action(gesture);

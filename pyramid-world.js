@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, GlidePyramidConfig, GlidePyramidLogic, GlidePyramidSpace, GlidePyramidMaterials */
+/* global AFRAME, THREE, GlidePyramidConfig, GlidePyramidLogic, GlidePyramidSpace, GlidePyramidMaterials, GlidePyramidAim, GlidePyramidPortals */
 (function () {
   const config = GlidePyramidConfig;
   const logic = GlidePyramidLogic;
@@ -104,11 +104,23 @@
     const toRoom = root.matrixWorld.clone().invert();
 
     const state = logic.createState();
+    const aim = GlidePyramidAim;
+    const portals = GlidePyramidPortals;
     const star = starTexture();
     const interactives = [];
-    const animated = { beams: [], nodes: [], switches: [], sieveRim: null, maatRim: null, silence: null, slide: null };
+    const aimTargets = [];
+    const portalViews = [];
+    const animated = { beams: [], nodes: [], switches: [], sieveRim: null, maatRim: null, silence: null, slide: null, star: null };
     const chambers = {};
+    const dwell = aim.createDwell();
+    const transit = portals.createTransit();
     let props = null;
+    let hoverPrompt = '';
+    let confirmUntil = 0;
+    let lastPulse = 0;
+    let lastDwellAt = 0;
+    let heldClosed = null;
+    let dwellEvent = null;
 
     // ------------------------------------------------------------ helpers
     function mesh(parent, geometry, material, order) {
@@ -134,8 +146,116 @@
       m.position.set(...position);
       m.userData.switch = data;
       m.userData.hit = true;
+      m.userData.aimId = data.id || (data.kind + (data.prime != null ? '-' + data.prime : ''));
+      m.userData.aimRadius = Math.max(size[0], size[1], size[2]) * 0.62;
       interactives.push(m);
+      aimTargets.push({ mesh: m, x: 0, y: 0, z: 0, radius: 1, live: true });
       return m;
+    }
+
+    function pointedPath(w, spring, rise, n, base) {
+      const h = w / 2;
+      const R = (h * h + rise * rise) / (2 * h);
+      let a1 = Math.asin(Math.min(1, rise / R));
+      if (R < h) a1 = Math.PI - a1;
+      const y0 = base || 0;
+      const pts = [];
+      for (let i = 0; i <= 4; i += 1) pts.push([-h, y0 + (spring - y0) * (i / 4)]);
+      for (let i = 1; i <= n; i += 1) {
+        const a = a1 * i / n;
+        pts.push([-h + R - R * Math.cos(a), spring + R * Math.sin(a)]);
+      }
+      pts[pts.length - 1] = [0, spring + rise];
+      for (let i = pts.length - 2; i >= 0; i -= 1) pts.push([-pts[i][0], pts[i][1]]);
+      return pts;
+    }
+
+    function roundedPath(w, spring, n, base) {
+      const h = w / 2;
+      const y0 = base || 0;
+      const pts = [];
+      for (let i = 0; i <= 4; i += 1) pts.push([-h, y0 + (spring - y0) * (i / 4)]);
+      for (let i = 1; i < n; i += 1) {
+        const a = Math.PI * i / n;
+        pts.push([-h * Math.cos(a), spring + h * Math.sin(a)]);
+      }
+      for (let i = 0; i <= 4; i += 1) pts.push([h, spring - (spring - y0) * (i / 4)]);
+      return pts;
+    }
+
+    function rimGeometry(path, radius) {
+      const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(p[0], p[1], 0)));
+      return new THREE.TubeGeometry(curve, Math.max(28, path.length), radius, 5, false);
+    }
+
+    function veilMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: { uOpen: { value: 0 }, uAim: { value: 0 }, uPulse: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: 'uniform float uOpen,uAim,uPulse; varying vec2 vUv; void main(){ vec2 p=vUv*2.0-1.0; float r=length(p); float core=smoothstep(1.05,0.12,r); vec3 closed=vec3(0.008,0.012,0.022); vec3 open=vec3(0.015,0.05,0.14)+vec3(0.18,0.52,1.0)*(0.22+0.28*uPulse+0.22*uAim)*core; vec3 c=mix(closed,open,uOpen); float a=mix(0.94,0.42+0.18*core,uOpen); gl_FragColor=vec4(c,a); }'
+      });
+    }
+
+    function rimMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: { uPower: { value: 2.2 } },
+        toneMapped: false,
+        vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: 'uniform float uPower; void main(){ gl_FragColor=vec4(vec3(0.16,0.52,1.0)*uPower,1.0); }'
+      });
+    }
+
+    function placePortal(chamber, portal) {
+      const g = new THREE.Group();
+      const rim = rimMaterial();
+      const veil = veilMaterial();
+      let rimMesh;
+      let veilMesh = null;
+      if (portal.shape === 'oculus') {
+        g.position.set(portal.position.x, portal.position.y, portal.position.z);
+        g.rotation.x = Math.PI / 2;
+        rimMesh = mesh(g, new THREE.TorusGeometry(3.35, 0.065, 6, 28), rim);
+      } else {
+        const base = portal.kind === 'gate' ? 0 : (portal.base || 0);
+        g.position.set(portal.position.x, base, portal.position.z);
+        g.rotation.y = portal.yaw || 0;
+        const path = portal.shape === 'rounded'
+          ? roundedPath(portal.width, portal.spring, 16, 0)
+          : pointedPath(portal.width, portal.spring, portal.rise, 14, 0);
+        rimMesh = mesh(g, rimGeometry(path, portal.kind === 'gate' ? 0.038 : 0.05), rim);
+        const height = portal.spring + portal.rise;
+        veilMesh = mesh(g, new THREE.PlaneGeometry(portal.width * 0.9, height * 0.96), veil, 3);
+        veilMesh.position.set(0, height * 0.48, 0.1);
+      }
+      const halo = flare(g, portal.shape === 'oculus' ? [0, 0, 0] : [0, portal.spring * 0.55, 0.2], portal.kind === 'gate' ? 2.4 : 3.6, 0.35);
+      const target = hitTarget(chamber.group, [portal.position.x, portal.position.y, portal.position.z], [portal.halfWidth * 2.1, portal.halfHeight * 2.05, 1.8], {
+        kind: portal.kind === 'gate' ? 'gate' : 'portal',
+        id: portal.id
+      });
+      target.userData.portal = portal.id;
+      chamber.group.add(g);
+      portalViews.push({ portal, group: g, rim, veil, rimMesh, veilMesh, halo, target });
+      return g;
+    }
+
+    function paintPortals(t, aimedId) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.7);
+      for (let i = 0; i < portalViews.length; i += 1) {
+        const view = portalViews[i];
+        const open = portals.isOpen(view.portal, state);
+        const aimed = aimedId === view.portal.id;
+        const maatPair = view.portal.room === 'maat';
+        const showAzure = open || (!maatPair && !view.portal.closedAlways) || (view.portal.closedAlways && view.portal.id === 'nave-far');
+        view.rim.uniforms.uPower.value = (showAzure ? (open ? 5.6 : 2.3) : 0.55) + (aimed ? 1.5 : 0) + pulse * (open ? 0.45 : 0.12);
+        view.veil.uniforms.uOpen.value = open ? 1 : 0;
+        view.veil.uniforms.uAim.value = aimed ? 1 : 0;
+        view.veil.uniforms.uPulse.value = pulse;
+        view.halo.material.opacity = (open ? 0.72 : 0.22) + (aimed ? 0.28 : 0);
+        view.group.visible = view.portal.room === lastRoom || (view.portal.room === 'vestibule' && lastRoom === 'vestibule');
+      }
     }
 
     function prop(parent, name, shared) {
@@ -157,8 +277,10 @@
       g.scale.setScalar(radius);
       const f = flare(chamber.group, position, radius * 1.5, 1);
       f.material.depthTest = false;
-      const target = hitTarget(g, [0, 0, 0], [1.9, 2.6, 1.9], data);
+      const target = hitTarget(g, [0, 0, 0], [2.3, 3.0, 2.3], data);
       target.userData.owner = g;
+      target.userData.flare = f;
+      g.userData.flare = f;
       animated.switches.push(g);
       return g;
     }
@@ -167,9 +289,7 @@
     const furnish = {
       nave(c) {
         octahedron(c, [0, 11.6, 40], 1.75, { kind: 'nave' });
-        config.GATES.forEach((gate) => {
-          hitTarget(c.group, [gate.side * 13, 3.4, gate.z], [2.4, 6.8, 4.6], { kind: 'gate', id: gate.id });
-        });
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'vestibule') placePortal(c, portal); });
       },
       sieve(c) {
         const at = [[0, 5.4, -1.5], [-5.4, 7.6, -5.0], [5.4, 7.6, -5.0], [0, 10.4, -9.0]];
@@ -190,6 +310,7 @@
           animated.beams.push(g);
         });
         animated.sieveRim = c.glows.azure;
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'sieve') placePortal(c, portal); });
       },
       maat(c) {
         const beam = prop(c.group, 'scale', c.shared);
@@ -199,9 +320,10 @@
         config.MAAT_OUTLIERS.forEach((id, i) => octahedron(c, at[i], 1.0, { kind: 'outlier', id }));
         animated.maatRim = c.glows.azure;
         animated.silence = c.decals['quote-silence'];
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'maat') placePortal(c, portal); });
       },
       crossing(c) {
-        hitTarget(c.group, [35, 16, -35], [7.4, 12, 1.6], { kind: 'crossing-portal' });
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'crossing') placePortal(c, portal); });
       },
       conjunction(c) {
         const centre = [0, 61.5, 0];
@@ -210,8 +332,10 @@
         tilt.rotation.x = -0.22;
         c.group.add(tilt);
         animated.astrolabe = ['astro-outer', 'astro-mid', 'astro-inner'].map((name) => prop(tilt, name, c.shared));
-        hitTarget(c.group, centre, [3.4, 3.4, 3.4], { kind: 'conjunction' });
-        flare(c.group, centre, 7.5, 1);
+        const starHit = hitTarget(c.group, centre, [4.2, 4.2, 4.2], { kind: 'conjunction' });
+        animated.star = flare(c.group, centre, 7.5, 1);
+        starHit.userData.flare = animated.star;
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'conjunction') placePortal(c, portal); });
         const cone = new THREE.CylinderGeometry(0.35, 2.6, 26, 18, 1, true);
         cone.translate(0, -13, 0);
         const material = library.beam([1.0, 0.72, 0.36], 0.42);
@@ -227,9 +351,11 @@
           const g = prop(c.group, 'crystal', c.shared);
           g.position.set(...p);
           flare(c.group, p, 4.2, 0.9);
-          hitTarget(g, [0, 0, 0], [2.6, 3.2, 2.6], { kind: 'chimney', id: config.CHIMNEY_NODES[i] });
+          const nodeHit = hitTarget(g, [0, 0, 0], [3.1, 3.6, 3.1], { kind: 'chimney', id: config.CHIMNEY_NODES[i] });
+          nodeHit.userData.flare = null;
           animated.nodes.push(g);
         });
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'chimney') placePortal(c, portal); });
       },
       aqueduct(c) {
         if (c.meta.slide) animated.slide = new THREE.CatmullRomCurve3(c.meta.slide.map((p) => new THREE.Vector3(...p)));
@@ -332,39 +458,63 @@
       if (world) world.object3D.visible = !(inside && chambers[active]);
     }
 
+    function enterPortal(portal) {
+      if (!portal) return 'unknown-portal';
+      if (!portals.isOpen(portal, state)) return 'portal-closed';
+      const dest = portals.destination(portal, state);
+      if (!dest) return 'portal-closed';
+      if (portal.kind === 'gate') {
+        const result = logic.applyGate(state, portal.gateId);
+        if (result.event === 'composite-slide') {
+          sliding = true;
+          slideT = 0;
+          load('aqueduct').catch(() => {});
+          return result.event;
+        }
+        portals.beginTransit(transit, portal, dest);
+        load(dest.room).catch(() => {});
+        return result.event;
+      }
+      logic.enterRoom(state, dest.room);
+      if (dest.room !== 'exterior') load(dest.room).catch(() => {});
+      portals.beginTransit(transit, portal, dest);
+      return portal.id === 'chimney-launch' ? 'chimney-launch' : 'portal-enter';
+    }
+
     function activate(object) {
       if (!object || !object.userData.switch) return null;
       const sw = object.userData.switch;
+      confirmUntil = performance.now() + 420;
       if (sw.kind === 'sieve') {
         const result = logic.tapSieve(state, sw.prime);
         animated.beams.forEach((beam) => { beam.visible = !state.dissolved[beam.userData.sieveBeam]; });
         return result.event;
       }
-      if (sw.kind === 'gate') {
-        const result = logic.applyGate(state, sw.id);
-        if (result.event === 'composite-slide') {
-          sliding = true;
-          slideT = 0;
-          load('aqueduct').catch(() => {});
-        }
-        return result.event;
-      }
+      if (sw.kind === 'gate' || sw.kind === 'portal') return enterPortal(portals.byId(sw.id));
       if (sw.kind === 'outlier') {
         const result = logic.tagOutlier(state, sw.id);
         if (result.balanced && animated.silence) animated.silence.visible = true;
         return result.event;
       }
       if (sw.kind === 'conjunction') {
-        const aligned = Math.abs(Math.sin(performance.now() * 0.0007)) > 0.92;
-        return logic.tryConjunction(state, aligned, performance.now()).event;
+        const timeMs = performance.now();
+        const aligned = Math.sin(timeMs * 0.0022) > 0.92;
+        return logic.tryConjunction(state, aligned, timeMs).event;
       }
       if (sw.kind === 'chimney') return logic.sweepNode(state, sw.id).event;
-      if (sw.kind === 'crossing-portal') {
-        logic.enterRoom(state, 'conjunction');
-        return 'crossing-portal';
-      }
       if (sw.kind === 'nave') return 'nave-focus';
       return null;
+    }
+
+    function setHoverLook(object, on) {
+      if (!object) return;
+      const flareSprite = object.userData.flare;
+      if (flareSprite) {
+        if (!flareSprite.userData.base) flareSprite.userData.base = flareSprite.scale.x;
+        flareSprite.material.opacity = on ? 1 : 0.85;
+        flareSprite.scale.setScalar(flareSprite.userData.base * (on ? 1.28 : 1));
+      }
+      if (object.userData.owner) object.userData.owner.scale.multiplyScalar(on ? 1.08 : 1 / 1.08);
     }
 
     function shown(object) {
@@ -384,11 +534,14 @@
       }
       animated.switches.forEach((sw, i) => { sw.rotation.y = Math.PI / 4 + Math.sin(t * 0.35 + i) * 0.35; });
       animated.nodes.forEach((node, i) => { node.rotation.y = t * 0.6 + i; });
+      lastPulse = Math.sin(performance.now() * 0.0022);
+      if (animated.star) animated.star.material.opacity = lastPulse > 0.92 ? 1 : 0.28 + Math.max(0, lastPulse) * 0.35;
       if (animated.sieveRim) animated.sieveRim.uniforms.uPower.value = logic.sieveOpen(state) ? 7 : 1.6;
-      if (animated.maatRim) animated.maatRim.uniforms.uPower.value = logic.maatBalanced(state) ? 7 : 2.2;
+      if (animated.maatRim) animated.maatRim.uniforms.uPower.value = logic.maatBalanced(state) ? 7 : 0.35;
+      paintPortals(t, hover && hover.userData.portal);
     }
 
-    function update(time) {
+    function update(time, delta) {
       const t = time * 0.001;
       const camera = sceneEl.camera;
       if (!camera) return { inside: false, room: 'exterior' };
@@ -407,23 +560,39 @@
         active.shared.uFogDensity.value = fog ? fog.density : 0;
         if (fog) active.shared.uFogColor.value.copy(fog.color);
       }
-      animate(t);
 
       laser.visible = inside && Boolean(active);
       if (!laser.visible) {
+        if (hover) setHoverLook(hover, false);
         hover = null;
         spark.visible = false;
-        return { inside, room };
+        hoverPrompt = '';
+        animate(t);
+        return { inside, room, prompt: '', dwell: 0 };
       }
 
-      raycaster.camera = camera;
-      raycaster.set(eye, gaze);
-      raycaster.far = config.PYRAMID.rayRange;
-      const hits = raycaster.intersectObjects(interactives.filter(shown), false);
-      hover = hits.length ? hits[0].object : null;
+      for (let i = 0; i < aimTargets.length; i += 1) {
+        const target = aimTargets[i];
+        const meshTarget = target.mesh;
+        target.live = shown(meshTarget);
+        if (!target.live) continue;
+        meshTarget.getWorldPosition(to);
+        target.x = to.x;
+        target.y = to.y;
+        target.z = to.z;
+        target.radius = meshTarget.userData.aimRadius * S;
+      }
+      const index = aim.pick(eye, gaze, aimTargets, config.PYRAMID.rayRange);
+      const next = index >= 0 ? aimTargets[index].mesh : null;
+      if (next !== hover) {
+        setHoverLook(hover, false);
+        setHoverLook(next, true);
+      }
+      hover = next;
+      animate(t);
 
-      // The ray leaves from below the eye line, so it reads as a slender upright thread of light.
-      from.copy(eye).addScaledVector(up, -0.62 * S).addScaledVector(gaze, 1.1 * S).applyMatrix4(toRoom);
+      // The ray follows the view centre so the crosshair and the hit agree.
+      from.copy(eye).addScaledVector(gaze, 0.85 * S).applyMatrix4(toRoom);
       if (hover) to.setFromMatrixPosition(hover.matrixWorld).applyMatrix4(toRoom);
       else to.copy(eye).addScaledVector(gaze, 24 * S).applyMatrix4(toRoom);
       span.subVectors(to, from);
@@ -431,14 +600,29 @@
       laser.position.copy(from).addScaledVector(span, 0.5);
       laser.quaternion.setFromUnitVectors(UP, span.normalize());
       rayCore.scale.set(0.0085, length, 0.0085);
-      const width = hover ? 0.075 : 0.045;
+      const width = hover ? 0.078 : 0.042;
       rayHalo.scale.set(width, length, width);
       spark.visible = Boolean(hover);
+      if (hover) spark.position.copy(to);
+
+      const vr = sceneEl.is('vr-mode');
+      let prompt = '';
       if (hover) {
-        spark.position.copy(to);
-        if (hover.userData.switch.kind === 'chimney') logic.sweepNode(state, hover.userData.switch.id);
+        const sw = hover.userData.switch;
+        const portal = hover.userData.portal ? portals.byId(hover.userData.portal) : null;
+        const open = portal ? portals.isOpen(portal, state) : true;
+        prompt = aim.promptFor(portal ? (portal.kind === 'gate' ? 'gate' : 'portal') : sw.kind, open, vr);
       }
-      return { inside, room, hover };
+      hoverPrompt = prompt;
+      const dwellTarget = hover && !(hover.userData.portal && !portals.isOpen(portals.byId(hover.userData.portal), state))
+        ? hover.userData.aimId
+        : null;
+      const now = performance.now();
+      const dwellDt = lastDwellAt ? Math.min(40, now - lastDwellAt) : 16;
+      lastDwellAt = now;
+      const dwellStep = aim.stepDwell(dwell, dwellTarget, dwellDt, vr);
+      dwellEvent = dwellStep.fired ? activate(hover) : null;
+      return { inside, room, hover, prompt, dwell: dwellStep.progress, confirm: now < confirmUntil, activated: dwellEvent };
     }
 
     function applySlide(rig, delta) {
@@ -450,11 +634,43 @@
         const end = space.toWorld({ x: 0, y: 4, z: 60 });
         rig.object3D.position.set(end.x, end.y, end.z);
         logic.enterRoom(state, 'vestibule');
+        transit.lockUntilLeave = true;
+        transit.lockX = 0;
+        transit.lockY = 4;
+        transit.lockZ = 60;
         return true;
       }
       const world = space.toWorld(animated.slide.getPoint(slideT));
       rig.object3D.position.set(world.x, world.y + 1.4 * S, world.z);
       return true;
+    }
+
+    function portalStep(dtMs) {
+      const camera = sceneEl.camera;
+      if (!camera) return { active: false, fade: 0 };
+      if (transit.phase !== 'idle') return portals.stepTransit(transit, dtMs);
+      camera.getWorldPosition(eye);
+      const local = space.toLocal(eye);
+      portals.releaseLock(transit, local);
+      if (transit.lockUntilLeave || sliding) return { active: false, fade: 0 };
+      const room = space.roomAt(eye);
+      for (let i = 0; i < portals.PORTALS.length; i += 1) {
+        const portal = portals.PORTALS[i];
+        if (portal.room !== room) continue;
+        if (!portals.insideTrigger(portal, local)) {
+          if (heldClosed === portal.id) heldClosed = null;
+          continue;
+        }
+        if (!portals.isOpen(portal, state)) {
+          if (heldClosed === portal.id) return { active: false, fade: 0 };
+          heldClosed = portal.id;
+          return { active: false, fade: 0, closed: portal };
+        }
+        const eventName = enterPortal(portal);
+        return { active: transit.phase !== 'idle', fade: transit.fade, event: eventName, sliding };
+      }
+      heldClosed = null;
+      return { active: false, fade: 0 };
     }
 
     return {
@@ -466,7 +682,10 @@
       updateLaser: update,
       activateHover() { return activate(hover); },
       applySlide,
-      sliding() { return sliding; }
+      portalStep,
+      sliding() { return sliding; },
+      transitioning() { return transit.phase !== 'idle'; },
+      hoverPrompt() { return hoverPrompt; }
     };
   }
 
@@ -482,8 +701,8 @@
       }
       return this.api;
     },
-    tick(time) {
-      if (this.api) this.api.updateLaser(time);
+    tick(time, delta) {
+      if (this.api) this.api.updateLaser(time, delta);
     }
   });
 })();

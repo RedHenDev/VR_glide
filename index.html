@@ -25,6 +25,8 @@
   <script defer src="pyramid-logic.js"></script>
   <script defer src="pyramid-space.js"></script>
   <script defer src="pyramid-materials.js"></script>
+  <script defer src="pyramid-aim.js"></script>
+  <script defer src="pyramid-portals.js"></script>
   <script defer src="pyramid-world.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -43,6 +45,8 @@
           <a-plane class="gaze-target" data-action="brake" position="0 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="BRAKE" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
           <a-plane class="gaze-target" data-action="reset" position="0.48 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="RESET" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
       </a-entity>
+      <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
+      <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
       <a-entity id="camera" camera="near: 0.1; far: 6000" look-controls="touchEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
         <a-cursor id="gaze" visible="false" fuse="true" fuse-timeout="1200" raycaster="objects: .gaze-target" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
@@ -61,6 +65,8 @@
       <div class="destination"><i data-lucide="map-pin"></i><span>THE WILDS <b>/</b> 01 · PYRAMID</span></div>
     </section>
     <div class="crosshair" aria-hidden="true"><span></span></div>
+    <div class="aim-hint" id="aim-hint" aria-hidden="true"></div>
+    <div class="portal-fade" id="portal-fade" aria-hidden="true"></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
     <div class="minimap-screen" id="minimap-screen" hidden>
@@ -82,7 +88,7 @@
     </aside>
     <footer class="flightbar">
       <div class="flight-controls"><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / SPACE</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
-      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK TO TAP <b>·</b> P RAISES PYRAMID</span></div>
+      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK OR F TO TAP <b>·</b> FLY INTO OPEN PORTALS <b>·</b> P RAISES PYRAMID</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
   </main>

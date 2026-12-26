@@ -204,6 +204,35 @@ a-scene {
   background: #fff;
   border-radius: 50%;
 }
+.crosshair.aimed {
+  border-color: rgba(120, 196, 255, 0.95);
+  box-shadow: 0 0 12px rgba(40, 130, 255, 0.55);
+}
+.crosshair.confirm {
+  transform: translate(-50%, -50%) scale(1.18);
+  border-color: #d7f45b;
+}
+.aim-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 22px);
+  transform: translateX(-50%);
+  color: #d7ecff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-shadow: 0 1px 8px #041018;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.portal-fade {
+  position: fixed;
+  inset: 0;
+  background: #02060c;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 18;
+}
 .telemetry {
   position: absolute;
   right: 43px;
@@ -406,7 +435,8 @@ a-scene {
   display: none;
 }
 body.capture .interface,
-body.capture .crosshair {
+body.capture .crosshair,
+body.capture .aim-hint {
   opacity: 0;
   visibility: hidden;
 }
