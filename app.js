@@ -577,20 +577,38 @@ function createBoidSchool() {
       }
     }
     ctx.putImageData(img, 0, 0);
-    // Contour lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1;
-    for (let level = 0.15; level < 1; level += 0.18) {
+    // Continuous contour lines via marching squares
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.2;
+    const cellW = w / res, cellH = h / res;
+    for (let level = 0.12; level < 0.95; level += 0.12) {
       ctx.beginPath();
       for (let j = 0; j < res - 1; j++) {
         for (let i = 0; i < res - 1; i++) {
-          const a = (heights[j * res + i] - minH) / span;
-          const b = (heights[j * res + i + 1] - minH) / span;
-          if ((a - level) * (b - level) < 0) {
-            const px = (i + 0.5) / res * w;
-            const py = (j + 0.5) / res * h;
-            ctx.moveTo(px, py); ctx.lineTo(px + w / res, py);
-          }
+          const h00 = (heights[j * res + i] - minH) / span;
+          const h10 = (heights[j * res + i + 1] - minH) / span;
+          const h01 = (heights[(j + 1) * res + i] - minH) / span;
+          const h11 = (heights[(j + 1) * res + i + 1] - minH) / span;
+          const b0 = h00 >= level ? 1 : 0;
+          const b1 = h10 >= level ? 1 : 0;
+          const b2 = h11 >= level ? 1 : 0;
+          const b3 = h01 >= level ? 1 : 0;
+          const code = b0 | (b1 << 1) | (b2 << 2) | (b3 << 3);
+          if (code === 0 || code === 15) continue;
+          const x0 = i * cellW, y0 = j * cellH;
+          const lerp = (a, b, va, vb) => a + (b - a) * (level - va) / (vb - va || 0.001);
+          const top = [lerp(x0, x0 + cellW, h00, h10), y0];
+          const right = [x0 + cellW, lerp(y0, y0 + cellH, h10, h11)];
+          const bottom = [lerp(x0, x0 + cellW, h01, h11), y0 + cellH];
+          const left = [x0, lerp(y0, y0 + cellH, h00, h01)];
+          const segs = {
+            1: [left, top], 2: [top, right], 3: [left, right], 4: [right, bottom],
+            5: [left, bottom], 6: [top, bottom], 7: [left, bottom], 8: [bottom, left],
+            9: [top, bottom], 10: [top, left], 11: [right, left], 12: [right, left],
+            13: [top, right], 14: [top, left]
+          };
+          const seg = segs[code];
+          if (seg) { ctx.moveTo(seg[0][0], seg[0][1]); ctx.lineTo(seg[1][0], seg[1][1]); }
         }
       }
       ctx.stroke();
@@ -632,18 +650,21 @@ function createBoidSchool() {
   function applyFollow() {
     if (!followTarget) return;
     const boid = followTarget;
-    rig.object3D.position.copy(boid.position);
-    if (boid.velocity.lengthSq() > 0.01) {
-      const dx = boid.velocity.x, dy = boid.velocity.y, dz = boid.velocity.z;
-      const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-      const yaw = Math.atan2(-dx, -dz);
-      const cameraEl = document.querySelector('#camera');
-      cameraEl.object3D.rotation.set(pitch, yaw, 0);
-      const lookControls = cameraEl.components['look-controls'];
-      if (lookControls && lookControls.yawObject && lookControls.pitchObject) {
-        lookControls.yawObject.rotation.y = yaw;
-        lookControls.pitchObject.rotation.x = pitch;
-      }
+    // Sit behind and slightly above so we are not inside the avatar
+    const back = boid.velocity.clone();
+    if (back.lengthSq() < 0.01) back.set(0, 0, 1);
+    back.normalize().multiplyScalar(-6);
+    back.y += 2.2;
+    rig.object3D.position.copy(boid.position).add(back);
+    const dx = boid.velocity.x || 0.01, dy = boid.velocity.y, dz = boid.velocity.z || 0.01;
+    const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    const yaw = Math.atan2(-dx, -dz);
+    const cameraEl = document.querySelector('#camera');
+    cameraEl.object3D.rotation.set(pitch, yaw, 0);
+    const lookControls = cameraEl.components['look-controls'];
+    if (lookControls && lookControls.yawObject && lookControls.pitchObject) {
+      lookControls.yawObject.rotation.y = yaw;
+      lookControls.pitchObject.rotation.x = pitch;
     }
   }
 

@@ -230,21 +230,6 @@ a-scene {
     700 9px "DM Sans",
     sans-serif;
 }
-.minimap-open {
-  position: absolute;
-  left: 24px;
-  bottom: 100px;
-  background: rgba(23, 59, 56, 0.85);
-  color: #e8f4f1;
-  border: 0;
-  border-radius: 3px;
-  padding: 8px 14px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  cursor: pointer;
-  pointer-events: auto;
-}
 .minimap-screen {
   position: fixed;
   inset: 0;

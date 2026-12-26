@@ -62,7 +62,6 @@
     <div class="crosshair" aria-hidden="true"><span></span></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
-    <button id="minimap-open" class="minimap-open" type="button" title="Open minimap">MAP</button>
     <div class="minimap-screen" id="minimap-screen" hidden>
       <canvas id="minimap-canvas" width="640" height="480"></canvas>
       <div class="minimap-overlay">
@@ -81,7 +80,7 @@
       <div class="telemetry-item"><span>HEADING</span><strong id="heading">N <small>000°</small></strong></div>
     </aside>
     <footer class="flightbar">
-      <div class="flight-controls"><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / SPACE</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
+      <div class="flight-controls"><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / SPACE</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
       <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK TO TAP <b>·</b> P PYRAMID</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
