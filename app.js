@@ -33,6 +33,73 @@ const initialSeed = urlSeed || storedSeed || '';
 const worldSeed = seedFromInput(initialSeed);
 if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
 window.glideSeed = worldSeed;
+
+// Load landscape config and apply to WORLD_CONFIG before the world starts
+async function loadLandscapeConfig() {
+  try {
+    const text = await fetch('landscape.config.txt').then((r) => r.text());
+    const config = window.GlideCaveField && window.GlideCaveField.config;
+    if (!config) return;
+    let section = '';
+    for (const line of text.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('[') && trimmed.endsWith(']')) { section = trimmed.slice(1, -1); continue; }
+      const [key, raw] = trimmed.split('=').map((s) => s.trim());
+      if (!key || raw === undefined) continue;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) continue;
+      const fullKey = section ? `${section}_${key}` : key;
+      // Direct mapping for known keys
+      if (config[key] !== undefined) config[key] = value;
+      else if (section === 'terrain' && key === 'detailAmplitude') config.terrainDetailAmplitude = value;
+      else if (section === 'terrain' && key === 'detailOctaves') config.terrainDetailOctaves = value;
+      else if (section === 'terrain' && key === 'detailScale') config.terrainDetailScale = value;
+      else if (section === 'terrain' && key === 'bumpHeight') config.terrainBumpHeight = value;
+      else if (section === 'terrain' && key === 'bumpScale') config.terrainBumpScale = value;
+      else if (section === 'mountains' && key === 'height') config.mountainHeight = value;
+      else if (section === 'spires' && key === 'spacing') config.spireSpacing = value;
+      else if (section === 'spires' && key === 'height') config.spireHeight = value;
+      else if (section === 'spires' && key === 'chance') config.spireChance = value;
+      else if (section === 'spires' && key === 'knotChance') config.spireKnotChance = value;
+      else if (section === 'caves' && key === 'detailAmplitude') config.caveDetailAmplitude = value;
+      else if (section === 'caves' && key === 'detailScale') config.caveDetailScale = value;
+      else if (section === 'caves' && key === 'angularity') config.caveAngularity = value;
+      else if (section === 'caves' && key === 'formationsPerChunk') config.caveFormationsPerChunk = value;
+      else if (section === 'caves' && key === 'formationChance') config.caveFormationChance = value;
+      else if (section === 'caves' && key === 'crystalChance') config.caveCrystalChance = value;
+      else if (section === 'caves' && key === 'ribChance') config.caveRibChance = value;
+      else if (section === 'caves' && key === 'chamberRadius') config.caveChamberRadius = value;
+      else if (section === 'caves' && key === 'gridSpacing') config.caveGridSpacing = value;
+      else if (section === 'caves' && key === 'entranceChance') config.caveEntranceChance = value;
+      else if (section === 'caves' && key === 'radiusScale') config.caveRadiusScale = value;
+      else if (section === 'arches' && key === 'gridSpacing') config.archGridSpacing = value;
+      else if (section === 'arches' && key === 'chance') config.archChance = value;
+      else if (section === 'arches' && key === 'twist') config.archTwist = value;
+      else if (section === 'arches' && key === 'thicknessScale') config.archThicknessScale = value;
+      else if (section === 'arches' && key === 'thicknessVariation') config.archThicknessVariation = value;
+      else if (section === 'arches' && key === 'landmarkSpacing') config.landmarkSpacing = value;
+      else if (section === 'rocks' && key === 'spacing') config.rockSpacing = value;
+      else if (section === 'rocks' && key === 'chance') config.rockChance = value;
+      else if (section === 'rocks' && key === 'size') config.rockSize = value;
+      else if (section === 'rocks' && key === 'maxSlope') config.rockMaxSlope = value;
+      else if (section === 'rocks' && key === 'mossSpacing') config.mossSpacing = value;
+      else if (section === 'rocks' && key === 'mossChance') config.mossChance = value;
+      else if (section === 'rocks' && key === 'mossSize') config.mossSize = value;
+      else if (section === 'streaming' && key === 'chunkSize') config.chunkSize = value;
+      else if (section === 'streaming' && key === 'cellsPerChunk') config.cellsPerChunk = value;
+      else if (section === 'streaming' && key === 'visibleChunkRadius') config.visibleChunkRadius = value;
+      else if (section === 'streaming' && key === 'visibleVerticalRadius') config.visibleVerticalRadius = value;
+      else if (section === 'streaming' && key === 'prefetchChunkRadius') config.prefetchChunkRadius = value;
+      else if (section === 'streaming' && key === 'retainChunkRadius') config.retainChunkRadius = value;
+      else if (section === 'streaming' && key === 'horizonChunkRadius') config.horizonChunkRadius = value;
+      else if (section === 'streaming' && key === 'chunkFadeMilliseconds') config.chunkFadeMilliseconds = value;
+      else if (section === 'streaming' && key === 'maxVisibleRocks') config.maxVisibleRocks = value;
+      else if (section === 'valleys' && key === 'cliffHeight') config.cliffHeight = value;
+    }
+  } catch (e) { /* keep defaults */ }
+}
+loadLandscapeConfig();
 if (seedInput) seedInput.value = initialSeed || String(worldSeed);
 
 document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
