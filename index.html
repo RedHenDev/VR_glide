@@ -39,18 +39,12 @@
     <a-entity id="pyramid" pyramid-world></a-entity>
     <a-entity id="pilots"></a-entity>
     <a-entity id="rig" position="0 75 120">
-      <a-entity id="vr-panel" visible="false" position="0 -0.5 -1.8">
-          <a-plane width="1.55" height="0.34" color="#173d3a" opacity="0.9"></a-plane>
-          <a-text id="vr-status" value="THRUST OFF  |  BRAKE OFF" align="center" width="1.8" position="0 0.09 0.01"></a-text>
-          <a-plane class="gaze-target" data-action="thrust" position="-0.48 -0.07 0.02" width="0.44" height="0.13" color="#d7f45b"><a-text value="THRUST" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
-          <a-plane class="gaze-target" data-action="brake" position="0 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="BRAKE" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
-          <a-plane class="gaze-target" data-action="reset" position="0.48 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="RESET" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
-      </a-entity>
       <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
       <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
       <a-entity id="camera" camera="near: 0.1; far: 6000" look-controls="touchEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
-        <a-cursor id="gaze" visible="false" fuse="true" fuse-timeout="1200" raycaster="objects: .gaze-target" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
+        <a-cursor id="gaze" visible="false" raycaster="enabled: false" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
+        <a-text id="vr-thrust-notice" visible="false" value="" align="center" width="1.6" position="0 -0.16 -0.85" color="#d7f45b"></a-text>
       </a-entity>
     </a-entity>
   </a-scene>
@@ -98,7 +92,7 @@
     <p>Connect to a VR Glide relay to see other pilots in the same sky.</p>
     <form id="server-form"><label for="server-url">MULTIPLAYER SERVER URL</label><div class="server-input"><input id="server-url" type="url" placeholder="https://your-relay.example.com"><button type="submit">CONNECT <i data-lucide="arrow-right"></i></button></div></form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles. Seed must be exactly 3 numbers (e.g. 42 7 9) or exactly 3 emojis.</p>
+    <p class="settings-note">Leave empty for solo flight. In VR, roll left for analogue thrust that grows with the tilt, and roll right past the trigger to toggle constant thrust. Seed must be exactly 3 numbers (e.g. 42 7 9) or exactly 3 emojis.</p>
   </dialog>
 </body>
 </html>

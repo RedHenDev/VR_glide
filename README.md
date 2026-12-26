@@ -23,7 +23,7 @@ Open `http://localhost:8000`. Open the settings button and enter `http://localho
 
 - Drag to look; engage thrust with the on-screen button or Space. Flight follows your view.
 - Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
-- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Hold a left roll briefly to toggle thrust or a right roll to toggle the brake; return upright before toggling again. The headset panel also offers gaze-activated controls.
+- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Roll your head to your own left for analogue thrust: nothing happens inside a 15° dead zone, then thrust rises linearly until it reaches full cruise at 40°, and levelling the head stops that thrust. Roll right past 40° to toggle a constant cruise thrust on or off; the head must come back within 15° of level before the next flip, and the constant thrust stays on after the head levels. Left-roll thrust adds on top of the constant thrust, up to the existing cruise maximum. A short headset notice reports each toggle. Desktop hold-to-thrust, keyboard, and controller flight stay the same.
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 

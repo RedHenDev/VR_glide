@@ -2,43 +2,93 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.GlideFlightControls = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  function orientation(quaternion) {
+  // Positive roll raises the camera's right side, which is the user's own left in a headset.
+  const HEAD_ROLL = {
+    leftDeadzoneDeg: 15,
+    leftFullDeg: 40,
+    leftMaxThrust: 1,
+    rightTriggerDeg: 40,
+    rightResetDeg: 15,
+    constantThrust: 1,
+    maxThrust: 1,
+    verticalLookLimit: 0.85
+  };
+
+  const orientationSample = { roll: 0, forwardY: 0 };
+
+  function orientation(quaternion, out) {
     const { x, y, z, w } = quaternion;
     const rightY = 2 * (x * y + z * w);
     const upY = 1 - 2 * (x * x + z * z);
     const forwardY = 2 * (x * w - y * z);
-    return { roll: Math.atan2(rightY, upY) * 180 / Math.PI, forwardY };
+    const sample = out || { roll: 0, forwardY: 0 };
+    sample.roll = Math.atan2(rightY, upY) * 180 / Math.PI;
+    sample.forwardY = forwardY;
+    return sample;
+  }
+
+  function leftRollThrust(roll, settings) {
+    if (roll <= settings.leftDeadzoneDeg) return 0;
+    const span = settings.leftFullDeg - settings.leftDeadzoneDeg;
+    if (span <= 0) return settings.leftMaxThrust;
+    const t = (roll - settings.leftDeadzoneDeg) / span;
+    return (t >= 1 ? 1 : t) * settings.leftMaxThrust;
   }
 
   function createRollController(options = {}) {
-    const threshold = options.threshold || 40;
-    const neutral = options.neutral || 15;
-    const holdMilliseconds = options.holdMilliseconds === undefined ? 300 : options.holdMilliseconds;
-    let armed = true;
-    let candidate = null;
-    let started = 0;
+    const settings = {
+      leftDeadzoneDeg: options.leftDeadzoneDeg === undefined ? HEAD_ROLL.leftDeadzoneDeg : options.leftDeadzoneDeg,
+      leftFullDeg: options.leftFullDeg === undefined ? HEAD_ROLL.leftFullDeg : options.leftFullDeg,
+      leftMaxThrust: options.leftMaxThrust === undefined ? HEAD_ROLL.leftMaxThrust : options.leftMaxThrust,
+      rightTriggerDeg: options.rightTriggerDeg === undefined ? HEAD_ROLL.rightTriggerDeg : options.rightTriggerDeg,
+      rightResetDeg: options.rightResetDeg === undefined ? HEAD_ROLL.rightResetDeg : options.rightResetDeg,
+      constantThrust: options.constantThrust === undefined ? HEAD_ROLL.constantThrust : options.constantThrust,
+      maxThrust: options.maxThrust === undefined ? HEAD_ROLL.maxThrust : options.maxThrust,
+      verticalLookLimit: options.verticalLookLimit === undefined ? HEAD_ROLL.verticalLookLimit : options.verticalLookLimit
+    };
+    let constantOn = false;
+    let rightArmed = true;
+    let leftThrust = 0;
+    let toggleChange = 0;
     return {
-      reset() { armed = true; candidate = null; started = 0; },
-      update(quaternion, time) {
-        const { roll, forwardY } = orientation(quaternion);
-        if (Math.abs(roll) < neutral) { armed = true; candidate = null; return null; }
-        if (!armed || Math.abs(forwardY) >= 0.85 || Math.abs(roll) <= threshold) { candidate = null; return null; }
-        const direction = roll > 0 ? 'thrust' : 'brake';
-        if (candidate !== direction) { candidate = direction; started = time; return null; }
-        if (time - started < holdMilliseconds) return null;
-        armed = false;
-        candidate = null;
-        return direction;
+      settings,
+      reset() {
+        constantOn = false;
+        rightArmed = true;
+        leftThrust = 0;
+        toggleChange = 0;
+      },
+      update(quaternion) {
+        toggleChange = 0;
+        const { roll, forwardY } = orientation(quaternion, orientationSample);
+        if (Math.abs(forwardY) >= settings.verticalLookLimit) {
+          leftThrust = 0;
+          return;
+        }
+        leftThrust = leftRollThrust(roll, settings);
+        const rightRoll = -roll;
+        if (rightArmed && rightRoll > settings.rightTriggerDeg) {
+          constantOn = !constantOn;
+          rightArmed = false;
+          toggleChange = constantOn ? 1 : -1;
+        } else if (!rightArmed && rightRoll < settings.rightResetDeg) {
+          rightArmed = true;
+        }
+      },
+      leftThrust() { return leftThrust; },
+      constantOn() { return constantOn; },
+      thrustLevel() {
+        const base = constantOn ? settings.constantThrust : 0;
+        const combined = base + leftThrust;
+        return combined > settings.maxThrust ? settings.maxThrust : combined;
+      },
+      takeToggleChange() {
+        const change = toggleChange;
+        toggleChange = 0;
+        return change;
       }
     };
   }
 
-  function panelPlacement(head, forward) {
-    const horizontal = Math.hypot(forward.x, forward.z);
-    const x = horizontal < 0.0001 ? 0 : forward.x / horizontal;
-    const z = horizontal < 0.0001 ? -1 : forward.z / horizontal;
-    return { position: { x: head.x + x * 1.8, y: head.y + 0.18, z: head.z + z * 1.8 }, yaw: Math.atan2(-x, -z) };
-  }
-
-  return { orientation, createRollController, panelPlacement };
+  return { HEAD_ROLL, orientation, leftRollThrust, createRollController };
 });

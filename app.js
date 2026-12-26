@@ -116,7 +116,10 @@ let reverse = false;
 let speed = 0;
 let socket;
 const rollController = GlideFlightControls.createRollController();
+const gaze = document.querySelector('#gaze');
+const vrThrustNotice = document.querySelector('#vr-thrust-notice');
 let noticeTimer;
+let vrThrustNoticeTimer;
 let lastBroadcast = 0;
 
 function notify(message) {
@@ -127,16 +130,33 @@ function notify(message) {
   noticeTimer = setTimeout(() => notice.classList.remove('show'), 2200);
 }
 
+function showVrToggleFeedback(on) {
+  const message = on ? 'CONSTANT THRUST ON' : 'CONSTANT THRUST OFF';
+  notify(message);
+  if (!vrThrustNotice) return;
+  vrThrustNotice.setAttribute('value', message);
+  vrThrustNotice.setAttribute('visible', true);
+  clearTimeout(vrThrustNoticeTimer);
+  vrThrustNoticeTimer = setTimeout(() => vrThrustNotice.setAttribute('visible', false), 2200);
+}
+
 function updateControls() {
   thrustButton.classList.toggle('active', thrust);
   thrustButton.setAttribute('aria-pressed', String(thrust));
   thrustButton.querySelector('span').textContent = thrust ? 'THRUST' : 'HOLD TO THRUST';
-  document.querySelector('#vr-status').setAttribute('value', `THRUST ${thrust ? 'ON' : 'OFF'}`);
 }
 
 function action(name) {
-  if (name === 'thrust') { thrust = true; document.body.classList.add('in-flight'); }
-  if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; reverse = false; strafe = 0; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
+  if (name === 'reset') {
+    rig.object3D.position.set(0, 75, 120);
+    speed = 0;
+    thrust = false;
+    reverse = false;
+    strafe = 0;
+    rollController.reset();
+    document.body.classList.remove('in-flight');
+    notify('FLIGHT RESET');
+  }
   if (name === 'pyramid') warpTo('exterior');
   updateControls();
 }
@@ -145,7 +165,6 @@ thrustButton.addEventListener('pointerdown', (e) => { e.preventDefault(); thrust
 thrustButton.addEventListener('pointerup', () => { thrust = false; updateControls(); });
 thrustButton.addEventListener('pointerleave', () => { thrust = false; updateControls(); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
-document.querySelectorAll('.gaze-target').forEach((target) => target.addEventListener('click', () => action(target.dataset.action)));
 document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (event.code === 'Space' || event.code === 'KeyW') { event.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); }
@@ -266,6 +285,7 @@ function arriveAt(arrive) {
   lookAlong(arrive.position, arrive.look);
   speed = 0;
   thrust = false;
+  rollController.reset();
 }
 
 function setPortalFade(amount) {
@@ -306,7 +326,6 @@ function firePyramidRay() {
 function paintAimHud(pyramid) {
   const hint = document.querySelector('#aim-hint');
   const crosshair = document.querySelector('.crosshair');
-  const gaze = document.querySelector('#gaze');
   if (!pyramid) {
     if (hint) hint.textContent = '';
     return;
@@ -330,24 +349,15 @@ document.querySelector('#vr-button').addEventListener('click', async () => {
   } catch (error) { notify('VR UNAVAILABLE ON THIS DEVICE'); }
 });
 scene.addEventListener('enter-vr', () => {
-  const panel = document.querySelector('#vr-panel');
-  scene.object3D.updateMatrixWorld(true);
-  const head = new THREE.Vector3();
-  const headRotation = new THREE.Quaternion();
-  const rigRotation = new THREE.Quaternion();
-  scene.camera.getWorldPosition(head);
-  rig.object3D.worldToLocal(head);
-  scene.camera.getWorldQuaternion(headRotation);
-  rig.object3D.getWorldQuaternion(rigRotation).invert();
-  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(headRotation).applyQuaternion(rigRotation);
-  const placement = GlideFlightControls.panelPlacement(head, forward);
-  panel.object3D.position.set(placement.position.x, placement.position.y, placement.position.z);
-  panel.object3D.rotation.y = placement.yaw;
   rollController.reset();
-  panel.setAttribute('visible', true);
-  document.querySelector('#gaze').setAttribute('visible', true);
+  if (gaze) gaze.setAttribute('visible', true);
+  if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
 });
-scene.addEventListener('exit-vr', () => { rollController.reset(); document.querySelector('#vr-panel').setAttribute('visible', false); document.querySelector('#gaze').setAttribute('visible', false); });
+scene.addEventListener('exit-vr', () => {
+  rollController.reset();
+  if (gaze) gaze.setAttribute('visible', false);
+  if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
+});
 
 function removePilots() {
   remotePilots.forEach((pilot) => pilot.remove());
@@ -526,7 +536,15 @@ AFRAME.registerComponent('flight-loop', {
     const pyramidRoom = pyramid ? GlidePyramidSpace.roomAt(rig.object3D.position) : 'exterior';
     const insidePyramid = pyramidRoom !== 'plaza' && pyramidRoom !== 'exterior';
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
-    const targetSpeed = reverse ? -cruise * 0.5 : thrust ? cruise : 0;
+    let thrustLevel = thrust ? 1 : 0;
+    if (scene.is('vr-mode')) {
+      rollController.update(this.quaternion);
+      const toggleChange = rollController.takeToggleChange();
+      if (toggleChange !== 0) showVrToggleFeedback(rollController.constantOn());
+      thrustLevel = rollController.thrustLevel();
+      if (thrustLevel > 0) document.body.classList.add('in-flight');
+    }
+    const targetSpeed = reverse ? -cruise * 0.5 : thrustLevel * cruise;
     speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
     if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
     let terrainChanged = false;
@@ -620,10 +638,6 @@ AFRAME.registerComponent('flight-loop', {
       paintAimHud(pyramid);
       if (aimState && aimState.confirm) document.querySelector('.crosshair')?.classList.add('confirm');
       else document.querySelector('.crosshair')?.classList.remove('confirm');
-    }
-    if (scene.is('vr-mode')) {
-      const gesture = rollController.update(this.quaternion, time);
-      if (gesture) action(gesture);
     }
     if (socket && socket.connected && time - lastBroadcast > 100) {
       this.rotation.setFromQuaternion(this.quaternion, 'YXZ');
