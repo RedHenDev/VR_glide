@@ -15,12 +15,16 @@ function seedFromInput(raw) {
   const text = (raw || '').trim();
   if (!text) return Math.floor(Math.random() * 0x7fffffff);
   const parts = text.split(/\s+/);
-  if (parts.length >= 3 && parts.every((p) => /^-?\d+$/.test(p))) {
+  if (parts.length === 3 && parts.every((p) => /^-?\d+$/.test(p))) {
     return (Number(parts[0]) * 73856093 ^ Number(parts[1]) * 19349663 ^ Number(parts[2]) * 83492791) | 0;
   }
-  let value = 0;
-  for (const ch of text) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
-  return value | 0;
+  const chars = [...text];
+  if (chars.length === 3) {
+    let value = 0;
+    for (const ch of chars) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
+    return value | 0;
+  }
+  return Math.floor(Math.random() * 0x7fffffff);
 }
 
 const urlSeed = new URLSearchParams(location.search).get('seed');
@@ -344,6 +348,30 @@ AFRAME.registerComponent('flight-loop', {
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
       this.collided = motion.collided;
+      // Rock collisions (ellipsoid push)
+      if (world && world.chunks) {
+        const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
+        const radius = this.collisionOptions.radius;
+        for (const chunk of world.chunks.values()) {
+          if (!chunk.active) continue;
+          for (const rock of chunk.rocks) {
+            const dx = px - rock.x, dy = py - rock.y, dz = pz - rock.z;
+            const rx = Math.max(0.5, rock.scaleX * 0.45);
+            const ry = Math.max(0.4, rock.scaleY * 0.45);
+            const rz = Math.max(0.5, rock.scaleZ * 0.45);
+            const nx = dx / (rx + radius), ny = dy / (ry + radius), nz = dz / (rz + radius);
+            const dist2 = nx * nx + ny * ny + nz * nz;
+            if (dist2 < 1 && dist2 > 0.0001) {
+              const dist = Math.sqrt(dist2);
+              const push = (1 - dist) * 1.2;
+              rig.object3D.position.x += (dx / dist) * push;
+              rig.object3D.position.y += (dy / dist) * push;
+              rig.object3D.position.z += (dz / dist) * push;
+              this.collided = true;
+            }
+          }
+        }
+      }
     } else {
       this.collided = false;
     }

@@ -77,8 +77,8 @@
     <form method="dialog" class="settings-header"><div><span class="eyebrow">FLIGHT SETTINGS</span><h2>Fly together.</h2></div><button class="icon-button" aria-label="Close settings"><i data-lucide="x"></i></button></form>
     <p>Connect to a VR Glide relay to see other pilots in the same sky.</p>
     <form id="server-form"><label for="server-url">MULTIPLAYER SERVER URL</label><div class="server-input"><input id="server-url" type="url" placeholder="https://your-relay.example.com"><button type="submit">CONNECT <i data-lucide="arrow-right"></i></button></div></form>
-    <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or emojis" maxlength="32"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles. Seed accepts 3 numbers (e.g. 42 7 9) or 3 emojis.</p>
+    <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
+    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles. Seed must be exactly 3 numbers (e.g. 42 7 9) or exactly 3 emojis.</p>
   </dialog>
 </body>
 </html>
