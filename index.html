@@ -63,13 +63,25 @@
     <div class="crosshair" aria-hidden="true"><span></span></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
-    <aside class="telemetry" aria-label="Flight information">
+    <div class="minimap-screen" id="minimap-screen" hidden>
+      <canvas id="minimap-canvas" width="640" height="480"></canvas>
+      <div class="minimap-overlay">
+        <div class="minimap-header"><span>THE WILDS</span><span id="minimap-count">0</span></div>
+        <div class="minimap-selected-name" id="minimap-selected">—</div>
+        <div class="minimap-controls">
+          <button id="minimap-prev" type="button">‹</button>
+          <button id="minimap-next" type="button">›</button>
+          <button id="minimap-clone" type="button">FOLLOW</button>
+          <button id="minimap-close" type="button">CLOSE</button>
+        </div>
+      </div>
+    </div>
       <div class="telemetry-item"><span>ALTITUDE</span><strong id="altitude">75 <small>M</small></strong></div>
       <div class="telemetry-item"><span>AIRSPEED</span><strong id="speed">00 <small>M/S</small></strong></div>
       <div class="telemetry-item"><span>HEADING</span><strong id="heading">N <small>000°</small></strong></div>
     </aside>
     <footer class="flightbar">
-      <div class="flight-controls"><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>ENGAGE THRUST</span><kbd>SPACE</kbd></button><button id="brake-button" class="secondary-control" aria-pressed="false" title="Toggle air brake (B)"><i data-lucide="circle-pause"></i><span>BRAKE</span></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
+      <div class="flight-controls"><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / SPACE</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
       <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK TO TAP <b>·</b> P RAISES PYRAMID</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
@@ -78,7 +90,8 @@
     <form method="dialog" class="settings-header"><div><span class="eyebrow">FLIGHT SETTINGS</span><h2>Fly together.</h2></div><button class="icon-button" aria-label="Close settings"><i data-lucide="x"></i></button></form>
     <p>Connect to a VR Glide relay to see other pilots in the same sky.</p>
     <form id="server-form"><label for="server-url">MULTIPLAYER SERVER URL</label><div class="server-input"><input id="server-url" type="url" placeholder="https://your-relay.example.com"><button type="submit">CONNECT <i data-lucide="arrow-right"></i></button></div></form>
-    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles.</p>
+    <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
+    <p class="settings-note">Leave empty for solo flight. In VR, briefly hold a left roll for thrust or a right roll for the brake. Return upright between toggles. Seed must be exactly 3 numbers (e.g. 42 7 9) or exactly 3 emojis.</p>
   </dialog>
 </body>
 </html>

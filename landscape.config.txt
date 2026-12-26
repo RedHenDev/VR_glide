@@ -1,0 +1,81 @@
+# VR Glide — Landscape Configuration
+# Edit values, save, and reload. Comments start with #.
+# Sections group related parameters. Units are metres unless noted.
+
+[terrain]
+# Broad rolling height and detail
+broadAmplitude = 24
+broadScale = 330
+midAmplitude = 15
+midScale = 150
+ridgeAmplitude = 15
+ridgeScale = 90
+detailAmplitude = 9
+detailOctaves = 3
+detailScale = 38
+bumpHeight = 34
+bumpScale = 65
+
+[mountains]
+# Large mountain masses
+height = 45
+scale = 24000
+power = 1.4
+threshold = 0.35
+
+[valleys]
+# Canyon / valley shape
+canyonAmplitude = 32
+canyonFrequency = 0.003
+canyonHarmonic = 14
+canyonHarmonicFrequency = 0.009
+cliffHeight = 72
+cliffInner = 34
+cliffOuter = 88
+
+[spires]
+spacing = 340
+height = 190
+chance = 0.8
+knotChance = 0.7
+
+[caves]
+detailAmplitude = 10
+detailScale = 22
+angularity = 0.9
+formationsPerChunk = 3
+formationChance = 0.35
+crystalChance = 0.18
+ribChance = 0.8
+chamberRadius = 85
+gridSpacing = 360
+entranceChance = 1
+radiusScale = 1
+
+[arches]
+gridSpacing = 320
+chance = 1
+twist = 0.9
+thicknessScale = 1.15
+thicknessVariation = 0.65
+landmarkSpacing = 480
+
+[rocks]
+spacing = 30
+chance = 0.7
+size = 5
+maxSlope = 0.8
+mossSpacing = 24
+mossChance = 0.58
+mossSize = 2.4
+
+[streaming]
+chunkSize = 96
+cellsPerChunk = 28
+visibleChunkRadius = 3
+visibleVerticalRadius = 2
+prefetchChunkRadius = 4
+retainChunkRadius = 5
+horizonChunkRadius = 12
+chunkFadeMilliseconds = 1600
+maxVisibleRocks = 600

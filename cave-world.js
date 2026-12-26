@@ -17,7 +17,8 @@ AFRAME.registerComponent('cave-world', {
     this.direction = [0, 0, -1];
     this.previousPosition = null;
     this.horizonKey = '';
-    this.horizonCenter = null;
+    this.seed = window.glideSeed || 0;
+    if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(this.seed);
     this.horizon = null;
     this.lastCheck = 0;
     this.ready = false;
@@ -43,10 +44,7 @@ AFRAME.registerComponent('cave-world', {
       this.geologyUniform.value = texture;
       this.geologyRemap.value.set(4, -0.35);
       this.texturesReady.stone = true;
-      if (this.rockMaterial) {
-        this.rockMaterial.map = texture;
-        this.rockMaterial.needsUpdate = true;
-      }
+      if (this.rockMaterial) this.rockMaterial.needsUpdate = true;
       this.updateReady();
     }, undefined, () => { this.texturesReady.stone = true; this.updateReady(); });
     this.mossImage = new THREE.TextureLoader().load('moss-detail.jpg', (texture) => {
@@ -80,20 +78,31 @@ AFRAME.registerComponent('cave-world', {
       shader.vertexShader = 'varying vec3 horizonWorldPosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nhorizonWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; uniform float coverageActive; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (coverageActive < 0.5) return;\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
     };
-    this.skyColor = new THREE.Color(0xbaccc9);
+    this.skyColor = new THREE.Color(0x6ec9c4);
     this.caveColor = new THREE.Color(0x1d343c);
     this.atmosphere = new THREE.Color();
-    this.rockColor = new THREE.Color(0x8b897f);
+    this.rockColor = new THREE.Color(0x7a7a78);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
-    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: false, transparent: true, alphaTest: 0.05, map: this.geologyTexture });
+    this.rockMaterial = new THREE.MeshStandardMaterial({
+      color: 0x6e6e6c,
+      roughness: 0.9,
+      metalness: 0.02,
+      flatShading: false,
+      transparent: true,
+      alphaTest: 0.05
+    });
     this.rockNormalMap = this.createRockNormalMap(THREE);
+    this.rockRoughnessMap = this.createRockRoughnessMap(THREE);
+    this.rockMetalnessMap = this.createRockMetalnessMap(THREE);
     this.rockMaterial.normalMap = this.rockNormalMap;
-    this.rockMaterial.normalScale = new THREE.Vector2(0.6, 0.6);
+    this.rockMaterial.normalScale = new THREE.Vector2(2.2, 2.2);
+    this.rockMaterial.roughnessMap = this.rockRoughnessMap;
+    this.rockMaterial.metalnessMap = this.rockMetalnessMap;
+    // Do not assign the brown stone texture as the base map; keep grey base colour.
     this.rockMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.geologyMap = this.geologyUniform;
-      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.012;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.2 + 0.4).g;\ndiffuseColor.rgb *= mix(0.68, 1.28, stone * 0.55 + grain * 0.45);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
+      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;');
+      shader.fragmentShader = 'varying float rockFade; varying float rockGlow;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.52), diffuseColor.rgb, 0.35);\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.01, 0.05, 0.08) * rockGlow;');
     };
     this.rockVariants = this.createRockVariants(THREE);
     this.rocks = this.rockVariants.map((geometry) => {
@@ -237,7 +246,7 @@ AFRAME.registerComponent('cave-world', {
     const visiblePending = pending.length && GlideStreaming.visible(pending[0].coordinates, this.center, this.config);
     if (this.lastCenter && GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && this.coreReady() && (!this.ready || !visiblePending || GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter, 4))) {
       this.inFlight = 'horizon';
-      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size });
+      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size, seed: this.seed });
       return;
     }
     if (!pending.length) return;
@@ -245,7 +254,7 @@ AFRAME.registerComponent('cave-world', {
     const revision = this.revisions.get(item.key) || 0;
     this.inFlight = item.key;
     const proxy = this.ready && this.underground > 0.5 && this.proxies.size < 2 && GlideStreaming.visible(item.coordinates, this.center, this.config) && !this.chunks.has(item.key) && !this.proxies.has(item.key);
-    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits });
+    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits, seed: this.seed });
   },
 
   receiveChunk(data) {
@@ -387,7 +396,7 @@ AFRAME.registerComponent('cave-world', {
   },
 
   createRockNormalMap(THREE) {
-    const size = 128;
+    const size = 256;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -395,8 +404,19 @@ AFRAME.registerComponent('cave-world', {
     const image = ctx.createImageData(size, size);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const nx = Math.sin(x * 0.4) * 0.3 + Math.sin(y * 0.7 + x * 0.2) * 0.2;
-        const ny = Math.cos(y * 0.5) * 0.3 + Math.cos(x * 0.6 - y * 0.15) * 0.2;
+        const u = x / size, v = y / size;
+        // Multi-octave noise for detailed bump
+        let nx = 0, ny = 0;
+        nx += Math.sin(u * 18 + v * 7) * 0.25;
+        ny += Math.cos(v * 16 + u * 5) * 0.25;
+        nx += Math.sin(u * 47 + v * 23) * 0.12;
+        ny += Math.cos(v * 41 - u * 19) * 0.12;
+        nx += Math.sin(u * 93 + v * 61) * 0.06;
+        ny += Math.cos(v * 87 + u * 53) * 0.06;
+        // Crack-like ridges
+        const crack = Math.max(0, Math.sin(u * 31 + v * 17) * Math.sin(v * 29 - u * 11));
+        nx += crack * 0.15;
+        ny += crack * 0.1;
         const nz = 1;
         const len = Math.hypot(nx, ny, nz);
         const i = (x + y * size) * 4;
@@ -412,29 +432,125 @@ AFRAME.registerComponent('cave-world', {
     return texture;
   },
 
+  createRockRoughnessMap(THREE) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = 0.65 + 0.25 * Math.sin(x * 0.15) * Math.cos(y * 0.12) + 0.1 * Math.sin(x * 0.8 + y * 0.6);
+        const i = (x + y * size) * 4;
+        const v = Math.round(Math.max(0, Math.min(1, n)) * 255);
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  },
+
+  createRockMetalnessMap(THREE) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = 0.05 + 0.08 * Math.max(0, Math.sin(x * 0.3 + y * 0.2));
+        const i = (x + y * size) * 4;
+        const v = Math.round(Math.max(0, Math.min(1, n)) * 255);
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  },
+
   createRockVariants(THREE) {
     const variants = [];
-    const bases = [
-      new THREE.IcosahedronGeometry(1, 2),
-      new THREE.DodecahedronGeometry(1, 1),
-      new THREE.OctahedronGeometry(1, 2)
-    ];
-    for (let v = 0; v < 6; v++) {
-      const base = bases[v % bases.length].clone();
-      const pos = base.attributes.position;
-      const seed = v * 17.3;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        const n = Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 0.7) * Math.sin(z * 2.3 + seed * 1.3);
-        const overhang = Math.max(0, Math.sin(x * 1.8 + y * 2.1 + seed) * 0.35);
-        const displace = 0.15 + n * 0.28 + overhang * 0.4;
-        const len = Math.hypot(x, y, z) || 1;
-        pos.setXYZ(i, x / len * (1 + displace), y / len * (1 + displace * 0.85), z / len * (1 + displace));
+    const makeSlab = (w, h, d) => new THREE.BoxGeometry(w, h, d, 2, 1, 2);
+    const makeWedge = () => {
+      const g = new THREE.CylinderGeometry(0.6, 1.1, 0.5, 5, 1);
+      g.rotateX(Math.PI / 2);
+      return g;
+    };
+
+    for (let v = 0; v < 8; v++) {
+      const parts = [];
+      const seed = v * 31.7;
+      // Base body
+      const base = makeSlab(1.6 + (v % 3) * 0.3, 0.7, 1.2 + (v % 2) * 0.4);
+      parts.push(base);
+      // Overhanging top slab, offset
+      const top = makeSlab(1.9, 0.35, 1.4);
+      top.translate(0.25 * Math.sin(seed), 0.55, 0.15 * Math.cos(seed));
+      parts.push(top);
+      // Side ledge that creates an undercut
+      const ledge = makeSlab(0.7, 0.25, 0.9);
+      ledge.translate(0.85, 0.15, -0.2);
+      parts.push(ledge);
+      // Occasional vertical fin or second shelf
+      if (v % 2 === 0) {
+        const fin = makeSlab(0.3, 0.9, 0.5);
+        fin.translate(-0.6, 0.3, 0.4);
+        parts.push(fin);
+      } else {
+        const shelf = makeWedge();
+        shelf.translate(0.1, 0.7, -0.3);
+        parts.push(shelf);
       }
-      base.computeVertexNormals();
-      variants.push(base);
+      // Merge
+      const merged = this.mergeGeometries(THREE, parts);
+      merged.computeVertexNormals();
+      if (merged.attributes.uv) merged.computeTangents();
+      variants.push(merged);
     }
     return variants;
+  },
+
+  mergeGeometries(THREE, geometries) {
+    let vertexCount = 0;
+    let indexCount = 0;
+    for (const g of geometries) {
+      vertexCount += g.attributes.position.count;
+      indexCount += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const positions = new Float32Array(vertexCount * 3);
+    const indices = new Uint32Array(indexCount);
+    let vOffset = 0;
+    let iOffset = 0;
+    for (const g of geometries) {
+      const pos = g.attributes.position;
+      const idx = g.index;
+      const start = vOffset;
+      for (let i = 0; i < pos.count; i++) {
+        positions[(vOffset + i) * 3] = pos.getX(i);
+        positions[(vOffset + i) * 3 + 1] = pos.getY(i);
+        positions[(vOffset + i) * 3 + 2] = pos.getZ(i);
+      }
+      if (idx) {
+        for (let i = 0; i < idx.count; i++) indices[iOffset + i] = idx.getX(i) + start;
+        iOffset += idx.count;
+      } else {
+        for (let i = 0; i < pos.count; i++) indices[iOffset + i] = start + i;
+        iOffset += pos.count;
+      }
+      vOffset += pos.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    return geometry;
   },
   updateRocks() {
     const counts = this.rocks.map(() => 0);

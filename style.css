@@ -230,6 +230,60 @@ a-scene {
     700 9px "DM Sans",
     sans-serif;
 }
+.minimap-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 38, 35, 0.72);
+  pointer-events: auto;
+}
+.minimap-screen[hidden] { display: none; }
+.minimap-screen canvas {
+  width: min(720px, 90vw);
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+}
+.minimap-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #e8f4f1;
+}
+.minimap-header {
+  display: flex;
+  gap: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  opacity: 0.8;
+}
+.minimap-selected-name {
+  font: 500 22px "Space Grotesk", sans-serif;
+}
+.minimap-controls {
+  display: flex;
+  gap: 6px;
+}
+.minimap-controls button {
+  border: 0;
+  background: rgba(255,255,255,0.12);
+  color: inherit;
+  padding: 8px 14px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+.minimap-controls button:hover { background: rgba(255,255,255,0.2); }
 .flightbar {
   justify-content: space-between;
   gap: 20px;

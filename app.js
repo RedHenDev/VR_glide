@@ -4,14 +4,115 @@ const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
 const pilots = document.querySelector('#pilots');
 const thrustButton = document.querySelector('#thrust-button');
-const brakeButton = document.querySelector('#brake-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
 const dialog = document.querySelector('#settings-dialog');
+const seedInput = document.querySelector('#world-seed');
+
+function seedFromInput(raw) {
+  const text = (raw || '').trim();
+  if (!text) return Math.floor(Math.random() * 0x7fffffff);
+  const parts = text.split(/\s+/);
+  if (parts.length === 3 && parts.every((p) => /^-?\d+$/.test(p))) {
+    return (Number(parts[0]) * 73856093 ^ Number(parts[1]) * 19349663 ^ Number(parts[2]) * 83492791) | 0;
+  }
+  const chars = [...text];
+  if (chars.length === 3) {
+    let value = 0;
+    for (const ch of chars) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
+    return value | 0;
+  }
+  return Math.floor(Math.random() * 0x7fffffff);
+}
+
+const urlSeed = new URLSearchParams(location.search).get('seed');
+const storedSeed = localStorage.getItem('glide-seed');
+const initialSeed = urlSeed || storedSeed || '';
+const worldSeed = seedFromInput(initialSeed);
+if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
+window.glideSeed = worldSeed;
+
+// Load landscape config and apply to WORLD_CONFIG before the world starts
+async function loadLandscapeConfig() {
+  try {
+    const text = await fetch('landscape.config.txt').then((r) => r.text());
+    const config = window.GlideCaveField && window.GlideCaveField.config;
+    if (!config) return;
+    let section = '';
+    for (const line of text.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('[') && trimmed.endsWith(']')) { section = trimmed.slice(1, -1); continue; }
+      const [key, raw] = trimmed.split('=').map((s) => s.trim());
+      if (!key || raw === undefined) continue;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) continue;
+      const fullKey = section ? `${section}_${key}` : key;
+      // Direct mapping for known keys
+      if (config[key] !== undefined) config[key] = value;
+      else if (section === 'terrain' && key === 'detailAmplitude') config.terrainDetailAmplitude = value;
+      else if (section === 'terrain' && key === 'detailOctaves') config.terrainDetailOctaves = value;
+      else if (section === 'terrain' && key === 'detailScale') config.terrainDetailScale = value;
+      else if (section === 'terrain' && key === 'bumpHeight') config.terrainBumpHeight = value;
+      else if (section === 'terrain' && key === 'bumpScale') config.terrainBumpScale = value;
+      else if (section === 'mountains' && key === 'height') config.mountainHeight = value;
+      else if (section === 'spires' && key === 'spacing') config.spireSpacing = value;
+      else if (section === 'spires' && key === 'height') config.spireHeight = value;
+      else if (section === 'spires' && key === 'chance') config.spireChance = value;
+      else if (section === 'spires' && key === 'knotChance') config.spireKnotChance = value;
+      else if (section === 'caves' && key === 'detailAmplitude') config.caveDetailAmplitude = value;
+      else if (section === 'caves' && key === 'detailScale') config.caveDetailScale = value;
+      else if (section === 'caves' && key === 'angularity') config.caveAngularity = value;
+      else if (section === 'caves' && key === 'formationsPerChunk') config.caveFormationsPerChunk = value;
+      else if (section === 'caves' && key === 'formationChance') config.caveFormationChance = value;
+      else if (section === 'caves' && key === 'crystalChance') config.caveCrystalChance = value;
+      else if (section === 'caves' && key === 'ribChance') config.caveRibChance = value;
+      else if (section === 'caves' && key === 'chamberRadius') config.caveChamberRadius = value;
+      else if (section === 'caves' && key === 'gridSpacing') config.caveGridSpacing = value;
+      else if (section === 'caves' && key === 'entranceChance') config.caveEntranceChance = value;
+      else if (section === 'caves' && key === 'radiusScale') config.caveRadiusScale = value;
+      else if (section === 'arches' && key === 'gridSpacing') config.archGridSpacing = value;
+      else if (section === 'arches' && key === 'chance') config.archChance = value;
+      else if (section === 'arches' && key === 'twist') config.archTwist = value;
+      else if (section === 'arches' && key === 'thicknessScale') config.archThicknessScale = value;
+      else if (section === 'arches' && key === 'thicknessVariation') config.archThicknessVariation = value;
+      else if (section === 'arches' && key === 'landmarkSpacing') config.landmarkSpacing = value;
+      else if (section === 'rocks' && key === 'spacing') config.rockSpacing = value;
+      else if (section === 'rocks' && key === 'chance') config.rockChance = value;
+      else if (section === 'rocks' && key === 'size') config.rockSize = value;
+      else if (section === 'rocks' && key === 'maxSlope') config.rockMaxSlope = value;
+      else if (section === 'rocks' && key === 'mossSpacing') config.mossSpacing = value;
+      else if (section === 'rocks' && key === 'mossChance') config.mossChance = value;
+      else if (section === 'rocks' && key === 'mossSize') config.mossSize = value;
+      else if (section === 'streaming' && key === 'chunkSize') config.chunkSize = value;
+      else if (section === 'streaming' && key === 'cellsPerChunk') config.cellsPerChunk = value;
+      else if (section === 'streaming' && key === 'visibleChunkRadius') config.visibleChunkRadius = value;
+      else if (section === 'streaming' && key === 'visibleVerticalRadius') config.visibleVerticalRadius = value;
+      else if (section === 'streaming' && key === 'prefetchChunkRadius') config.prefetchChunkRadius = value;
+      else if (section === 'streaming' && key === 'retainChunkRadius') config.retainChunkRadius = value;
+      else if (section === 'streaming' && key === 'horizonChunkRadius') config.horizonChunkRadius = value;
+      else if (section === 'streaming' && key === 'chunkFadeMilliseconds') config.chunkFadeMilliseconds = value;
+      else if (section === 'streaming' && key === 'maxVisibleRocks') config.maxVisibleRocks = value;
+      else if (section === 'valleys' && key === 'cliffHeight') config.cliffHeight = value;
+    }
+  } catch (e) { /* keep defaults */ }
+}
+loadLandscapeConfig();
+if (seedInput) seedInput.value = initialSeed || String(worldSeed);
+
+document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const raw = seedInput.value.trim();
+  localStorage.setItem('glide-seed', raw);
+  const url = new URL(location.href);
+  if (raw) url.searchParams.set('seed', raw); else url.searchParams.delete('seed');
+  location.href = url.toString();
+});
 const remotePilots = new Map();
 let thrust = false;
-let brake = false;
+let strafe = 0;
+let reverse = false;
 let speed = 0;
 let socket;
 const rollController = GlideFlightControls.createRollController();
@@ -29,33 +130,39 @@ function notify(message) {
 function updateControls() {
   thrustButton.classList.toggle('active', thrust);
   thrustButton.setAttribute('aria-pressed', String(thrust));
-  thrustButton.querySelector('span').textContent = thrust ? 'THRUST ENGAGED' : 'ENGAGE THRUST';
-  brakeButton.classList.toggle('active', brake);
-  brakeButton.setAttribute('aria-pressed', String(brake));
-  document.querySelector('#vr-status').setAttribute('value', `THRUST ${thrust ? 'ON' : 'OFF'}  |  BRAKE ${brake ? 'ON' : 'OFF'}`);
+  thrustButton.querySelector('span').textContent = thrust ? 'THRUST' : 'HOLD TO THRUST';
+  document.querySelector('#vr-status').setAttribute('value', `THRUST ${thrust ? 'ON' : 'OFF'}`);
 }
 
 function action(name) {
-  if (name === 'thrust') { thrust = !thrust; if (thrust) document.body.classList.add('in-flight'); notify(`THRUST ${thrust ? 'ON' : 'OFF'}`); }
-  if (name === 'brake') { brake = !brake; notify(`BRAKE ${brake ? 'ON' : 'OFF'}`); }
-  if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; brake = false; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
+  if (name === 'thrust') { thrust = true; document.body.classList.add('in-flight'); }
+  if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; reverse = false; strafe = 0; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
   if (name === 'pyramid') raisePyramid();
   updateControls();
 }
 
-thrustButton.addEventListener('click', () => action('thrust'));
-brakeButton.addEventListener('click', () => action('brake'));
+thrustButton.addEventListener('pointerdown', (e) => { e.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); });
+thrustButton.addEventListener('pointerup', () => { thrust = false; updateControls(); });
+thrustButton.addEventListener('pointerleave', () => { thrust = false; updateControls(); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
 document.querySelectorAll('.gaze-target').forEach((target) => target.addEventListener('click', () => action(target.dataset.action)));
 document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (event.code === 'Space') { event.preventDefault(); action('thrust'); }
-  if (event.code === 'KeyB') action('brake');
+  if (event.code === 'Space' || event.code === 'KeyW') { event.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); }
+  if (event.code === 'KeyS') { reverse = true; }
+  if (event.code === 'KeyA') { strafe = -1; }
+  if (event.code === 'KeyD') { strafe = 1; }
   if (event.code === 'KeyR') action('reset');
   if (event.code === 'KeyP') action('pyramid');
   if (event.code === 'KeyF') firePyramidRay();
   const warps = { Digit1: 'exterior', Digit2: 'nave', Digit3: 'sieve', Digit4: 'maat', Digit5: 'conjunction', Digit6: 'crossing', Digit7: 'chimney' };
   if (warps[event.code]) warpTo(warps[event.code]);
+});
+document.addEventListener('keyup', (event) => {
+  if (event.code === 'Space' || event.code === 'KeyW') { thrust = false; updateControls(); }
+  if (event.code === 'KeyS') { reverse = false; }
+  if (event.code === 'KeyA' && strafe < 0) strafe = 0;
+  if (event.code === 'KeyD' && strafe > 0) strafe = 0;
 });
 document.querySelector('#scene').addEventListener('click', () => firePyramidRay());
 
@@ -302,9 +409,9 @@ AFRAME.registerComponent('flight-loop', {
     const pyramidRoom = pyramid ? GlidePyramidSpace.roomAt(rig.object3D.position) : 'exterior';
     const insidePyramid = pyramidRoom !== 'plaza' && pyramidRoom !== 'exterior';
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
-    const targetSpeed = brake ? 0 : thrust ? cruise : 0;
-    speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
-    if (targetSpeed === 0 && speed < 0.01) speed = 0;
+    const targetSpeed = reverse ? -cruise * 0.5 : thrust ? cruise : 0;
+    speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
+    if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
     let terrainChanged = false;
     if (world && world.editRevision !== this.editRevision) {
       this.field = GlideCaveField.createField();
@@ -314,10 +421,14 @@ AFRAME.registerComponent('flight-loop', {
       terrainChanged = true;
     }
     this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
+    if (strafe !== 0) {
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
+      this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
+    }
     this.previousPosition.copy(rig.object3D.position);
     if (pyramid && pyramid.applySlide(rig, delta)) {
       this.collided = false;
-    } else if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
+    } else if (Math.abs(speed) > 0.01 || scene.is('vr-mode') || terrainChanged) {
       scene.camera.getWorldPosition(this.headPosition);
       const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(this.headPosition);
       const motion = ignoreTerrain
@@ -329,6 +440,32 @@ AFRAME.registerComponent('flight-loop', {
       this.collided = motion.collided;
     } else {
       this.collided = false;
+    }
+    // Rock collisions (AABB for cuboidal slabs) — iterative so deep clips resolve
+    if (world && world.chunks) {
+      const radius = this.collisionOptions.radius;
+      for (let pass = 0; pass < 3; pass++) {
+        const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
+        for (const chunk of world.chunks.values()) {
+          if (!chunk.active && !chunk.transition) continue;
+          for (const rock of chunk.rocks) {
+            const hx = Math.max(1.4, rock.scaleX * 0.95) + radius;
+            const hy = Math.max(0.8, rock.scaleY * 0.9) + radius;
+            const hz = Math.max(1.2, rock.scaleZ * 0.95) + radius;
+            // Centre slightly above the stored y so the base is fully covered
+            const cy = rock.y + rock.scaleY * 0.15;
+            const dx = px - rock.x, dy = py - cy, dz = pz - rock.z;
+            if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
+              const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
+              const skin = 0.08;
+              if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + skin);
+              else if (oy <= oz) rig.object3D.position.y += Math.sign(dy || 1) * (oy + skin);
+              else rig.object3D.position.z += Math.sign(dz || 1) * (oz + skin);
+              this.collided = true;
+            }
+          }
+        }
+      }
     }
     if (pyramid) {
       const constrained = GlidePyramidSpace.constrain(rig.object3D.position);
@@ -371,6 +508,8 @@ if (bootParams.get('warp')) {
 // Local boid school of Falcons for solo testing
 function createBoidSchool() {
   const COUNT = 12;
+  const NAMES = ['Nova', 'Kite', 'Drift', 'Echo', 'Vesper', 'Lumen', 'Pebble', 'Quill', 'Sable', 'Wisp', 'Nimbus', 'Halo'];
+  const COLORS = ['#e85d4c', '#f4a261', '#e9c46a', '#2a9d8f', '#4cc9f0', '#7209b7', '#f72585', '#90be6d', '#43aa8b', '#577590', '#f94144', '#f3722c'];
   const boids = [];
   const separationDist = 8;
   const alignmentDist = 18;
@@ -378,6 +517,7 @@ function createBoidSchool() {
   const interestRadius = 40;
   const maxSpeed = 14;
   const maxForce = 0.6;
+  let selected = 0;
 
   function rand(min, max) { return min + Math.random() * (max - min); }
 
@@ -385,19 +525,177 @@ function createBoidSchool() {
     const entity = createFalconAvatar();
     const angle = (i / COUNT) * Math.PI * 2;
     const radius = 15 + Math.random() * 20;
+    const color = COLORS[i % COLORS.length];
     entity.setAttribute('position', {
       x: Math.cos(angle) * radius,
       y: 70 + Math.random() * 30,
       z: 100 + Math.sin(angle) * radius
     });
+    // Tint the stack planes
+    entity.querySelectorAll('a-plane').forEach((plane) => {
+      plane.setAttribute('color', color);
+    });
     pilots.appendChild(entity);
     boids.push({
       entity,
+      name: NAMES[i % NAMES.length],
+      color,
       position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
       velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
       acceleration: new THREE.Vector3()
     });
   }
+
+  const screen = document.querySelector('#minimap-screen');
+  const canvas = document.querySelector('#minimap-canvas');
+  const ctx = canvas ? canvas.getContext('2d') : null;
+  const countEl = document.querySelector('#minimap-count');
+  const selectedEl = document.querySelector('#minimap-selected');
+  const openBtn = document.querySelector('#minimap-open');
+
+  function drawTopo() {
+    if (!ctx || !screen || screen.hidden) return;
+    const w = canvas.width, h = canvas.height;
+    const user = rig.object3D.position;
+    const range = 220;
+    const sample = (window.GlideCaveField && window.GlideCaveField.surfaceHeight) || (() => 0);
+    // Height field
+    const res = 80;
+    const heights = [];
+    let minH = Infinity, maxH = -Infinity;
+    for (let j = 0; j < res; j++) {
+      for (let i = 0; i < res; i++) {
+        const x = user.x + (i / (res - 1) - 0.5) * range * 2;
+        const z = user.z + (j / (res - 1) - 0.5) * range * 2;
+        const ht = sample(x, z);
+        heights.push(ht);
+        if (ht < minH) minH = ht;
+        if (ht > maxH) maxH = ht;
+      }
+    }
+    const span = Math.max(1, maxH - minH);
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = Math.floor(x / w * res);
+        const j = Math.floor(y / h * res);
+        const ht = heights[j * res + i];
+        const t = (ht - minH) / span;
+        // Aqua topographic ramp
+        const r = Math.round(30 + t * 90);
+        const g = Math.round(70 + t * 110);
+        const b = Math.round(80 + t * 70);
+        const idx = (x + y * w) * 4;
+        img.data[idx] = r; img.data[idx+1] = g; img.data[idx+2] = b; img.data[idx+3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Continuous contour lines via marching squares
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.2;
+    const cellW = w / res, cellH = h / res;
+    for (let level = 0.12; level < 0.95; level += 0.12) {
+      ctx.beginPath();
+      for (let j = 0; j < res - 1; j++) {
+        for (let i = 0; i < res - 1; i++) {
+          const h00 = (heights[j * res + i] - minH) / span;
+          const h10 = (heights[j * res + i + 1] - minH) / span;
+          const h01 = (heights[(j + 1) * res + i] - minH) / span;
+          const h11 = (heights[(j + 1) * res + i + 1] - minH) / span;
+          const b0 = h00 >= level ? 1 : 0;
+          const b1 = h10 >= level ? 1 : 0;
+          const b2 = h11 >= level ? 1 : 0;
+          const b3 = h01 >= level ? 1 : 0;
+          const code = b0 | (b1 << 1) | (b2 << 2) | (b3 << 3);
+          if (code === 0 || code === 15) continue;
+          const x0 = i * cellW, y0 = j * cellH;
+          const lerp = (a, b, va, vb) => a + (b - a) * (level - va) / (vb - va || 0.001);
+          const top = [lerp(x0, x0 + cellW, h00, h10), y0];
+          const right = [x0 + cellW, lerp(y0, y0 + cellH, h10, h11)];
+          const bottom = [lerp(x0, x0 + cellW, h01, h11), y0 + cellH];
+          const left = [x0, lerp(y0, y0 + cellH, h00, h01)];
+          const segs = {
+            1: [left, top], 2: [top, right], 3: [left, right], 4: [right, bottom],
+            5: [left, bottom], 6: [top, bottom], 7: [left, bottom], 8: [bottom, left],
+            9: [top, bottom], 10: [top, left], 11: [right, left], 12: [right, left],
+            13: [top, right], 14: [top, left]
+          };
+          const seg = segs[code];
+          if (seg) { ctx.moveTo(seg[0][0], seg[0][1]); ctx.lineTo(seg[1][0], seg[1][1]); }
+        }
+      }
+      ctx.stroke();
+    }
+    // Markers
+    const toMap = (x, z) => ({
+      x: (x - user.x) / (range * 2) * w + w / 2,
+      y: (z - user.z) / (range * 2) * h + h / 2
+    });
+    // User
+    const me = toMap(user.x, user.z);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(me.x, me.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#173b38'; ctx.lineWidth = 2; ctx.stroke();
+    // Boids
+    boids.forEach((boid, i) => {
+      const p = toMap(boid.position.x, boid.position.z);
+      ctx.fillStyle = boid.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, i === selected ? 7 : 4, 0, Math.PI * 2); ctx.fill();
+      if (i === selected) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = '11px DM Sans, sans-serif';
+        ctx.fillText(boid.name, p.x + 10, p.y + 4);
+      }
+    });
+    if (countEl) countEl.textContent = String(boids.length);
+    if (selectedEl && boids[selected]) selectedEl.textContent = boids[selected].name;
+  }
+
+  function openMap() { if (screen) { screen.hidden = false; drawTopo(); } }
+  function closeMap() { if (screen) screen.hidden = true; }
+  openBtn?.addEventListener('click', openMap);
+  document.querySelector('#minimap-close')?.addEventListener('click', closeMap);
+  document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; drawTopo(); });
+  document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; drawTopo(); });
+  let followTarget = null;
+
+  function applyFollow() {
+    if (!followTarget) return;
+    const boid = followTarget;
+    // Sit behind and slightly above so we are not inside the avatar
+    const back = boid.velocity.clone();
+    if (back.lengthSq() < 0.01) back.set(0, 0, 1);
+    back.normalize().multiplyScalar(-6);
+    back.y += 2.2;
+    rig.object3D.position.copy(boid.position).add(back);
+    const dx = boid.velocity.x || 0.01, dy = boid.velocity.y, dz = boid.velocity.z || 0.01;
+    const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    const yaw = Math.atan2(-dx, -dz);
+    const cameraEl = document.querySelector('#camera');
+    cameraEl.object3D.rotation.set(pitch, yaw, 0);
+    const lookControls = cameraEl.components['look-controls'];
+    if (lookControls && lookControls.yawObject && lookControls.pitchObject) {
+      lookControls.yawObject.rotation.y = yaw;
+      lookControls.pitchObject.rotation.x = pitch;
+    }
+  }
+
+  document.querySelector('#minimap-clone')?.addEventListener('click', () => {
+    const boid = boids[selected];
+    if (!boid) return;
+    followTarget = boid;
+    applyFollow();
+    closeMap();
+    notify(`FOLLOWING ${boid.name.toUpperCase()} — PRESS ESC TO RELEASE`);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && followTarget) {
+      followTarget = null;
+      notify('FOLLOW RELEASED');
+    }
+  });
+  setInterval(() => { drawTopo(); applyFollow(); }, 50);
 
   function limit(vec, max) {
     if (vec.lengthSq() > max * max) vec.setLength(max);
