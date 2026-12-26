@@ -21,6 +21,10 @@
   <script defer src="flight-controls.js"></script>
   <script defer src="flight-collision.js"></script>
   <script defer src="cave-world.js"></script>
+  <script defer src="pyramid-config.js"></script>
+  <script defer src="pyramid-logic.js"></script>
+  <script defer src="pyramid-space.js"></script>
+  <script defer src="pyramid-world.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,6 +32,7 @@
     <a-entity id="sky-light" light="type: hemisphere; color: #c9e6d9; groundColor: #485e5c; intensity: 0.85"></a-entity>
     <a-entity id="sun-light" light="type: directional; color: #ffe8c8; intensity: 0.9" position="-50 100 30"></a-entity>
     <a-entity id="world" cave-world></a-entity>
+    <a-entity id="pyramid" pyramid-world></a-entity>
     <a-entity id="pilots"></a-entity>
     <a-entity id="rig" position="0 75 120">
       <a-entity id="vr-panel" visible="false" position="0 -0.5 -1.8">
@@ -51,8 +56,8 @@
     <section class="intro" aria-label="Flight destination">
       <div class="eyebrow"><span></span> FIND YOUR OWN WAY</div>
       <h1>Beyond<br><em>the edge.</em></h1>
-      <p>There is more beneath.</p>
-      <div class="destination"><i data-lucide="map-pin"></i><span>THE WILDS <b>/</b> 01</span></div>
+      <p>There is more beneath. A cathedral-pyramid waits south of the canyon.</p>
+      <div class="destination"><i data-lucide="map-pin"></i><span>THE WILDS <b>/</b> 01 · PYRAMID</span></div>
     </section>
     <div class="crosshair" aria-hidden="true"><span></span></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
@@ -64,7 +69,7 @@
     </aside>
     <footer class="flightbar">
       <div class="flight-controls"><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>ENGAGE THRUST</span><kbd>SPACE</kbd></button><button id="brake-button" class="secondary-control" aria-pressed="false" title="Toggle air brake (B)"><i data-lucide="circle-pause"></i><span>BRAKE</span></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
-      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY</span></div>
+      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK TO TAP <b>·</b> P PYRAMID</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
   </main>
