@@ -26,6 +26,22 @@
   }
 
   const PORTALS = [
+    {
+      id: 'entrance',
+      room: 'exterior',
+      kind: 'portal',
+      position: { x: 0, y: 10.0, z: 84 },
+      inward: { x: 0, y: 0, z: -1 },
+      halfWidth: 5.5,
+      halfHeight: 9.7,
+      depth: 12,
+      shape: 'pointed',
+      width: 11.0,
+      spring: 11.0,
+      rise: 9.0,
+      yaw: 0,
+      frontOnly: true
+    },
     ...config.GATES.map(gatePortal),
     {
       id: 'nave-far',
@@ -164,6 +180,7 @@
       position: config.worldFromLocal({ x: 0, y: 4, z: 60 }),
       look: config.worldFromLocal({ x: 0, y: 8, z: 28 })
     },
+    nave: config.WARPS.nave,
     launch: {
       position: config.worldFromLocal({ x: 0, y: 142, z: 18 }),
       look: config.worldFromLocal({ x: 0, y: 96, z: 70 })
@@ -177,7 +194,7 @@
 
   function isOpen(portal, state) {
     if (!portal || portal.closedAlways) return false;
-    if (portal.kind === 'gate') return true;
+    if (portal.kind === 'gate' || portal.id === 'entrance') return true;
     if (portal.id === 'sieve-exit') return logic.sieveOpen(state);
     if (portal.id === 'maat-true') return logic.maatBalanced(state);
     if (portal.id === 'crossing-exit') return true;
@@ -194,6 +211,7 @@
       if (gate.prime) return { room: 'sieve', arrive: ARRIVALS.sieve };
       return { room: 'aqueduct', slide: true };
     }
+    if (portal.id === 'entrance') return { room: 'vestibule', arrive: ARRIVALS.nave };
     if (portal.id === 'sieve-exit') return { room: 'maat', arrive: ARRIVALS.maat };
     if (portal.id === 'maat-true') return { room: 'crossing', arrive: ARRIVALS.crossing };
     if (portal.id === 'crossing-exit') return { room: 'conjunction', arrive: ARRIVALS.conjunction };
@@ -207,7 +225,7 @@
     const dy = local.y - portal.position.y;
     const dz = local.z - portal.position.z;
     const along = dx * portal.inward.x + dy * portal.inward.y + dz * portal.inward.z;
-    if (along < -portal.depth || along > 0.85) return false;
+    if (along < -portal.depth || along > (portal.frontOnly ? 0.2 : 0.85)) return false;
     if (portal.shape === 'oculus') return Math.hypot(dx, dz) <= portal.halfWidth;
     const ix = portal.inward.x;
     const iz = portal.inward.z;

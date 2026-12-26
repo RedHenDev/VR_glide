@@ -6,6 +6,8 @@ const portals = require('../pyramid-portals');
 
 test('nave gates stay enterable and Maat side portals never open', () => {
   const state = logic.createState();
+  assert.equal(portals.isOpen(portals.byId('entrance'), state), true);
+  assert.equal(portals.destination(portals.byId('entrance'), state).room, 'vestibule');
   assert.equal(portals.isOpen(portals.byId('g7'), state), true);
   assert.equal(portals.isOpen(portals.byId('g9'), state), true);
   assert.equal(portals.destination(portals.byId('g7'), state).room, 'sieve');
@@ -41,6 +43,14 @@ test('later portals open only when the riddle allows', () => {
 });
 
 test('portal triggers sit inside the sealed rooms and arrivals land in the next chamber', () => {
+  const entrance = portals.byId('entrance');
+  assert.equal(portals.insideTrigger(entrance, { x: 0, y: 8, z: 88 }), true);
+  assert.equal(portals.insideTrigger(entrance, { x: 0, y: 8, z: 70 }), false);
+  assert.equal(portals.insideTrigger(entrance, { x: 8, y: 8, z: 88 }), false);
+  assert.equal(portals.insideTrigger(entrance, { x: 0, y: 8, z: 100 }), false);
+  const arrive = space.toLocal(portals.ARRIVALS.nave.position);
+  assert.equal(space.roomAt(portals.ARRIVALS.nave.position), 'vestibule');
+  assert.ok(arrive.z < 72 && arrive.z > 14);
   const sieve = portals.byId('sieve-exit');
   assert.equal(portals.insideTrigger(sieve, { x: 0, y: 4, z: -20.2 }), true);
   assert.equal(portals.insideTrigger(sieve, { x: 0, y: 4, z: -12 }), false);

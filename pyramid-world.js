@@ -190,13 +190,61 @@
 
     function veilMaterial() {
       return new THREE.ShaderMaterial({
-        uniforms: { uOpen: { value: 0 }, uAim: { value: 0 }, uPulse: { value: 0 } },
+        uniforms: { uOpen: { value: 0 }, uAim: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 } },
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: 'uniform float uOpen,uAim,uPulse; varying vec2 vUv; void main(){ vec2 p=vUv*2.0-1.0; float r=length(p); float core=smoothstep(1.05,0.12,r); vec3 closed=vec3(0.008,0.012,0.022); vec3 open=vec3(0.015,0.05,0.14)+vec3(0.18,0.52,1.0)*(0.22+0.28*uPulse+0.22*uAim)*core; vec3 c=mix(closed,open,uOpen); float a=mix(0.94,0.42+0.18*core,uOpen); gl_FragColor=vec4(c,a); }'
+        toneMapped: false,
+        vertexShader: 'varying vec2 vUv; varying float vDist; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vDist=length(mv.xyz); gl_Position=projectionMatrix*mv; }',
+        fragmentShader: [
+          'uniform float uOpen,uAim,uPulse,uTime;',
+          'varying vec2 vUv; varying float vDist;',
+          'float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }',
+          'float stars(vec2 uv,float scale,float drift,float t){',
+          '  vec2 p=uv*scale+vec2(t*drift,t*drift*0.41);',
+          '  vec2 cell=floor(p); vec2 f=fract(p)-0.5;',
+          '  float h=hash(cell);',
+          '  return smoothstep(0.16,0.0,length(f))*step(0.84,h)*(0.55+0.45*hash(cell+2.7));',
+          '}',
+          'void main(){',
+          '  float far=smoothstep(22.0,110.0,vDist);',
+          '  vec2 uv=vUv;',
+          '  float wobble=0.028+0.018*uOpen;',
+          '  uv.x+=wobble*sin(uv.y*8.5+uTime*1.55);',
+          '  uv.y+=wobble*0.72*sin(uv.x*6.8-uTime*1.22);',
+          '  uv+=0.014*vec2(sin(uv.y*13.0+uTime*0.9),cos(uv.x*11.0-uTime*0.75));',
+          '  float ripple=0.5+0.5*sin((uv.x+uv.y)*9.5+uTime*1.9);',
+          '  ripple*=0.5+0.5*sin(length(uv-0.5)*15.0-uTime*1.45);',
+          '  vec3 azure=vec3(0.05,0.38,1.0);',
+          '  vec3 violet=vec3(0.22,0.18,0.86);',
+          '  vec3 deep=mix(azure,violet,0.10+0.16*uv.y+0.08*ripple);',
+          '  float starFade=1.0-far*0.88;',
+          '  float s=stars(uv,mix(16.0,7.0,far),0.06,uTime);',
+          '  s+=stars(uv+2.4,mix(28.0,11.0,far),-0.10,uTime);',
+          '  s+=stars(uv+4.8,mix(42.0,15.0,far),0.15,uTime)*0.72;',
+          '  s*=starFade;',
+          '  vec3 glow=deep*(0.92+0.28*ripple+0.16*uPulse);',
+          '  glow+=vec3(0.62,0.84,1.0)*s*(1.05+0.35*uOpen);',
+          '  glow+=vec3(0.12,0.46,1.0)*(0.10+0.16*uAim);',
+          '  vec3 closed=mix(violet,azure,0.72)*0.82+vec3(0.50,0.76,1.0)*s*0.42;',
+          '  vec3 opened=glow*(1.04+0.12*uOpen);',
+          '  vec3 color=mix(closed,opened,uOpen);',
+          '  float alpha=mix(0.90,0.64,uOpen)+0.07*s;',
+          '  gl_FragColor=vec4(color,alpha);',
+          '}'
+        ].join('\n')
       });
+    }
+
+    function curtainGeometry(portal) {
+      if (portal.shape === 'oculus') return new THREE.CircleGeometry(portal.halfWidth * 0.92, 28);
+      const path = portal.shape === 'rounded'
+        ? roundedPath(portal.width * 0.92, portal.spring, 16, 0)
+        : pointedPath(portal.width * 0.92, portal.spring, portal.rise * 0.96, 14, 0);
+      const shape = new THREE.Shape();
+      shape.moveTo(path[0][0], path[0][1]);
+      for (let i = 1; i < path.length; i += 1) shape.lineTo(path[i][0], path[i][1]);
+      return new THREE.ShapeGeometry(shape);
     }
 
     function rimMaterial() {
@@ -218,6 +266,7 @@
         g.position.set(portal.position.x, portal.position.y, portal.position.z);
         g.rotation.x = Math.PI / 2;
         rimMesh = mesh(g, new THREE.TorusGeometry(3.35, 0.065, 6, 28), rim);
+        veilMesh = mesh(g, curtainGeometry(portal), veil, 3);
       } else {
         const base = portal.kind === 'gate' ? 0 : (portal.base || 0);
         g.position.set(portal.position.x, base, portal.position.z);
@@ -225,12 +274,12 @@
         const path = portal.shape === 'rounded'
           ? roundedPath(portal.width, portal.spring, 16, 0)
           : pointedPath(portal.width, portal.spring, portal.rise, 14, 0);
-        rimMesh = mesh(g, rimGeometry(path, portal.kind === 'gate' ? 0.038 : 0.05), rim);
-        const height = portal.spring + portal.rise;
-        veilMesh = mesh(g, new THREE.PlaneGeometry(portal.width * 0.9, height * 0.96), veil, 3);
-        veilMesh.position.set(0, height * 0.48, 0.1);
+        rimMesh = mesh(g, rimGeometry(path, portal.kind === 'gate' ? 0.038 : (portal.id === 'entrance' ? 0.08 : 0.05)), rim);
+        veilMesh = mesh(g, curtainGeometry(portal), veil, 3);
+        veilMesh.position.z = 0.12;
       }
-      const halo = flare(g, portal.shape === 'oculus' ? [0, 0, 0] : [0, portal.spring * 0.55, 0.2], portal.kind === 'gate' ? 2.4 : 3.6, 0.35);
+      const haloSize = portal.id === 'entrance' ? 7.2 : (portal.kind === 'gate' ? 2.4 : 3.6);
+      const halo = flare(g, portal.shape === 'oculus' ? [0, 0, 0] : [0, portal.spring * 0.55, 0.2], haloSize, portal.id === 'entrance' ? 0.55 : 0.35);
       const target = hitTarget(chamber.group, [portal.position.x, portal.position.y, portal.position.z], [portal.halfWidth * 2.1, portal.halfHeight * 2.05, 1.8], {
         kind: portal.kind === 'gate' ? 'gate' : 'portal',
         id: portal.id
@@ -253,8 +302,12 @@
         view.veil.uniforms.uOpen.value = open ? 1 : 0;
         view.veil.uniforms.uAim.value = aimed ? 1 : 0;
         view.veil.uniforms.uPulse.value = pulse;
+        view.veil.uniforms.uTime.value = t;
         view.halo.material.opacity = (open ? 0.72 : 0.22) + (aimed ? 0.28 : 0);
-        view.group.visible = view.portal.room === lastRoom || (view.portal.room === 'vestibule' && lastRoom === 'vestibule');
+        const outside = lastRoom === 'plaza' || lastRoom === 'exterior';
+        view.group.visible = view.portal.room === lastRoom
+          || (view.portal.room === 'vestibule' && lastRoom === 'vestibule')
+          || (view.portal.room === 'exterior' && outside);
       }
     }
 
@@ -360,7 +413,9 @@
       aqueduct(c) {
         if (c.meta.slide) animated.slide = new THREE.CatmullRomCurve3(c.meta.slide.map((p) => new THREE.Vector3(...p)));
       },
-      exterior() {}
+      exterior(c) {
+        portals.PORTALS.forEach((portal) => { if (portal.room === 'exterior') placePortal(c, portal); });
+      }
     };
 
     // ------------------------------------------------------------ loading
@@ -654,9 +709,10 @@
       portals.releaseLock(transit, local);
       if (transit.lockUntilLeave || sliding) return { active: false, fade: 0 };
       const room = space.roomAt(eye);
+      const here = (room === 'plaza' || room === 'exterior') ? 'exterior' : room;
       for (let i = 0; i < portals.PORTALS.length; i += 1) {
         const portal = portals.PORTALS[i];
-        if (portal.room !== room) continue;
+        if (portal.room !== here) continue;
         if (!portals.insideTrigger(portal, local)) {
           if (heldClosed === portal.id) heldClosed = null;
           continue;
