@@ -86,14 +86,26 @@ AFRAME.registerComponent('cave-world', {
     this.rockColor = new THREE.Color(0x8b897f);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
-    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: false, transparent: true, alphaTest: 0.05, map: this.geologyTexture });
+    this.rockMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 1,
+      metalness: 0,
+      flatShading: false,
+      transparent: true,
+      alphaTest: 0.05,
+      map: this.geologyTexture
+    });
     this.rockNormalMap = this.createRockNormalMap(THREE);
+    this.rockRoughnessMap = this.createRockRoughnessMap(THREE);
+    this.rockMetalnessMap = this.createRockMetalnessMap(THREE);
     this.rockMaterial.normalMap = this.rockNormalMap;
-    this.rockMaterial.normalScale = new THREE.Vector2(0.6, 0.6);
+    this.rockMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
+    this.rockMaterial.roughnessMap = this.rockRoughnessMap;
+    this.rockMaterial.metalnessMap = this.rockMetalnessMap;
     this.rockMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.geologyMap = this.geologyUniform;
       shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.012;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.2 + 0.4).g;\ndiffuseColor.rgb *= mix(0.68, 1.28, stone * 0.55 + grain * 0.45);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
+      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.01;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.4 + 0.5).g;\ndiffuseColor.rgb *= mix(0.65, 1.3, stone * 0.5 + grain * 0.5);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.015, 0.08, 0.12) * rockGlow;');
     };
     this.rockVariants = this.createRockVariants(THREE);
     this.rocks = this.rockVariants.map((geometry) => {
@@ -403,6 +415,50 @@ AFRAME.registerComponent('cave-world', {
         image.data[i] = Math.round((nx / len * 0.5 + 0.5) * 255);
         image.data[i + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
         image.data[i + 2] = Math.round((nz / len * 0.5 + 0.5) * 255);
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  },
+
+  createRockRoughnessMap(THREE) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = 0.65 + 0.25 * Math.sin(x * 0.15) * Math.cos(y * 0.12) + 0.1 * Math.sin(x * 0.8 + y * 0.6);
+        const i = (x + y * size) * 4;
+        const v = Math.round(Math.max(0, Math.min(1, n)) * 255);
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  },
+
+  createRockMetalnessMap(THREE) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = 0.05 + 0.08 * Math.max(0, Math.sin(x * 0.3 + y * 0.2));
+        const i = (x + y * size) * 4;
+        const v = Math.round(Math.max(0, Math.min(1, n)) * 255);
+        image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
         image.data[i + 3] = 255;
       }
     }
