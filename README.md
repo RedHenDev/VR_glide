@@ -33,6 +33,8 @@ The Wilds is a deterministic, procedurally generated landscape of mossy stone sp
 
 There is no fixed flight boundary, and chunks use local coordinates to improve precision at a distance. The world is not mathematically infinite: JavaScript floating-point precision and the relay's numeric safety limit ultimately constrain very large coordinates, and procedural patterns can repeat.
 
+Pilot and boid avatars are a sprite-stacked Millennium Falcon: `assets/falcon-slices.png` is a 32-slice, 96×96 horizontal strip, ground slice first, nose pointing down. The stacked ship faces A-Frame forward (`-Z`). `scripts/build-falcon-stack.py` rebuilds the strip and can write a turntable preview. The client stacks those slices as nearest-filtered horizontal planes so the ship stays crisp from every pitch and yaw.
+
 The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Flight collides and slides against the procedural terrain; decorative rocks and crystals are not collision objects. Performance and VR comfort still need testing on physical mobile devices.
 
 The field, formation geometry, mesher, worker, materials, atmosphere, lighting, and A-Frame component are separate modules. After changing the field, formations, or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.

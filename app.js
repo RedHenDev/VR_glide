@@ -86,63 +86,111 @@ function removePilots() {
   remotePilots.clear();
 }
 
-function createPixelSlice(size, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  draw(ctx, size);
-  return canvas.toDataURL();
+const FALCON_STACK = {
+  src: 'assets/falcon-slices.png',
+  size: 96,
+  slices: 32,
+  worldSize: 3.6
+};
+let falconTextures = null;
+const falconStackReady = loadFalconStack();
+
+function loadFalconStack() {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      if (image.width !== FALCON_STACK.size * FALCON_STACK.slices || image.height !== FALCON_STACK.size) {
+        reject(new Error('Falcon slice strip has unexpected dimensions'));
+        return;
+      }
+      falconTextures = [];
+      for (let i = 0; i < FALCON_STACK.slices; i += 1) {
+        const canvas = document.createElement('canvas');
+        canvas.width = FALCON_STACK.size;
+        canvas.height = FALCON_STACK.size;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        // Strip art points the nose down; flip V so the nose maps to A-Frame -Z
+        // after each slice is laid flat, with the cockpit remaining starboard.
+        ctx.translate(0, FALCON_STACK.size);
+        ctx.scale(1, -1);
+        ctx.drawImage(image, i * FALCON_STACK.size, 0, FALCON_STACK.size, FALCON_STACK.size, 0, 0, FALCON_STACK.size, FALCON_STACK.size);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+        falconTextures.push(texture);
+      }
+      resolve(falconTextures);
+    };
+    image.onerror = () => reject(new Error('Unable to load Falcon slice strip'));
+    image.src = FALCON_STACK.src;
+  });
+}
+
+function applyFalconSliceMaterial(plane, texture) {
+  const apply = () => {
+    const mesh = plane.getObject3D('mesh');
+    if (!mesh) return;
+    mesh.material.map = texture;
+    mesh.material.transparent = true;
+    mesh.material.alphaTest = 0.12;
+    mesh.material.side = THREE.DoubleSide;
+    mesh.material.fog = false;
+    mesh.material.depthWrite = true;
+    mesh.material.needsUpdate = true;
+  };
+  if (plane.hasLoaded) apply();
+  else plane.addEventListener('loaded', apply, { once: true });
 }
 
 function createFalconAvatar() {
   const falcon = document.createElement('a-entity');
-  const size = 48;
-  const slices = [
-    // Bottom hull
-    createPixelSlice(size, (ctx, s) => {
-      ctx.fillStyle = '#9a9a9a';
-      ctx.beginPath(); ctx.ellipse(s * 0.5, s * 0.5, s * 0.42, s * 0.38, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6e6e6e';
-      ctx.fillRect(s * 0.62, s * 0.42, s * 0.22, s * 0.16);
-    }),
-    // Mid saucer with red panels
-    createPixelSlice(size, (ctx, s) => {
-      ctx.fillStyle = '#c4c4c4';
-      ctx.beginPath(); ctx.ellipse(s * 0.48, s * 0.5, s * 0.4, s * 0.36, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d24a4a';
-      ctx.fillRect(s * 0.28, s * 0.32, s * 0.06, s * 0.12);
-      ctx.fillRect(s * 0.28, s * 0.56, s * 0.06, s * 0.12);
-      ctx.fillStyle = '#8a8a8a';
-      ctx.fillRect(s * 0.55, s * 0.44, s * 0.18, s * 0.12);
-    }),
-    // Upper detail + cockpit
-    createPixelSlice(size, (ctx, s) => {
-      ctx.fillStyle = '#d0d0d0';
-      ctx.beginPath(); ctx.ellipse(s * 0.46, s * 0.5, s * 0.36, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#555';
-      ctx.beginPath(); ctx.arc(s * 0.42, s * 0.5, s * 0.08, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#4fc3f7';
-      ctx.fillRect(s * 0.08, s * 0.46, s * 0.1, s * 0.08);
-    })
-  ];
-
-  slices.forEach((src, i) => {
+  const spacing = (FALCON_STACK.worldSize / FALCON_STACK.size) * 0.68;
+  const mid = (FALCON_STACK.slices - 1) / 2;
+  (falconTextures || []).forEach((texture, i) => {
     const plane = document.createElement('a-plane');
-    plane.setAttribute('src', src);
-    plane.setAttribute('width', 3.6);
-    plane.setAttribute('height', 3.6);
-    plane.setAttribute('position', `0 ${(i - 1) * 0.12} 0`);
-    plane.setAttribute('material', 'transparent: true; alphaTest: 0.1; side: double; fog: false');
+    plane.setAttribute('width', FALCON_STACK.worldSize);
+    plane.setAttribute('height', FALCON_STACK.worldSize);
+    plane.setAttribute('rotation', '-90 0 0');
+    plane.setAttribute('position', `0 ${(i - mid) * spacing} 0`);
+    plane.setAttribute('material', 'transparent: true; alphaTest: 0.12; side: double');
+    applyFalconSliceMaterial(plane, texture);
     falcon.appendChild(plane);
+
+    // A second copy halfway to the next slice closes edge-on gaps without
+    // flattening the stacked hull.
+    if (i < FALCON_STACK.slices - 1) {
+      const filler = document.createElement('a-plane');
+      filler.setAttribute('width', FALCON_STACK.worldSize);
+      filler.setAttribute('height', FALCON_STACK.worldSize);
+      filler.setAttribute('rotation', '-90 0 0');
+      filler.setAttribute('position', `0 ${(i - mid) * spacing + spacing * 0.5} 0`);
+      filler.setAttribute('material', 'transparent: true; alphaTest: 0.12; side: double');
+      applyFalconSliceMaterial(filler, texture);
+      falcon.appendChild(filler);
+    }
   });
 
   falcon.setAttribute('scale', '0.9 0.9 0.9');
   return falcon;
 }
 
+const pendingPilots = new Map();
+
 function updatePilot(id, state) {
+  if (!falconTextures) {
+    pendingPilots.set(id, state);
+    falconStackReady.then(() => {
+      if (!pendingPilots.has(id)) return;
+      const latest = pendingPilots.get(id);
+      pendingPilots.delete(id);
+      updatePilot(id, latest);
+    }).catch(() => notify('FALCON SPRITES UNAVAILABLE'));
+    return;
+  }
   let pilot = remotePilots.get(id);
   if (!pilot) {
     pilot = createFalconAvatar();
@@ -165,7 +213,7 @@ function connect(serverUrl) {
   socket.on('connect_error', () => { status.textContent = 'OFFLINE'; statusDot.classList.remove('online'); });
   socket.on('players', (players) => Object.entries(players).forEach(([id, state]) => updatePilot(id, state)));
   socket.on('player-moved', ({ id, ...state }) => updatePilot(id, state));
-  socket.on('player-left', (id) => { if (remotePilots.has(id)) remotePilots.get(id).remove(); remotePilots.delete(id); });
+  socket.on('player-left', (id) => { pendingPilots.delete(id); if (remotePilots.has(id)) remotePilots.get(id).remove(); remotePilots.delete(id); });
 }
 
 const configuredServer = new URLSearchParams(location.search).get('server') || localStorage.getItem('glide-server') || '';
@@ -246,7 +294,7 @@ scene.setAttribute('flight-loop', '');
 if (window.lucide) lucide.createIcons();
 
 // Local boid school of Falcons for solo testing
-(function createBoidSchool() {
+function createBoidSchool() {
   const COUNT = 12;
   const boids = [];
   const separationDist = 8;
@@ -353,11 +401,13 @@ if (window.lucide) lucide.createIcons();
 
       boid.entity.object3D.position.copy(boid.position);
       if (boid.velocity.lengthSq() > 0.1) {
-        const look = boid.position.clone().add(boid.velocity);
-        boid.entity.object3D.lookAt(look);
+        // A-Frame/camera forward is -Z; Object3D.lookAt aims +Z at the target.
+        const back = boid.position.clone().sub(boid.velocity);
+        boid.entity.object3D.lookAt(back);
       }
     }
     requestAnimationFrame(tickBoids);
   }
   requestAnimationFrame(tickBoids);
-})();
+}
+falconStackReady.then(createBoidSchool).catch(() => notify('FALCON SPRITES UNAVAILABLE'));
