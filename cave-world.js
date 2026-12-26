@@ -44,10 +44,7 @@ AFRAME.registerComponent('cave-world', {
       this.geologyUniform.value = texture;
       this.geologyRemap.value.set(4, -0.35);
       this.texturesReady.stone = true;
-      if (this.rockMaterial) {
-        this.rockMaterial.map = texture;
-        this.rockMaterial.needsUpdate = true;
-      }
+      if (this.rockMaterial) this.rockMaterial.needsUpdate = true;
       this.updateReady();
     }, undefined, () => { this.texturesReady.stone = true; this.updateReady(); });
     this.mossImage = new THREE.TextureLoader().load('moss-detail.jpg', (texture) => {
@@ -88,25 +85,24 @@ AFRAME.registerComponent('cave-world', {
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
     this.rockMaterial = new THREE.MeshStandardMaterial({
-      color: 0x8a8a88,
-      roughness: 1,
-      metalness: 0,
+      color: 0x6e6e6c,
+      roughness: 0.9,
+      metalness: 0.02,
       flatShading: false,
       transparent: true,
-      alphaTest: 0.05,
-      map: this.geologyTexture
+      alphaTest: 0.05
     });
     this.rockNormalMap = this.createRockNormalMap(THREE);
     this.rockRoughnessMap = this.createRockRoughnessMap(THREE);
     this.rockMetalnessMap = this.createRockMetalnessMap(THREE);
     this.rockMaterial.normalMap = this.rockNormalMap;
-    this.rockMaterial.normalScale = new THREE.Vector2(1.4, 1.4);
+    this.rockMaterial.normalScale = new THREE.Vector2(1.6, 1.6);
     this.rockMaterial.roughnessMap = this.rockRoughnessMap;
     this.rockMaterial.metalnessMap = this.rockMetalnessMap;
+    // Do not assign the brown stone texture as the base map; keep grey base colour.
     this.rockMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.geologyMap = this.geologyUniform;
-      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.01;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.4 + 0.3).g;\nvec3 grey = vec3(0.58);\ndiffuseColor.rgb = mix(grey, grey * 1.12, stone * 0.35 + grain * 0.2);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.01, 0.06, 0.1) * rockGlow;');
+      shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;');
+      shader.fragmentShader = 'varying float rockFade; varying float rockGlow;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.52), diffuseColor.rgb, 0.35);\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.01, 0.05, 0.08) * rockGlow;');
     };
     this.rockVariants = this.createRockVariants(THREE);
     this.rocks = this.rockVariants.map((geometry) => {
@@ -516,6 +512,7 @@ AFRAME.registerComponent('cave-world', {
       // Merge
       const merged = this.mergeGeometries(THREE, parts);
       merged.computeVertexNormals();
+      if (merged.attributes.uv) merged.computeTangents();
       variants.push(merged);
     }
     return variants;
