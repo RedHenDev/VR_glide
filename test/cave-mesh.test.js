@@ -35,6 +35,44 @@ test('neighboring chunks share boundary vertices', () => {
   assert.deepEqual(boundary(first, 96), boundary(second, 0));
 });
 
+test('cave fallback is deterministic, undecorated and joins detailed neighbors', () => {
+  const origin = [0, -96, 0];
+  const edits = [{ mode: 'carve', x: 96, y: -50, z: 30, radius: 20 }];
+  const boundary = (mesh, axis, edge) => {
+    const points = new Set();
+    for (let index = 0; index < mesh.positions.length; index += 3) {
+      if (Math.abs(mesh.positions[index + axis] - edge) < 0.001) points.add([0, 1, 2].filter((coordinate) => coordinate !== axis).map((coordinate) => mesh.positions[index + coordinate].toFixed(3)).join(','));
+    }
+    return [...points].sort();
+  };
+  const boundaryEdges = (mesh, axis, edge) => {
+    const edges = new Set();
+    const otherAxes = [0, 1, 2].filter((coordinate) => coordinate !== axis);
+    const point = (vertex) => otherAxes.map((coordinate) => mesh.positions[vertex * 3 + coordinate].toFixed(3)).join(',');
+    for (let index = 0; index < mesh.indices.length; index += 3) {
+      for (let side = 0; side < 3; side++) {
+        const first = mesh.indices[index + side];
+        const second = mesh.indices[index + (side + 1) % 3];
+        if (Math.abs(mesh.positions[first * 3 + axis] - edge) < 0.001 && Math.abs(mesh.positions[second * 3 + axis] - edge) < 0.001) edges.add([point(first), point(second)].sort().join('|'));
+      }
+    }
+    return [...edges].sort();
+  };
+  for (const cells of [27, 28]) {
+    const first = buildChunk(origin, 96, cells, edits, false, true);
+    assert.deepEqual(first, buildChunk(origin, 96, cells, edits, false, true));
+    assert.equal(first.rocks.length, 0);
+    for (let axis = 0; axis < 3; axis++) {
+      const neighbor = origin.slice();
+      neighbor[axis] += 96;
+      const second = buildChunk(neighbor, 96, cells, edits, false);
+      assert.ok(boundary(first, axis, 96).length > 0);
+      assert.deepEqual(boundary(first, axis, 96), boundary(second, axis, 0));
+      assert.deepEqual(boundaryEdges(first, axis, 96), boundaryEdges(second, axis, 0));
+    }
+  }
+});
+
 test('distant chunks retain local-coordinate precision', () => {
   const x = 12000000;
   const z = -9000000;
@@ -69,11 +107,12 @@ test('rock placements do not duplicate across adjacent chunks', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(first, 'waterfalls'), false);
 });
 
-test('distant terrain is deterministic and leaves the nearby surface to detailed chunks', () => {
+test('distant terrain is deterministic and covers the nearby surface', () => {
   const first = buildHorizon([0, 0, 0], 96);
   const second = buildHorizon([0, 0, 0], 96);
   assert.deepEqual(first, second);
   assert.ok(first.indices.length > 0);
+  assert.ok(first.indices.includes((config.horizonChunkRadius * 6) * (config.horizonChunkRadius * 12 + 7) + config.horizonChunkRadius * 6));
   assert.deepEqual(first.origin, [-768, 0, -768]);
   assert.ok(first.positions.length / 3 < 40000);
 });

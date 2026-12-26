@@ -4,7 +4,7 @@ const { strandCount, strandAt, knotStrandAt, knotStrandEnd, knotStrandRadius } =
 const { caveFormations } = require('./cave-formations');
 const { weldVertices } = require('./geometry-utils');
 
-function buildChunk(origin, size, cells, edits = []) {
+function buildChunk(origin, size, cells, edits = [], includeDecorations = true, coarseInterior = false) {
   const field = createField();
   edits.forEach((edit) => field.addEdit(edit));
   const dimensions = [cells + 1, cells + 1, cells + 1];
@@ -18,7 +18,33 @@ function buildChunk(origin, size, cells, edits = []) {
       const ground = surfaceHeight(worldX, worldZ);
       const column = field.prepareColumn(worldX, worldZ);
       for (let y = 0; y < stride; y++) {
-        samples[x + stride * (y + stride * z)] = field.sample(worldX, origin[1] + y * size / cells, worldZ, ground, column);
+        if (!coarseInterior || x === 0 || x === cells || y === 0 || y === cells || z === 0 || z === cells || (x % 2 === 0 && y % 2 === 0 && z % 2 === 0)) {
+          samples[x + stride * (y + stride * z)] = field.sample(worldX, origin[1] + y * size / cells, worldZ, ground, column);
+        }
+      }
+    }
+  }
+  if (coarseInterior) {
+    const value = (sampleX, sampleY, sampleZ) => samples[sampleX + stride * (sampleY + stride * sampleZ)];
+    for (let z = 1; z < cells; z++) {
+      const lowZ = z - z % 2;
+      const highZ = Math.min(lowZ + 2, cells);
+      const weightZ = (z - lowZ) / (highZ - lowZ);
+      for (let x = 1; x < cells; x++) {
+        const lowX = x - x % 2;
+        const highX = Math.min(lowX + 2, cells);
+        const weightX = (x - lowX) / (highX - lowX);
+        for (let y = 1; y < cells; y++) {
+          if (x % 2 === 0 && y % 2 === 0 && z % 2 === 0) continue;
+          const lowY = y - y % 2;
+          const highY = Math.min(lowY + 2, cells);
+          const weightY = (y - lowY) / (highY - lowY);
+          const lowerFront = value(lowX, lowY, lowZ) * (1 - weightX) + value(highX, lowY, lowZ) * weightX;
+          const upperFront = value(lowX, highY, lowZ) * (1 - weightX) + value(highX, highY, lowZ) * weightX;
+          const lowerBack = value(lowX, lowY, highZ) * (1 - weightX) + value(highX, lowY, highZ) * weightX;
+          const upperBack = value(lowX, highY, highZ) * (1 - weightX) + value(highX, highY, highZ) * weightX;
+          samples[x + stride * (y + stride * z)] = (lowerFront * (1 - weightY) + upperFront * weightY) * (1 - weightZ) + (lowerBack * (1 - weightY) + upperBack * weightY) * weightZ;
+        }
       }
     }
   }
@@ -30,6 +56,7 @@ function buildChunk(origin, size, cells, edits = []) {
   }, [origin, origin.map((value) => value + extent)]);
   const { positions, indices } = weldVertices(mesh, origin);
   const rocks = [];
+  if (!includeDecorations) return { positions, indices, rocks };
   const scatter = (spacing, create) => {
     const firstX = Math.floor(origin[0] / spacing);
     const lastX = Math.floor((origin[0] + size) / spacing);
@@ -74,12 +101,7 @@ function buildHorizon(center, size) {
   }
   for (let z = 0; z < cells; z++) {
     for (let x = 0; x < cells; x++) {
-      const chunkX = Math.floor(x / divisions) - radius;
-      const chunkZ = Math.floor(z / divisions) - radius;
       const index = x + z * (cells + 1);
-      const height = positions[index * 3 + 1];
-      const nearSurface = height >= (center[1] - 1) * size && height <= (center[1] + 2) * size;
-      if (Math.abs(chunkX) < config.visibleChunkRadius && Math.abs(chunkZ) < config.visibleChunkRadius && nearSurface) continue;
       indices.push(index, index + cells + 1, index + 1, index + 1, index + cells + 1, index + cells + 2);
     }
   }

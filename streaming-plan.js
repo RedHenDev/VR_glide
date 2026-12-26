@@ -35,20 +35,47 @@
     return distance - config.prefetchAheadChunks * (offset[0] * direction[0] + offset[1] * direction[1] + offset[2] * direction[2]);
   }
 
-  function horizonCoverage(chunks, center, config, pixels) {
-    const width = config.visibleChunkRadius * 2 + 1;
-    const height = config.visibleVerticalRadius * 2 + 1;
+  function compareChunks(first, second, center, direction, config) {
+    const visibility = Number(visible(second.coordinates, center, config)) - Number(visible(first.coordinates, center, config));
+    return visibility || priority(first.coordinates, center, direction, config) - priority(second.coordinates, center, direction, config);
+  }
+
+  function visibleReady(chunks, revisions, center, config) {
+    for (let x = -config.visibleChunkRadius; x <= config.visibleChunkRadius; x++) {
+      for (let y = -config.visibleVerticalRadius; y <= config.visibleVerticalRadius; y++) {
+        for (let z = -config.visibleChunkRadius; z <= config.visibleChunkRadius; z++) {
+          const key = [center[0] + x, center[1] + y, center[2] + z].join(',');
+          const chunk = chunks.get(key);
+          if (!chunk || chunk.revision !== (revisions.get(key) || 0)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function horizonNeedsRefresh(center, horizonCenter, distance = 2) {
+    return !horizonCenter || Math.max(Math.abs(center[0] - horizonCenter[0]), Math.abs(center[2] - horizonCenter[2])) >= distance;
+  }
+
+  function horizonCoverage(chunks, center, config, pixels, proxies = new Map()) {
+    const horizontalRadius = config.retainChunkRadius + 1;
+    const verticalRadius = config.retainVerticalRadius + 1;
+    const width = horizontalRadius * 2 + 1;
+    const height = verticalRadius * 2 + 1;
     pixels.fill(0);
-    for (const [key, chunk] of chunks) {
-      if (!chunk.active && !chunk.transition) continue;
-      const coordinates = key.split(',').map(Number);
-      const x = coordinates[0] - center[0] + config.visibleChunkRadius;
-      const y = coordinates[1] - center[1] + config.visibleVerticalRadius;
-      const z = coordinates[2] - center[2] + config.visibleChunkRadius;
-      if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= width) continue;
-      pixels[(x + (z + y * width) * width) * 4] = 255;
+    for (const source of [chunks, proxies]) {
+      for (const [key, chunk] of source) {
+        if (!chunk.active && !chunk.transition) continue;
+        const coordinates = key.split(',').map(Number);
+        const x = coordinates[0] - center[0] + horizontalRadius;
+        const y = coordinates[1] - center[1] + verticalRadius;
+        const z = coordinates[2] - center[2] + horizontalRadius;
+        if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= width) continue;
+        const index = (x + (z + y * width) * width) * 4;
+        pixels[index] = Math.max(pixels[index], Math.round(Math.max(0, Math.min(1, chunk.opacity)) * 255));
+      }
     }
   }
 
-  return { desiredChunks, retained, visible, priority, horizonCoverage };
+  return { desiredChunks, retained, visible, priority, compareChunks, visibleReady, horizonNeedsRefresh, horizonCoverage };
 });

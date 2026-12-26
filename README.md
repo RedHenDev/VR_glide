@@ -29,7 +29,7 @@ Mobile motion and immersive VR support depend on the browser and device. Motion 
 
 ## The world
 
-The Wilds is a deterministic, procedurally generated landscape of mossy stone spires, interwoven arches, and underground chambers connected to surface openings. A density field combines fractal surface detail and cave volumes; marching cubes extracts nearby chunks on a Web Worker. Scattered rocks, cave formations, and mineral accents share one instanced mesh, while a lower-detail horizon represents the same landmarks. A local cloud panorama and world-space stone detail have procedural fallbacks. Nearby chunks are prefetched in the direction of travel, retained briefly when leaving the area, and faded as they enter or leave view. Pilots see the same base world without transferring terrain over the network.
+The Wilds is a deterministic, procedurally generated landscape of mossy stone spires, interwoven arches, and underground chambers connected to surface openings. A density field combines fractal surface detail and cave volumes; marching cubes extracts nearby chunks on a Web Worker. Scattered rocks, cave formations, and mineral accents share one instanced mesh, while a lower-detail horizon represents the same landmarks. A local cloud panorama and world-space stone detail have procedural fallbacks. Startup waits for the visible chunk neighborhood; afterward, chunks are prefetched in the direction of travel, retained briefly when leaving the area, and faded as they enter or leave view. Missing visible cave chunks can use a temporary simplified 3D mesh with matching detailed chunk boundaries. Pilots see the same base world without transferring terrain over the network.
 
 There is no fixed flight boundary, and chunks use local coordinates to improve precision at a distance. The world is not mathematically infinite: JavaScript floating-point precision and the relay's numeric safety limit ultimately constrain very large coordinates, and procedural patterns can repeat.
 
@@ -56,7 +56,7 @@ Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and re
 - `maxPixelRatio` caps non-immersive rendering density for high-DPI devices. Immersive VR rendering remains under the browser's control.
 - `collisionRadius` controls the pilot's terrain-clearance radius in metres.
 
-The prefetch and fade system reduces visible loading during ordinary flight, but rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface is an approximation; cave openings and small details resolve as detailed chunks arrive.
+The prefetch and fade system reduces visible loading during ordinary flight, but startup may take longer and rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface and temporary cave meshes are approximations; cave openings and small details resolve as detailed chunks arrive. Frame timing and memory use need verification on the target headset.
 
 ## Deployment
 

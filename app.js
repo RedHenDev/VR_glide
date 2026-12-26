@@ -142,13 +142,14 @@ AFRAME.registerComponent('flight-loop', {
   },
   tick(time, delta) {
     if (!delta) return;
+    const world = document.querySelector('#world').components['cave-world'];
+    if (world && !world.ready) { speed = 0; return; }
     const seconds = Math.min(delta / 1000, 0.05);
     scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
     const targetSpeed = brake ? 0 : thrust ? 28 : 0;
     speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
     if (targetSpeed === 0 && speed < 0.01) speed = 0;
-    const world = document.querySelector('#world').components['cave-world'];
     let terrainChanged = false;
     if (world && world.editRevision !== this.editRevision) {
       this.field = GlideCaveField.createField();

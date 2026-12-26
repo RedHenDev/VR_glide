@@ -3,7 +3,7 @@ const { computeVertexNormals, computeChunkColors } = require('./geometry-utils')
 
 self.onmessage = ({ data }) => {
   try {
-    const mesh = data.type === 'horizon' ? buildHorizon(data.center, data.size) : buildChunk(data.origin, data.size, data.cells, data.edits);
+    const mesh = data.type === 'horizon' ? buildHorizon(data.center, data.size) : buildChunk(data.origin, data.size, data.cells, data.edits, data.type !== 'proxy', data.type === 'proxy');
     mesh.normals = computeVertexNormals(mesh.positions, mesh.indices);
     if (data.type !== 'horizon') mesh.colors = computeChunkColors(mesh.positions, mesh.normals, data.origin);
     const buffers = [mesh.positions.buffer, mesh.indices.buffer, mesh.normals.buffer];

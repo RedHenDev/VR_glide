@@ -7,6 +7,7 @@ AFRAME.registerComponent('cave-world', {
     this.edits = [];
     this.editRevision = 0;
     this.chunks = new Map();
+    this.proxies = new Map();
     this.transitions = new Map();
     this.revisions = new Map();
     this.desired = new Map();
@@ -16,6 +17,7 @@ AFRAME.registerComponent('cave-world', {
     this.direction = [0, 0, -1];
     this.previousPosition = null;
     this.horizonKey = '';
+    this.horizonCenter = null;
     this.horizon = null;
     this.lastCheck = 0;
     this.ready = false;
@@ -49,8 +51,8 @@ AFRAME.registerComponent('cave-world', {
     });
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: false, side: THREE.DoubleSide });
     this.material.onBeforeCompile = (shader) => GlideMaterials.addRockDetail(shader, this.geologyUniform, this.geologyRemap, this.mossUniform);
-    const coverageWidth = this.config.visibleChunkRadius * 2 + 1;
-    const coverageHeight = this.config.visibleVerticalRadius * 2 + 1;
+    const coverageWidth = (this.config.retainChunkRadius + 1) * 2 + 1;
+    const coverageHeight = (this.config.retainVerticalRadius + 1) * 2 + 1;
     this.coveragePixels = new Uint8Array(coverageWidth * coverageWidth * coverageHeight * 4);
     this.coverageTexture = new THREE.DataTexture(this.coveragePixels, coverageWidth, coverageWidth * coverageHeight, THREE.RGBAFormat);
     this.coverageTexture.needsUpdate = true;
@@ -59,17 +61,13 @@ AFRAME.registerComponent('cave-world', {
     this.horizonMaterial = new THREE.MeshStandardMaterial({ color: 0x788777, vertexColors: true, transparent: true, depthWrite: true, alphaTest: 0.02, roughness: 1, flatShading: false, side: THREE.DoubleSide });
     this.horizonMaterial.onBeforeCompile = (shader) => {
       GlideMaterials.addRockDetail(shader, this.geologyUniform, this.geologyRemap, this.mossUniform);
-      shader.uniforms.pilotPosition = { value: this.rig.object3D.position };
-      shader.uniforms.nearDistance = { value: (this.config.visibleChunkRadius - 1) * this.size };
-      shader.uniforms.farDistance = { value: this.config.visibleChunkRadius * this.size };
-      shader.uniforms.verticalDistance = { value: (this.config.visibleVerticalRadius + 1) * this.size };
       shader.uniforms.coverageMap = { value: this.coverageTexture };
       shader.uniforms.coverageCenter = { value: this.coverageCenter };
       shader.uniforms.chunkSize = { value: this.size };
       shader.uniforms.coverageWidth = { value: coverageWidth };
       shader.uniforms.coverageHeight = { value: coverageHeight };
       shader.vertexShader = 'varying vec3 horizonWorldPosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nhorizonWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform vec3 pilotPosition; uniform float nearDistance; uniform float farDistance; uniform float verticalDistance; uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  if (texture2D(coverageMap, coverageUV).r > 0.5) discard;\n}\nfloat horizontalDistance = max(abs(horizonWorldPosition.x - pilotPosition.x), abs(horizonWorldPosition.z - pilotPosition.z));\nfloat horizontalFade = smoothstep(nearDistance, farDistance, horizontalDistance);\nfloat verticalFade = smoothstep(verticalDistance * 0.7, verticalDistance, abs(horizonWorldPosition.y - pilotPosition.y));\ndiffuseColor.a *= mix(horizontalFade, 1.0, verticalFade);');
+      shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
     };
     this.skyColor = new THREE.Color(0xbaccc9);
     this.caveColor = new THREE.Color(0x1d343c);
@@ -128,6 +126,7 @@ AFRAME.registerComponent('cave-world', {
     this.previousPosition = [position.x, position.y, position.z];
     const depth = GlideCaveField.surfaceHeight(position.x, position.z) - position.y;
     const underground = THREE.MathUtils.clamp((depth + 5) / 30, 0, 1);
+    this.underground = underground;
     this.sky.setUnderground(underground);
     this.caveLighting.update(position, underground, GlideCaveField);
     this.lamp.setAttribute('light', 'intensity', 0.15 + 1.35 * underground);
@@ -179,10 +178,13 @@ AFRAME.registerComponent('cave-world', {
         }
       }
     }
+    for (const [key, proxy] of this.proxies) {
+      if (!GlideStreaming.visible(key.split(',').map(Number), center, this.config)) this.removeProxy(key, proxy);
+    }
   },
 
   updateHorizonCoverage() {
-    GlideStreaming.horizonCoverage(this.chunks, this.center, this.config, this.coveragePixels);
+    GlideStreaming.horizonCoverage(this.chunks, this.center, this.config, this.coveragePixels, this.proxies);
     this.coverageCenter.set(...this.center);
     this.coverageTexture.needsUpdate = true;
     this.coverageDirty = false;
@@ -203,20 +205,22 @@ AFRAME.registerComponent('cave-world', {
 
   requestNext() {
     if (this.inFlight || this.failed) return;
-    if (this.lastCenter && this.horizonKey !== this.lastCenter && this.coreReady()) {
-      this.inFlight = 'horizon';
-      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.lastCenter.split(',').map(Number), size: this.size });
-      return;
-    }
     const pending = Array.from(this.desired.values()).filter((item) => {
       const current = this.chunks.get(item.key);
       return !current || current.revision !== (this.revisions.get(item.key) || 0);
-    }).sort((first, second) => GlideStreaming.priority(first.coordinates, this.center, this.direction, this.config) - GlideStreaming.priority(second.coordinates, this.center, this.direction, this.config));
+    }).sort((first, second) => GlideStreaming.compareChunks(first, second, this.center, this.direction, this.config));
+    const visiblePending = pending.length && GlideStreaming.visible(pending[0].coordinates, this.center, this.config);
+    if (this.lastCenter && GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && this.coreReady() && (!this.ready || !visiblePending || GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter, 4))) {
+      this.inFlight = 'horizon';
+      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size });
+      return;
+    }
     if (!pending.length) return;
     const item = pending[0];
     const revision = this.revisions.get(item.key) || 0;
     this.inFlight = item.key;
-    this.worker.postMessage({ key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits });
+    const proxy = this.ready && this.underground > 0.5 && this.proxies.size < 2 && GlideStreaming.visible(item.coordinates, this.center, this.config) && !this.chunks.has(item.key) && !this.proxies.has(item.key);
+    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits });
   },
 
   receiveChunk(data) {
@@ -228,7 +232,8 @@ AFRAME.registerComponent('cave-world', {
       return;
     }
     if (data.type === 'horizon') {
-      if (data.key === this.lastCenter) {
+      const horizonCenter = data.key.split(',').map(Number);
+      if (!GlideStreaming.horizonNeedsRefresh(this.center, horizonCenter)) {
         if (this.horizon) {
           this.el.object3D.remove(this.horizon);
           this.horizon.geometry.dispose();
@@ -243,10 +248,18 @@ AFRAME.registerComponent('cave-world', {
         this.horizon.position.set(...data.origin);
         this.el.object3D.add(this.horizon);
         this.horizonKey = data.key;
-        if (!this.ready && this.coreReady()) {
-          this.ready = true;
-          this.loading.hidden = true;
-        }
+        this.horizonCenter = horizonCenter;
+        this.updateReady();
+      }
+      this.requestNext();
+      return;
+    }
+    if (data.type === 'proxy') {
+      if (GlideStreaming.visible(data.key.split(',').map(Number), this.center, this.config) && !this.chunks.has(data.key) && data.editRevision === this.editRevision && data.revision === (this.revisions.get(data.key) || 0)) {
+        const origin = data.key.split(',').map((coordinate) => Number(coordinate) * this.size);
+        const mesh = this.createChunkMesh(data, origin);
+        this.proxies.set(data.key, { mesh, active: true, opacity: mesh ? 1 : 0, revision: data.revision });
+        this.coverageDirty = true;
       }
       this.requestNext();
       return;
@@ -254,33 +267,46 @@ AFRAME.registerComponent('cave-world', {
     if (GlideStreaming.retained(data.key.split(',').map(Number), this.center, this.config) && data.editRevision === this.editRevision && data.revision === (this.revisions.get(data.key) || 0)) {
       const previous = this.chunks.get(data.key);
       if (previous) this.removeChunk(data.key, previous, false);
-      let mesh = null;
       const origin = data.key.split(',').map((coordinate) => Number(coordinate) * this.size);
-      if (data.indices.length) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
-        geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
-        geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
-        geometry.computeBoundingSphere();
-        mesh = new THREE.Mesh(geometry, this.material);
-        mesh.position.set(...origin);
-        this.el.object3D.add(mesh);
-      }
+      const mesh = this.createChunkMesh(data, origin);
       const active = GlideStreaming.visible(data.key.split(',').map(Number), this.center, this.config);
       if (mesh) mesh.visible = active;
-      const chunk = { mesh, rocks: data.rocks, active, revision: data.revision, opacity: !active || (this.ready && !previous) ? 0 : 1 };
+      const chunk = { mesh, proxy: this.proxies.get(data.key) || null, rocks: data.rocks, active, revision: data.revision, opacity: !active || (this.ready && !previous) ? 0 : 1 };
       this.chunks.set(data.key, chunk);
       this.coverageDirty = true;
       if (chunk.rocks.length && active) this.rocksDirty = true;
       if (active && chunk.opacity === 0) this.fadeChunk(data.key, chunk, 1, false);
+      this.updateReady();
     }
     this.requestNext();
   },
 
+  createChunkMesh(data, origin) {
+    if (!data.indices.length) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, this.material);
+    mesh.position.set(...origin);
+    this.el.object3D.add(mesh);
+    return mesh;
+  },
+
+  updateReady() {
+    if (!this.ready && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
+      this.ready = true;
+      this.loading.hidden = true;
+    }
+  },
+
   fadeChunk(key, chunk, target, retire) {
     if (chunk.transition && chunk.transition.target === target && chunk.transition.retire === retire) return;
-    if (!chunk.mesh && !chunk.rocks.length) {
+    if (!chunk.mesh && !chunk.rocks.length && !(chunk.proxy && chunk.proxy.mesh)) {
+      this.setChunkOpacity(chunk, target);
+      if (chunk.proxy) this.removeProxy(key, chunk.proxy);
       if (retire) this.removeChunk(key, chunk, true);
       return;
     }
@@ -295,6 +321,15 @@ AFRAME.registerComponent('cave-world', {
         chunk.mesh.material = material;
         chunk.fadeMaterials.push(material);
       }
+      if (chunk.proxy && chunk.proxy.mesh) {
+        const material = this.material.clone();
+        material.onBeforeCompile = (shader) => {
+          this.material.onBeforeCompile(shader);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\nif (opacity > fadeThreshold) discard;');
+        };
+        chunk.proxy.mesh.material = material;
+        chunk.fadeMaterials.push(material);
+      }
     }
     chunk.transition = { start: performance.now(), from: chunk.opacity, target, retire };
     this.transitions.set(key, chunk);
@@ -302,8 +337,10 @@ AFRAME.registerComponent('cave-world', {
   },
 
   setChunkOpacity(chunk, opacity) {
+    if (chunk.opacity !== opacity) this.coverageDirty = true;
     chunk.opacity = opacity;
     if (chunk.mesh) chunk.mesh.material.opacity = opacity;
+    if (chunk.proxy && chunk.proxy.mesh) chunk.proxy.mesh.material.opacity = opacity;
     if (chunk.rocks.length) this.rockFadesDirty = true;
   },
 
@@ -371,6 +408,7 @@ AFRAME.registerComponent('cave-world', {
           if (chunk.mesh) chunk.mesh.visible = false;
         }
         if (chunk.mesh) chunk.mesh.material = this.material;
+        if (chunk.proxy) this.removeProxy(key, chunk.proxy);
         chunk.fadeMaterials.forEach((material) => material.dispose());
         chunk.fadeMaterials = null;
         chunk.transition = null;
@@ -388,10 +426,22 @@ AFRAME.registerComponent('cave-world', {
       this.el.object3D.remove(chunk.mesh);
       chunk.mesh.geometry.dispose();
     }
+    if (chunk.proxy) this.removeProxy(key, chunk.proxy);
     if (chunk.fadeMaterials) chunk.fadeMaterials.forEach((material) => material.dispose());
     if (chunk.rocks.length) this.rocksDirty = true;
     if (this.chunks.get(key) === chunk) this.chunks.delete(key);
     if (clearRevision) this.revisions.delete(key);
+  },
+
+  removeProxy(key, proxy) {
+    if (proxy.mesh) {
+      this.el.object3D.remove(proxy.mesh);
+      proxy.mesh.geometry.dispose();
+    }
+    if (this.proxies.get(key) === proxy) this.proxies.delete(key);
+    const chunk = this.chunks.get(key);
+    if (chunk && chunk.proxy === proxy) chunk.proxy = null;
+    this.coverageDirty = true;
   },
 
   applyEdit(edit) {
@@ -407,6 +457,9 @@ AFRAME.registerComponent('cave-world', {
       });
       if (overlaps) this.revisions.set(item.key, (this.revisions.get(item.key) || 0) + 1);
     }
+    for (const [key, proxy] of this.proxies) {
+      if (proxy.revision !== (this.revisions.get(key) || 0)) this.removeProxy(key, proxy);
+    }
     this.requestNext();
   },
 
@@ -414,6 +467,7 @@ AFRAME.registerComponent('cave-world', {
     this.removed = true;
     this.worker.terminate();
     this.chunks.forEach((chunk, key) => this.removeChunk(key, chunk, true));
+    this.proxies.forEach((proxy, key) => this.removeProxy(key, proxy));
     if (this.horizon) this.horizon.geometry.dispose();
     this.material.dispose();
     this.geologyTexture.dispose();
