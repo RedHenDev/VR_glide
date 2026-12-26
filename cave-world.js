@@ -34,6 +34,7 @@ AFRAME.registerComponent('cave-world', {
     this.geologyUniform = { value: this.geologyTexture };
     this.geologyRemap = { value: new THREE.Vector2(1, 0) };
     this.mossUniform = { value: this.geologyTexture };
+    this.texturesReady = { stone: false, moss: false };
     this.geologyImage = new THREE.TextureLoader().load('stone-detail.jpg', (texture) => {
       if (this.removed) { texture.dispose(); return; }
       texture.wrapS = THREE.RepeatWrapping;
@@ -41,14 +42,18 @@ AFRAME.registerComponent('cave-world', {
       texture.anisotropy = 2;
       this.geologyUniform.value = texture;
       this.geologyRemap.value.set(4, -0.35);
-    });
+      this.texturesReady.stone = true;
+      this.updateReady();
+    }, undefined, () => { this.texturesReady.stone = true; this.updateReady(); });
     this.mossImage = new THREE.TextureLoader().load('moss-detail.jpg', (texture) => {
       if (this.removed) { texture.dispose(); return; }
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.RepeatWrapping;
       texture.anisotropy = 2;
       this.mossUniform.value = texture;
-    });
+      this.texturesReady.moss = true;
+      this.updateReady();
+    }, undefined, () => { this.texturesReady.moss = true; this.updateReady(); });
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: false, side: THREE.DoubleSide });
     this.material.onBeforeCompile = (shader) => GlideMaterials.addRockDetail(shader, this.geologyUniform, this.geologyRemap, this.mossUniform);
     const coverageWidth = (this.config.retainChunkRadius + 1) * 2 + 1;
@@ -296,7 +301,8 @@ AFRAME.registerComponent('cave-world', {
   },
 
   updateReady() {
-    if (!this.ready && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
+    const texturesReady = this.texturesReady.stone && this.texturesReady.moss;
+    if (!this.ready && texturesReady && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
       this.ready = true;
       this.loading.hidden = true;
     }
