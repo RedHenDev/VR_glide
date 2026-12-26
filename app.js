@@ -4,7 +4,6 @@ const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
 const pilots = document.querySelector('#pilots');
 const thrustButton = document.querySelector('#thrust-button');
-const brakeButton = document.querySelector('#brake-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
@@ -112,7 +111,8 @@ document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
 });
 const remotePilots = new Map();
 let thrust = false;
-let brake = false;
+let strafe = 0;
+let reverse = false;
 let speed = 0;
 let socket;
 const rollController = GlideFlightControls.createRollController();
@@ -130,33 +130,38 @@ function notify(message) {
 function updateControls() {
   thrustButton.classList.toggle('active', thrust);
   thrustButton.setAttribute('aria-pressed', String(thrust));
-  thrustButton.querySelector('span').textContent = thrust ? 'THRUST ENGAGED' : 'ENGAGE THRUST';
-  brakeButton.classList.toggle('active', brake);
-  brakeButton.setAttribute('aria-pressed', String(brake));
-  document.querySelector('#vr-status').setAttribute('value', `THRUST ${thrust ? 'ON' : 'OFF'}  |  BRAKE ${brake ? 'ON' : 'OFF'}`);
+  thrustButton.querySelector('span').textContent = thrust ? 'THRUST' : 'HOLD TO THRUST';
+  document.querySelector('#vr-status').setAttribute('value', `THRUST ${thrust ? 'ON' : 'OFF'}`);
 }
 
 function action(name) {
-  if (name === 'thrust') { thrust = !thrust; if (thrust) document.body.classList.add('in-flight'); notify(`THRUST ${thrust ? 'ON' : 'OFF'}`); }
-  if (name === 'brake') { brake = !brake; notify(`BRAKE ${brake ? 'ON' : 'OFF'}`); }
-  if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; brake = false; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
+  if (name === 'thrust') { thrust = true; document.body.classList.add('in-flight'); }
+  if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; reverse = false; strafe = 0; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
   if (name === 'pyramid') warpTo('exterior');
   updateControls();
 }
 
-thrustButton.addEventListener('click', () => action('thrust'));
-brakeButton.addEventListener('click', () => action('brake'));
+thrustButton.addEventListener('pointerdown', (e) => { e.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); });
+thrustButton.addEventListener('pointerup', () => { thrust = false; updateControls(); });
+thrustButton.addEventListener('pointerleave', () => { thrust = false; updateControls(); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
 document.querySelectorAll('.gaze-target').forEach((target) => target.addEventListener('click', () => action(target.dataset.action)));
-document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (event.code === 'Space') { event.preventDefault(); action('thrust'); }
-  if (event.code === 'KeyB') action('brake');
+  if (event.code === 'Space' || event.code === 'KeyW') { event.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); }
+  if (event.code === 'KeyS') { reverse = true; }
+  if (event.code === 'KeyA') { strafe = -1; }
+  if (event.code === 'KeyD') { strafe = 1; }
   if (event.code === 'KeyR') action('reset');
   if (event.code === 'KeyP') action('pyramid');
   if (event.code === 'KeyF') firePyramidRay();
   const warps = { Digit1: 'exterior', Digit2: 'nave', Digit3: 'sieve', Digit4: 'maat', Digit5: 'conjunction', Digit6: 'crossing', Digit7: 'chimney' };
   if (warps[event.code]) warpTo(warps[event.code]);
+});
+document.addEventListener('keyup', (event) => {
+  if (event.code === 'Space' || event.code === 'KeyW') { thrust = false; updateControls(); }
+  if (event.code === 'KeyS') { reverse = false; }
+  if (event.code === 'KeyA' && strafe < 0) strafe = 0;
+  if (event.code === 'KeyD' && strafe > 0) strafe = 0;
 });
 document.querySelector('#scene').addEventListener('click', () => firePyramidRay());
 
@@ -389,9 +394,9 @@ AFRAME.registerComponent('flight-loop', {
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
     const insidePyramid = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(rig.object3D.position) && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'plaza' && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'exterior';
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
-    const targetSpeed = brake ? 0 : thrust ? cruise : 0;
-    speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
-    if (targetSpeed === 0 && speed < 0.01) speed = 0;
+    const targetSpeed = reverse ? -cruise * 0.5 : thrust ? cruise : 0;
+    speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
+    if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
     let terrainChanged = false;
     if (world && world.editRevision !== this.editRevision) {
       this.field = GlideCaveField.createField();
@@ -401,6 +406,10 @@ AFRAME.registerComponent('flight-loop', {
       terrainChanged = true;
     }
     this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
+    if (strafe !== 0) {
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
+      this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
+    }
     this.previousPosition.copy(rig.object3D.position);
     const pyramid = window.GlidePyramid;
     if (pyramid && pyramid.applySlide(rig, delta)) {
