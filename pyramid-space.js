@@ -3,6 +3,7 @@
   else root.GlidePyramidSpace = factory(root.GlidePyramidConfig);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (config) {
   const origin = config.PYRAMID.origin;
+  const scale = config.PYRAMID.scale || 1;
 
   const ROOMS = {
     threshold: { min: { x: -14, y: 0.4, z: 52 }, max: { x: 14, y: 18, z: 72 } },
@@ -16,11 +17,19 @@
   };
 
   function toLocal(position) {
-    return { x: position.x - origin.x, y: position.y - origin.y, z: position.z - origin.z };
+    return {
+      x: (position.x - origin.x) / scale,
+      y: (position.y - origin.y) / scale,
+      z: (position.z - origin.z) / scale
+    };
   }
 
   function toWorld(local) {
-    return { x: local.x + origin.x, y: local.y + origin.y, z: local.z + origin.z };
+    return {
+      x: local.x * scale + origin.x,
+      y: local.y * scale + origin.y,
+      z: local.z * scale + origin.z
+    };
   }
 
   function inPlaza(position) {
@@ -31,10 +40,11 @@
 
   function inPyramidShell(position) {
     const local = toLocal(position);
-    if (local.y < -1 || local.y > config.PYRAMID.height + 2) return false;
-    const t = 1 - local.y / config.PYRAMID.height;
+    const worldY = local.y * scale;
+    if (worldY < -1 || worldY > config.PYRAMID.height + 2) return false;
+    const t = 1 - worldY / config.PYRAMID.height;
     const half = config.PYRAMID.halfBase * Math.max(0.08, t);
-    return Math.abs(local.x) <= half + 1 && Math.abs(local.z) <= half + 1;
+    return Math.abs(local.x * scale) <= half + 1 && Math.abs(local.z * scale) <= half + 1;
   }
 
   function containsRoom(local, room) {

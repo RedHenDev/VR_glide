@@ -42,7 +42,7 @@
           <a-plane class="gaze-target" data-action="brake" position="0 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="BRAKE" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
           <a-plane class="gaze-target" data-action="reset" position="0.48 -0.07 0.02" width="0.44" height="0.13" color="#e9f4ed"><a-text value="RESET" color="#163a36" align="center" width="1.15" position="0 0 0.01"></a-text></a-plane>
       </a-entity>
-      <a-entity id="camera" camera="near: 0.1; far: 3000" look-controls="touchEnabled: true" position="0 0 0">
+      <a-entity id="camera" camera="near: 0.1; far: 6000" look-controls="touchEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
         <a-cursor id="gaze" visible="false" fuse="true" fuse-timeout="1200" raycaster="objects: .gaze-target" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
       </a-entity>

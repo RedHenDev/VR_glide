@@ -69,7 +69,11 @@ test('pyramid space keeps plaza flyers above the terrace and names interior room
   const plaza = space.constrain({ x: origin.x, y: origin.y - 4, z: origin.z + 90 });
   assert.equal(plaza.room, 'plaza');
   assert.ok(plaza.position.y >= origin.y + 1.2);
-  const nave = space.roomAt({ x: origin.x, y: origin.y + 8, z: origin.z + 36 });
+  const navePos = config.worldFromLocal({ x: 0, y: 8, z: 36 });
+  const nave = space.roomAt(navePos);
   assert.equal(nave, 'vestibule');
-  assert.equal(space.ignoresTerrain({ x: origin.x, y: origin.y + 8, z: origin.z + 36 }), true);
+  assert.equal(space.ignoresTerrain(navePos), true);
+  assert.equal(config.PYRAMID.scale, 3);
+  assert.equal(config.PYRAMID.halfBase, 234);
+  assert.equal(config.PYRAMID.height, 396);
 });
