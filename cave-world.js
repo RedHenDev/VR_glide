@@ -86,20 +86,26 @@ AFRAME.registerComponent('cave-world', {
     this.rockColor = new THREE.Color(0x8b897f);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
-    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: false, transparent: true, alphaTest: 0.05, map: this.geologyTexture });
+    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: false, transparent: true, alphaTest: 0.05, map: this.geologyTexture });
+    this.rockNormalMap = this.createRockNormalMap(THREE);
+    this.rockMaterial.normalMap = this.rockNormalMap;
+    this.rockMaterial.normalScale = new THREE.Vector2(0.6, 0.6);
     this.rockMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.geologyMap = this.geologyUniform;
       shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.015;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 2.8 + 0.3).g;\ndiffuseColor.rgb *= mix(0.7, 1.25, stone * 0.6 + grain * 0.4);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
+      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.012;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.2 + 0.4).g;\ndiffuseColor.rgb *= mix(0.68, 1.28, stone * 0.55 + grain * 0.45);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
     };
-    this.rockGeometry = new THREE.IcosahedronGeometry(1, 1);
-    this.rockGeometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
-    this.rockGeometry.setAttribute('instanceGlow', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
-    this.rocks = new THREE.InstancedMesh(this.rockGeometry, this.rockMaterial, this.config.maxVisibleRocks);
-    this.rocks.count = 0;
-    this.rocks.frustumCulled = false;
-    this.rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.el.object3D.add(this.rocks);
+    this.rockVariants = this.createRockVariants(THREE);
+    this.rocks = this.rockVariants.map((geometry) => {
+      geometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
+      geometry.setAttribute('instanceGlow', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
+      const mesh = new THREE.InstancedMesh(geometry, this.rockMaterial, this.config.maxVisibleRocks);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.el.object3D.add(mesh);
+      return mesh;
+    });
     this.rockMatrix = new THREE.Matrix4();
     this.rockPosition = new THREE.Vector3();
     this.rockScale = new THREE.Vector3();
@@ -163,7 +169,7 @@ AFRAME.registerComponent('cave-world', {
     if (centerKey !== this.lastCenter) {
       this.lastCenter = centerKey;
       this.center = center;
-      this.rocks.position.set(center[0] * this.size, center[1] * this.size, center[2] * this.size);
+      this.rocks.forEach((mesh) => mesh.position.set(center[0] * this.size, center[1] * this.size, center[2] * this.size));
       this.updateDesired(center);
       this.updateHorizonCoverage();
       this.rocksDirty = true;
@@ -380,17 +386,67 @@ AFRAME.registerComponent('cave-world', {
     if (chunk.rocks.length) this.rockFadesDirty = true;
   },
 
+  createRockNormalMap(THREE) {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const nx = Math.sin(x * 0.4) * 0.3 + Math.sin(y * 0.7 + x * 0.2) * 0.2;
+        const ny = Math.cos(y * 0.5) * 0.3 + Math.cos(x * 0.6 - y * 0.15) * 0.2;
+        const nz = 1;
+        const len = Math.hypot(nx, ny, nz);
+        const i = (x + y * size) * 4;
+        image.data[i] = Math.round((nx / len * 0.5 + 0.5) * 255);
+        image.data[i + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
+        image.data[i + 2] = Math.round((nz / len * 0.5 + 0.5) * 255);
+        image.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  },
+
+  createRockVariants(THREE) {
+    const variants = [];
+    const bases = [
+      new THREE.IcosahedronGeometry(1, 2),
+      new THREE.DodecahedronGeometry(1, 1),
+      new THREE.OctahedronGeometry(1, 2)
+    ];
+    for (let v = 0; v < 6; v++) {
+      const base = bases[v % bases.length].clone();
+      const pos = base.attributes.position;
+      const seed = v * 17.3;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const n = Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 0.7) * Math.sin(z * 2.3 + seed * 1.3);
+        const overhang = Math.max(0, Math.sin(x * 1.8 + y * 2.1 + seed) * 0.35);
+        const displace = 0.15 + n * 0.28 + overhang * 0.4;
+        const len = Math.hypot(x, y, z) || 1;
+        pos.setXYZ(i, x / len * (1 + displace), y / len * (1 + displace * 0.85), z / len * (1 + displace));
+      }
+      base.computeVertexNormals();
+      variants.push(base);
+    }
+    return variants;
+  },
   updateRocks() {
-    const fade = this.rockGeometry.getAttribute('instanceFade');
-    const glow = this.rockGeometry.getAttribute('instanceGlow');
-    let count = 0;
+    const counts = this.rocks.map(() => 0);
     this.rockSlots = [];
     for (const chunk of this.chunks.values()) {
       if (!chunk.active && !chunk.transition) continue;
-      const start = count;
       for (const rock of chunk.rocks) {
-        if (count >= this.config.maxVisibleRocks) break;
-        this.rockPosition.set(rock.x - this.rocks.position.x, rock.y - this.rocks.position.y, rock.z - this.rocks.position.z);
+        const variant = Math.abs(Math.floor(rock.x * 0.13 + rock.z * 0.17)) % this.rocks.length;
+        const mesh = this.rocks[variant];
+        const count = counts[variant];
+        if (count >= this.config.maxVisibleRocks) continue;
+        this.rockPosition.set(rock.x - mesh.position.x, rock.y - mesh.position.y, rock.z - mesh.position.z);
         this.rockScale.set(rock.scaleX, rock.scaleY, rock.scaleZ);
         if (typeof rock.normalY === 'number') {
           this.rockNormal.set(rock.normalX, rock.normalY, rock.normalZ);
@@ -401,32 +457,34 @@ AFRAME.registerComponent('cave-world', {
           this.rockRotation.setFromAxisAngle(this.rockAxis, rock.rotation);
         }
         this.rockMatrix.compose(this.rockPosition, this.rockRotation, this.rockScale);
-        this.rocks.setMatrixAt(count, this.rockMatrix);
+        mesh.setMatrixAt(count, this.rockMatrix);
         this.rockShade.copy(rock.mineral ? this.crystalColor : rock.moss ? this.grassColor : typeof rock.normalY === 'number' ? this.caveRockColor : this.rockColor).multiplyScalar(rock.shade);
-        const firstColor = !this.rocks.instanceColor;
-        this.rocks.setColorAt(count, this.rockShade);
-        if (firstColor) this.rocks.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        const firstColor = !mesh.instanceColor;
+        mesh.setColorAt(count, this.rockShade);
+        if (firstColor) mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        const fade = mesh.geometry.getAttribute('instanceFade');
+        const glow = mesh.geometry.getAttribute('instanceGlow');
         fade.setX(count, chunk.opacity);
         glow.setX(count, rock.mineral ? 1 : 0);
-        count++;
+        counts[variant]++;
       }
-      if (count > start) this.rockSlots.push({ chunk, start, count: count - start });
     }
-    this.rocks.count = count;
-    this.rocks.instanceMatrix.needsUpdate = true;
-    if (this.rocks.instanceColor) this.rocks.instanceColor.needsUpdate = true;
-    fade.needsUpdate = true;
-    glow.needsUpdate = true;
+    this.rocks.forEach((mesh, i) => {
+      mesh.count = counts[i];
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.geometry.getAttribute('instanceFade').needsUpdate = true;
+      mesh.geometry.getAttribute('instanceGlow').needsUpdate = true;
+    });
     this.rocksDirty = false;
     this.rockFadesDirty = false;
   },
 
   updateRockFades() {
-    const fade = this.rockGeometry.getAttribute('instanceFade');
-    for (const slot of this.rockSlots) {
-      for (let index = slot.start; index < slot.start + slot.count; index++) fade.setX(index, slot.chunk.opacity);
+    for (const mesh of this.rocks) {
+      const fade = mesh.geometry.getAttribute('instanceFade');
+      if (fade) fade.needsUpdate = true;
     }
-    fade.needsUpdate = true;
     this.rockFadesDirty = false;
   },
 
@@ -515,7 +573,8 @@ AFRAME.registerComponent('cave-world', {
     this.caveLighting.dispose();
     this.horizonMaterial.dispose();
     this.coverageTexture.dispose();
-    this.rockGeometry.dispose();
+    this.rockVariants.forEach((g) => g.dispose());
+    this.rocks.forEach((m) => m.dispose());
     this.rockMaterial.dispose();
   }
 });
