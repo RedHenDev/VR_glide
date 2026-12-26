@@ -9,7 +9,7 @@
     leftMaxThrust: 1,
     rightTriggerDeg: 40,
     rightResetDeg: 15,
-    constantThrust: 1,
+    constantThrust: 0.5,
     maxThrust: 1,
     verticalLookLimit: 0.85
   };
@@ -78,9 +78,10 @@
       leftThrust() { return leftThrust; },
       constantOn() { return constantOn; },
       thrustLevel() {
-        const base = constantOn ? settings.constantThrust : 0;
-        const combined = base + leftThrust;
-        return combined > settings.maxThrust ? settings.maxThrust : combined;
+        if (!constantOn) return leftThrust;
+        const span = settings.leftMaxThrust <= 0 ? 0 : leftThrust / settings.leftMaxThrust;
+        const boosted = settings.constantThrust + span * (settings.maxThrust - settings.constantThrust);
+        return boosted > settings.maxThrust ? settings.maxThrust : boosted;
       },
       takeToggleChange() {
         const change = toggleChange;

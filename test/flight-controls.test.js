@@ -128,7 +128,7 @@ test('constant thrust stays on when the head returns to level', () => {
   assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
 });
 
-test('left roll adds on top of constant thrust and never flips the toggle', () => {
+test('left roll boosts constant thrust across the full roll range and never flips the toggle', () => {
   const controller = createRollController();
   const mid = (HEAD_ROLL.leftDeadzoneDeg + HEAD_ROLL.leftFullDeg) / 2;
   controller.update(roll(mid));
@@ -141,13 +141,47 @@ test('left roll adds on top of constant thrust and never flips the toggle', () =
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
   controller.takeToggleChange();
   controller.update(roll(0));
+  assert.equal(controller.constantOn(), true);
+  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
+
+  controller.update(roll(HEAD_ROLL.leftDeadzoneDeg));
+  assert.equal(controller.constantOn(), true);
+  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
+
   controller.update(roll(mid));
+  const boostedMid = HEAD_ROLL.constantThrust + 0.5 * (HEAD_ROLL.maxThrust - HEAD_ROLL.constantThrust);
   assert.equal(controller.constantOn(), true);
   assert.equal(controller.takeToggleChange(), 0);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.maxThrust);
+  assert.ok(Math.abs(controller.thrustLevel() - boostedMid) < 1e-12);
+  assert.ok(controller.thrustLevel() < HEAD_ROLL.maxThrust);
+
   controller.update(roll(HEAD_ROLL.leftFullDeg));
   assert.equal(controller.constantOn(), true);
   assert.equal(controller.thrustLevel(), HEAD_ROLL.maxThrust);
+  controller.update(roll(HEAD_ROLL.leftFullDeg + 15));
+  assert.equal(controller.thrustLevel(), HEAD_ROLL.maxThrust);
+});
+
+test('half constant thrust settles to half of full cruise in the flight speed step', () => {
+  function settle(thrustLevel, cruise) {
+    let speed = 0;
+    const targetSpeed = thrustLevel * cruise;
+    for (let i = 0; i < 1440; i += 1) {
+      const seconds = Math.min(1 / 72, 0.05);
+      speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
+      if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
+    }
+    return speed;
+  }
+  const half = settle(HEAD_ROLL.constantThrust, 28);
+  const full = settle(HEAD_ROLL.maxThrust, 28);
+  const interiorHalf = settle(HEAD_ROLL.constantThrust, 24);
+  const interiorFull = settle(HEAD_ROLL.maxThrust, 24);
+  assert.ok(Math.abs(half - 14) < 0.05);
+  assert.ok(Math.abs(full - 28) < 0.05);
+  assert.ok(Math.abs(half / full - 0.5) < 0.01);
+  assert.ok(Math.abs(interiorHalf - 12) < 0.05);
+  assert.ok(Math.abs(interiorFull - 24) < 0.05);
 });
 
 test('reset clears constant thrust and left-roll thrust', () => {
