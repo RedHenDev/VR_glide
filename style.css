@@ -351,6 +351,11 @@ a-scene {
 .world-loading[hidden] {
   display: none;
 }
+body.capture .interface,
+body.capture .crosshair {
+  opacity: 0;
+  visibility: hidden;
+}
 dialog {
   border: 0;
   border-radius: 4px;

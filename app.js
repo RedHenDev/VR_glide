@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField */
+/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -39,6 +39,7 @@ function action(name) {
   if (name === 'thrust') { thrust = !thrust; if (thrust) document.body.classList.add('in-flight'); notify(`THRUST ${thrust ? 'ON' : 'OFF'}`); }
   if (name === 'brake') { brake = !brake; notify(`BRAKE ${brake ? 'ON' : 'OFF'}`); }
   if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; brake = false; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
+  if (name === 'pyramid') warpTo('exterior');
   updateControls();
 }
 
@@ -51,7 +52,42 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space') { event.preventDefault(); action('thrust'); }
   if (event.code === 'KeyB') action('brake');
   if (event.code === 'KeyR') action('reset');
+  if (event.code === 'KeyP') action('pyramid');
+  if (event.code === 'KeyF') firePyramidRay();
+  const warps = { Digit1: 'exterior', Digit2: 'nave', Digit3: 'sieve', Digit4: 'maat', Digit5: 'conjunction', Digit6: 'crossing', Digit7: 'chimney' };
+  if (warps[event.code]) warpTo(warps[event.code]);
 });
+document.querySelector('#scene').addEventListener('click', () => firePyramidRay());
+
+function warpTo(name) {
+  const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
+  rig.object3D.position.set(warp.position.x, warp.position.y, warp.position.z);
+  const cameraEl = document.querySelector('#camera');
+  const dx = warp.look.x - warp.position.x;
+  const dy = warp.look.y - warp.position.y;
+  const dz = warp.look.z - warp.position.z;
+  const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  const yaw = Math.atan2(-dx, -dz);
+  cameraEl.object3D.rotation.set(pitch, yaw, 0);
+  const look = cameraEl.components['look-controls'];
+  if (look && look.yawObject && look.pitchObject) {
+    look.yawObject.rotation.y = yaw;
+    look.pitchObject.rotation.x = pitch;
+  }
+  speed = 0;
+  thrust = false;
+  document.body.classList.add('in-flight');
+  notify(`WARP ${name.toUpperCase()}`);
+}
+
+window.glideWarp = warpTo;
+
+function firePyramidRay() {
+  const pyramid = window.GlidePyramid;
+  if (!pyramid) return;
+  const eventName = pyramid.activateHover();
+  if (eventName) notify(eventName.replace(/-/g, ' ').toUpperCase());
+}
 document.querySelector('#settings-button').addEventListener('click', () => dialog.showModal());
 document.querySelector('#vr-button').addEventListener('click', async () => {
   try {
@@ -250,7 +286,9 @@ AFRAME.registerComponent('flight-loop', {
     const seconds = Math.min(delta / 1000, 0.05);
     scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
-    const targetSpeed = brake ? 0 : thrust ? 28 : 0;
+    const insidePyramid = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(rig.object3D.position) && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'plaza' && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'exterior';
+    const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
+    const targetSpeed = brake ? 0 : thrust ? cruise : 0;
     speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
     if (targetSpeed === 0 && speed < 0.01) speed = 0;
     let terrainChanged = false;
@@ -263,15 +301,26 @@ AFRAME.registerComponent('flight-loop', {
     }
     this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
     this.previousPosition.copy(rig.object3D.position);
-    if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
+    const pyramid = window.GlidePyramid;
+    if (pyramid && pyramid.applySlide(rig, delta)) {
+      this.collided = false;
+    } else if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
       scene.camera.getWorldPosition(this.headPosition);
-      const motion = GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
+      const ignoreTerrain = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(this.headPosition);
+      const motion = ignoreTerrain
+        ? { position: { x: this.headPosition.x + this.displacement.x, y: this.headPosition.y + this.displacement.y, z: this.headPosition.z + this.displacement.z }, collided: false }
+        : GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
       rig.object3D.position.x += motion.position.x - this.headPosition.x;
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
       this.collided = motion.collided;
     } else {
       this.collided = false;
+    }
+    if (GlidePyramidSpace) {
+      const constrained = GlidePyramidSpace.constrain(rig.object3D.position);
+      rig.object3D.position.set(constrained.position.x, constrained.position.y, constrained.position.z);
+      if (constrained.collided) this.collided = true;
     }
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
@@ -292,6 +341,19 @@ AFRAME.registerComponent('flight-loop', {
 });
 scene.setAttribute('flight-loop', '');
 if (window.lucide) lucide.createIcons();
+
+const bootParams = new URLSearchParams(location.search);
+if (bootParams.get('capture')) document.body.classList.add('capture');
+if (bootParams.get('warp')) {
+  const bootWarp = bootParams.get('warp');
+  const waitReady = setInterval(() => {
+    const world = document.querySelector('#world').components['cave-world'];
+    if (world && world.ready && window.GlidePyramid) {
+      clearInterval(waitReady);
+      warpTo(bootWarp);
+    }
+  }, 200);
+}
 
 // Local boid school of Falcons for solo testing
 function createBoidSchool() {

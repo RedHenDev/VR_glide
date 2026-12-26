@@ -6,6 +6,7 @@
   "scripts": {
     "build": "esbuild cave-worker-entry.js --bundle --platform=browser --outfile=cave-worker.bundle.js --minify",
     "build:sky": "node scripts/bake-sky.js",
+    "build:pyramid": "python3 scripts/bake-pyramid.py",
     "start": "node server/index.js",
     "test": "node --test"
   },
