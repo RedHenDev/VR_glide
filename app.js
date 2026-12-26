@@ -146,6 +146,7 @@ thrustButton.addEventListener('pointerup', () => { thrust = false; updateControl
 thrustButton.addEventListener('pointerleave', () => { thrust = false; updateControls(); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
 document.querySelectorAll('.gaze-target').forEach((target) => target.addEventListener('click', () => action(target.dataset.action)));
+document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (event.code === 'Space' || event.code === 'KeyW') { event.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); }
   if (event.code === 'KeyS') { reverse = true; }
