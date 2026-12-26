@@ -137,7 +137,7 @@ function updateControls() {
 function action(name) {
   if (name === 'thrust') { thrust = true; document.body.classList.add('in-flight'); }
   if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; reverse = false; strafe = 0; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
-  if (name === 'pyramid') raisePyramid();
+  if (name === 'pyramid') warpTo('exterior');
   updateControls();
 }
 
@@ -179,15 +179,71 @@ document.querySelector('#scene').addEventListener('pointerup', (event) => {
   if (hand) hand.addEventListener('triggerdown', () => firePyramidRay());
 });
 
-// The pyramid is not built, downloaded or solid until the pilot presses P.
-function raisePyramid() {
-  const first = !window.GlidePyramid;
-  const pyramid = document.querySelector('#pyramid').components['pyramid-world'].spawn();
-  warpTo('exterior');
-  if (first) {
-    notify('RAISING THE PYRAMID');
-    pyramid.ready.catch(() => notify('PYRAMID UNAVAILABLE'));
-  }
+const WARP_PACK = {
+  exterior: 'exterior',
+  nave: 'nave',
+  sieve: 'sieve',
+  maat: 'maat',
+  conjunction: 'conjunction',
+  crossing: 'crossing',
+  chimney: 'chimney',
+  aqueduct: 'aqueduct'
+};
+let pendingWarp = null;
+let warpFlushing = false;
+let pyramidBoot = null;
+
+// Start the pyramid after the landscape is ready, without holding up flight.
+function ensurePyramid() {
+  if (pyramidBoot) return pyramidBoot;
+  const component = document.querySelector('#pyramid').components['pyramid-world'];
+  if (!component) return null;
+  const pyramid = component.spawn();
+  pyramidBoot = pyramid.ready.then(() => pyramid).catch(() => {
+    notify('PYRAMID UNAVAILABLE');
+    return null;
+  });
+  return pyramidBoot;
+}
+
+function worldIsReady() {
+  const world = document.querySelector('#world').components['cave-world'];
+  return Boolean(world && world.ready);
+}
+
+function applyWarp(name) {
+  const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
+  arriveAt(warp);
+  document.body.classList.add('in-flight');
+  notify(`WARP ${name.toUpperCase()}`);
+}
+
+function flushPendingWarp() {
+  if (!pendingWarp || warpFlushing || !worldIsReady()) return;
+  const name = pendingWarp;
+  const boot = ensurePyramid();
+  if (!boot) return;
+  warpFlushing = true;
+  boot.then((pyramid) => {
+    if (!pyramid) {
+      warpFlushing = false;
+      pendingWarp = null;
+      return null;
+    }
+    return pyramid.load(WARP_PACK[name] || 'exterior').then(() => pyramid);
+  }).then((pyramid) => {
+    warpFlushing = false;
+    if (!pyramid) return;
+    if (pendingWarp !== name) {
+      flushPendingWarp();
+      return;
+    }
+    pendingWarp = null;
+    applyWarp(name);
+  }).catch(() => {
+    warpFlushing = false;
+    notify('PYRAMID UNAVAILABLE');
+  });
 }
 
 function lookAlong(position, look) {
@@ -218,11 +274,8 @@ function setPortalFade(amount) {
 }
 
 function warpTo(name) {
-  if (!window.GlidePyramid) { notify('PRESS P TO RAISE THE PYRAMID'); return; }
-  const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
-  arriveAt(warp);
-  document.body.classList.add('in-flight');
-  notify(`WARP ${name.toUpperCase()}`);
+  pendingWarp = name;
+  flushPendingWarp();
 }
 
 window.glideWarp = warpTo;
@@ -462,6 +515,10 @@ AFRAME.registerComponent('flight-loop', {
     if (!delta) return;
     const world = document.querySelector('#world').components['cave-world'];
     if (world && !world.ready) { speed = 0; return; }
+    if (world && world.ready) {
+      ensurePyramid();
+      flushPendingWarp();
+    }
     const seconds = Math.min(delta / 1000, 0.05);
     scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
@@ -576,16 +633,7 @@ if (window.lucide) lucide.createIcons();
 
 const bootParams = new URLSearchParams(location.search);
 if (bootParams.get('capture')) document.body.classList.add('capture');
-if (bootParams.get('warp')) {
-  const bootWarp = bootParams.get('warp');
-  const waitReady = setInterval(() => {
-    const world = document.querySelector('#world').components['cave-world'];
-    if (world && world.ready && window.GlidePyramid) {
-      clearInterval(waitReady);
-      warpTo(bootWarp);
-    }
-  }, 200);
-}
+if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
 
 // Local boid school of Falcons for solo testing
 function createBoidSchool() {
