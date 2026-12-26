@@ -64,6 +64,7 @@ AFRAME.registerComponent('cave-world', {
     this.coverageCenter = new THREE.Vector3();
     this.coverageDirty = true;
     this.horizonMaterial = new THREE.MeshStandardMaterial({ color: 0x788777, vertexColors: true, transparent: true, depthWrite: true, alphaTest: 0.02, roughness: 1, flatShading: false, side: THREE.DoubleSide });
+    this.horizonCoverageActive = { value: 0 };
     this.horizonMaterial.onBeforeCompile = (shader) => {
       GlideMaterials.addRockDetail(shader, this.geologyUniform, this.geologyRemap, this.mossUniform);
       shader.uniforms.coverageMap = { value: this.coverageTexture };
@@ -71,8 +72,9 @@ AFRAME.registerComponent('cave-world', {
       shader.uniforms.chunkSize = { value: this.size };
       shader.uniforms.coverageWidth = { value: coverageWidth };
       shader.uniforms.coverageHeight = { value: coverageHeight };
+      shader.uniforms.coverageActive = this.horizonCoverageActive;
       shader.vertexShader = 'varying vec3 horizonWorldPosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nhorizonWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
+      shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; uniform float coverageActive; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (coverageActive < 0.5) return;\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
     };
     this.skyColor = new THREE.Color(0xbaccc9);
     this.caveColor = new THREE.Color(0x1d343c);
@@ -302,8 +304,23 @@ AFRAME.registerComponent('cave-world', {
 
   updateReady() {
     const texturesReady = this.texturesReady.stone && this.texturesReady.moss;
-    if (!this.ready && texturesReady && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
+    let visibleSolid = true;
+    if (texturesReady && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
+      for (let x = -this.config.visibleChunkRadius; x <= this.config.visibleChunkRadius && visibleSolid; x++) {
+        for (let y = -this.config.visibleVerticalRadius; y <= this.config.visibleVerticalRadius && visibleSolid; y++) {
+          for (let z = -this.config.visibleChunkRadius; z <= this.config.visibleChunkRadius && visibleSolid; z++) {
+            const key = [this.center[0] + x, this.center[1] + y, this.center[2] + z].join(',');
+            const chunk = this.chunks.get(key);
+            if (!chunk || chunk.opacity < 0.99 || chunk.transition) visibleSolid = false;
+          }
+        }
+      }
+    } else {
+      visibleSolid = false;
+    }
+    if (!this.ready && texturesReady && visibleSolid) {
       this.ready = true;
+      this.horizonCoverageActive.value = 1;
       this.loading.hidden = true;
     }
   },
