@@ -78,7 +78,7 @@ AFRAME.registerComponent('cave-world', {
       shader.vertexShader = 'varying vec3 horizonWorldPosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nhorizonWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; uniform float coverageActive; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (coverageActive < 0.5) return;\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
     };
-    this.skyColor = new THREE.Color(0xbaccc9);
+    this.skyColor = new THREE.Color(0x6ec9c4);
     this.caveColor = new THREE.Color(0x1d343c);
     this.atmosphere = new THREE.Color();
     this.rockColor = new THREE.Color(0x7a7a78);
