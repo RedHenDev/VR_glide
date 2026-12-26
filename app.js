@@ -415,7 +415,7 @@ AFRAME.registerComponent('flight-loop', {
     const pyramid = window.GlidePyramid;
     if (pyramid && pyramid.applySlide(rig, delta)) {
       this.collided = false;
-    } else if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
+    } else if (Math.abs(speed) > 0.01 || scene.is('vr-mode') || terrainChanged) {
       scene.camera.getWorldPosition(this.headPosition);
       const ignoreTerrain = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(this.headPosition);
       const motion = ignoreTerrain
