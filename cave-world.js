@@ -136,21 +136,22 @@ AFRAME.registerComponent('cave-world', {
     this.underground = underground;
     const opening = GlideLighting.nearbyOpening(position, GlideCaveField);
     const nearEntrance = opening.open ? opening.strength : 0;
-    // Darken the cave more strongly near entrances; boost brightness when emerging
-    const caveDark = underground * (0.65 + 0.35 * nearEntrance);
+    // Darken the view into entrances even from above ground so the sky does not show through
+    const entranceDark = nearEntrance * (0.75 + 0.25 * underground);
+    const caveDark = Math.max(underground * 0.7, entranceDark);
     const emerging = Math.max(0, 1 - underground) * nearEntrance;
-    const dazzle = emerging * emerging * 1.8;
+    const dazzle = emerging * emerging * 1.6;
     this.sky.setUnderground(caveDark);
     this.caveLighting.update(position, underground, GlideCaveField);
-    this.lamp.setAttribute('light', 'intensity', 0.12 + 1.1 * caveDark);
-    this.skyLight.setAttribute('light', 'intensity', (0.85 - 0.55 * caveDark) + dazzle * 0.9);
-    this.sunLight.setAttribute('light', 'intensity', (0.9 - 0.8 * caveDark) + dazzle * 1.4);
+    this.lamp.setAttribute('light', 'intensity', 0.1 + 0.9 * caveDark);
+    this.skyLight.setAttribute('light', 'intensity', (0.8 - 0.6 * caveDark) + dazzle * 0.8);
+    this.sunLight.setAttribute('light', 'intensity', (0.85 - 0.75 * caveDark) + dazzle * 1.2);
     this.atmosphere.copy(this.skyColor).lerp(this.caveColor, caveDark);
     const scene = this.el.sceneEl.object3D;
     if (scene.background && scene.background.isColor) scene.background.copy(this.atmosphere);
     if (scene.fog) {
       scene.fog.color.copy(this.atmosphere);
-      scene.fog.density = THREE.MathUtils.lerp(0.0016, 0.012, caveDark);
+      scene.fog.density = THREE.MathUtils.lerp(0.0015, 0.018, caveDark);
     }
     const center = [position.x, position.y, position.z].map((value) => Math.floor(value / this.size));
     const centerKey = center.join(',');
