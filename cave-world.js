@@ -83,11 +83,11 @@ AFRAME.registerComponent('cave-world', {
     this.skyColor = new THREE.Color(0xbaccc9);
     this.caveColor = new THREE.Color(0x1d343c);
     this.atmosphere = new THREE.Color();
-    this.rockColor = new THREE.Color(0x8b897f);
+    this.rockColor = new THREE.Color(0x7a7a78);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
     this.rockMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0x9a9a98,
       roughness: 1,
       metalness: 0,
       flatShading: false,
@@ -473,19 +473,26 @@ AFRAME.registerComponent('cave-world', {
     const bases = [
       new THREE.IcosahedronGeometry(1, 2),
       new THREE.DodecahedronGeometry(1, 1),
-      new THREE.OctahedronGeometry(1, 2)
+      new THREE.OctahedronGeometry(1, 2),
+      new THREE.BoxGeometry(1.4, 0.8, 1.1, 3, 3, 3)
     ];
     for (let v = 0; v < 6; v++) {
       const base = bases[v % bases.length].clone();
       const pos = base.attributes.position;
-      const seed = v * 17.3;
+      const seed = v * 23.7;
       for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        const n = Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 0.7) * Math.sin(z * 2.3 + seed * 1.3);
-        const overhang = Math.max(0, Math.sin(x * 1.8 + y * 2.1 + seed) * 0.35);
-        const displace = 0.15 + n * 0.28 + overhang * 0.4;
-        const len = Math.hypot(x, y, z) || 1;
-        pos.setXYZ(i, x / len * (1 + displace), y / len * (1 + displace * 0.85), z / len * (1 + displace));
+        let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        // Non-radial displacement for shelves and overhangs
+        const shelf = Math.sin(y * 2.8 + seed) * 0.35;
+        const cut = Math.max(0, Math.sin(x * 2.2 + z * 1.9 + seed) * 0.45);
+        const bulge = Math.sin(x * 1.6 + seed) * Math.cos(z * 1.4 + seed * 0.6) * 0.3;
+        x += Math.sin(y * 3.1 + seed) * 0.25 + bulge;
+        z += Math.cos(y * 2.4 + seed * 1.1) * 0.22;
+        y += shelf * 0.4;
+        // Carve inward on one side to create an overhang lip
+        if (x > 0.1 && y > 0) x -= cut * 0.6;
+        if (z < -0.2 && y > 0.15) z += cut * 0.4;
+        pos.setXYZ(i, x, y, z);
       }
       base.computeVertexNormals();
       variants.push(base);
