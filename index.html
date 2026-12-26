@@ -62,16 +62,20 @@
     <div class="crosshair" aria-hidden="true"><span></span></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
-    <aside class="minimap" id="minimap" aria-label="Nearby pilots">
-      <div class="minimap-header"><span>NEARBY</span><span id="minimap-count">0</span></div>
-      <div class="minimap-list" id="minimap-list"></div>
-      <div class="minimap-controls">
-        <button id="minimap-prev" type="button" title="Previous">‹</button>
-        <span id="minimap-selected">—</span>
-        <button id="minimap-next" type="button" title="Next">›</button>
-        <button id="minimap-clone" type="button" title="Clone view">CLONE VIEW</button>
+    <button id="minimap-open" class="minimap-open" type="button" title="Open minimap">MAP</button>
+    <div class="minimap-screen" id="minimap-screen" hidden>
+      <canvas id="minimap-canvas" width="640" height="480"></canvas>
+      <div class="minimap-overlay">
+        <div class="minimap-header"><span>THE WILDS</span><span id="minimap-count">0</span></div>
+        <div class="minimap-selected-name" id="minimap-selected">—</div>
+        <div class="minimap-controls">
+          <button id="minimap-prev" type="button">‹</button>
+          <button id="minimap-next" type="button">›</button>
+          <button id="minimap-clone" type="button">CLONE VIEW</button>
+          <button id="minimap-close" type="button">CLOSE</button>
+        </div>
       </div>
-    </aside>
+    </div>
       <div class="telemetry-item"><span>ALTITUDE</span><strong id="altitude">75 <small>M</small></strong></div>
       <div class="telemetry-item"><span>AIRSPEED</span><strong id="speed">00 <small>M/S</small></strong></div>
       <div class="telemetry-item"><span>HEADING</span><strong id="heading">N <small>000°</small></strong></div>

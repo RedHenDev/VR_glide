@@ -533,27 +533,100 @@ function createBoidSchool() {
     });
   }
 
-  const list = document.querySelector('#minimap-list');
+  const screen = document.querySelector('#minimap-screen');
+  const canvas = document.querySelector('#minimap-canvas');
+  const ctx = canvas ? canvas.getContext('2d') : null;
   const countEl = document.querySelector('#minimap-count');
   const selectedEl = document.querySelector('#minimap-selected');
-  function renderMinimap() {
-    if (!list) return;
-    list.innerHTML = '';
-    countEl.textContent = String(boids.length);
-    boids.forEach((boid, i) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'minimap-row' + (i === selected ? ' active' : '');
-      row.innerHTML = `<span class="dot" style="background:${boid.color}"></span>${boid.name}`;
-      row.addEventListener('click', () => { selected = i; renderMinimap(); });
-      list.appendChild(row);
+  const openBtn = document.querySelector('#minimap-open');
+
+  function drawTopo() {
+    if (!ctx || !screen || screen.hidden) return;
+    const w = canvas.width, h = canvas.height;
+    const user = rig.object3D.position;
+    const range = 220;
+    const sample = (window.GlideCaveField && window.GlideCaveField.surfaceHeight) || (() => 0);
+    // Height field
+    const res = 80;
+    const heights = [];
+    let minH = Infinity, maxH = -Infinity;
+    for (let j = 0; j < res; j++) {
+      for (let i = 0; i < res; i++) {
+        const x = user.x + (i / (res - 1) - 0.5) * range * 2;
+        const z = user.z + (j / (res - 1) - 0.5) * range * 2;
+        const ht = sample(x, z);
+        heights.push(ht);
+        if (ht < minH) minH = ht;
+        if (ht > maxH) maxH = ht;
+      }
+    }
+    const span = Math.max(1, maxH - minH);
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = Math.floor(x / w * res);
+        const j = Math.floor(y / h * res);
+        const ht = heights[j * res + i];
+        const t = (ht - minH) / span;
+        // Aqua topographic ramp
+        const r = Math.round(30 + t * 90);
+        const g = Math.round(70 + t * 110);
+        const b = Math.round(80 + t * 70);
+        const idx = (x + y * w) * 4;
+        img.data[idx] = r; img.data[idx+1] = g; img.data[idx+2] = b; img.data[idx+3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Contour lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    for (let level = 0.15; level < 1; level += 0.18) {
+      ctx.beginPath();
+      for (let j = 0; j < res - 1; j++) {
+        for (let i = 0; i < res - 1; i++) {
+          const a = (heights[j * res + i] - minH) / span;
+          const b = (heights[j * res + i + 1] - minH) / span;
+          if ((a - level) * (b - level) < 0) {
+            const px = (i + 0.5) / res * w;
+            const py = (j + 0.5) / res * h;
+            ctx.moveTo(px, py); ctx.lineTo(px + w / res, py);
+          }
+        }
+      }
+      ctx.stroke();
+    }
+    // Markers
+    const toMap = (x, z) => ({
+      x: (x - user.x) / (range * 2) * w + w / 2,
+      y: (z - user.z) / (range * 2) * h + h / 2
     });
+    // User
+    const me = toMap(user.x, user.z);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(me.x, me.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#173b38'; ctx.lineWidth = 2; ctx.stroke();
+    // Boids
+    boids.forEach((boid, i) => {
+      const p = toMap(boid.position.x, boid.position.z);
+      ctx.fillStyle = boid.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, i === selected ? 7 : 4, 0, Math.PI * 2); ctx.fill();
+      if (i === selected) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = '11px DM Sans, sans-serif';
+        ctx.fillText(boid.name, p.x + 10, p.y + 4);
+      }
+    });
+    if (countEl) countEl.textContent = String(boids.length);
     if (selectedEl && boids[selected]) selectedEl.textContent = boids[selected].name;
   }
-  renderMinimap();
 
-  document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; renderMinimap(); });
-  document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; renderMinimap(); });
+  function openMap() { if (screen) { screen.hidden = false; drawTopo(); } }
+  function closeMap() { if (screen) screen.hidden = true; }
+  openBtn?.addEventListener('click', openMap);
+  document.querySelector('#minimap-close')?.addEventListener('click', closeMap);
+  document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; drawTopo(); });
+  document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; drawTopo(); });
   document.querySelector('#minimap-clone')?.addEventListener('click', () => {
     const boid = boids[selected];
     if (!boid) return;
@@ -571,8 +644,10 @@ function createBoidSchool() {
         lookControls.pitchObject.rotation.x = pitch;
       }
     }
+    closeMap();
     notify(`CLONED ${boid.name.toUpperCase()}`);
   });
+  setInterval(drawTopo, 400);
 
   function limit(vec, max) {
     if (vec.lengthSq() > max * max) vec.setLength(max);
