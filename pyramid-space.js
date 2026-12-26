@@ -5,15 +5,16 @@
   const origin = config.PYRAMID.origin;
   const scale = config.PYRAMID.scale || 1;
 
+  // Non-overlapping enclosed architectural chambers inside the 3x pyramid envelope.
   const ROOMS = {
-    threshold: { min: { x: -14, y: 0.4, z: 52 }, max: { x: 14, y: 18, z: 72 } },
-    vestibule: { min: { x: -22, y: 0.4, z: 18 }, max: { x: 22, y: 30, z: 54 } },
-    sieve: { min: { x: -18, y: 0.4, z: -10 }, max: { x: 18, y: 26, z: 20 } },
-    aqueduct: { min: { x: 16, y: 0.4, z: -10 }, max: { x: 40, y: 14, z: 46 } },
-    maat: { min: { x: -24, y: 10, z: -40 }, max: { x: 24, y: 42, z: -8 } },
-    crossing: { min: { x: 14, y: 16, z: -16 }, max: { x: 38, y: 38, z: 8 } },
-    conjunction: { min: { x: -22, y: 42, z: -26 }, max: { x: 22, y: 74, z: 8 } },
-    chimney: { min: { x: -12, y: 68, z: -12 }, max: { x: 12, y: 136, z: 12 } }
+    threshold: { min: { x: -14, y: 0.4, z: 56 }, max: { x: 14, y: 18, z: 76 } },
+    vestibule: { min: { x: -20, y: 0.4, z: 14 }, max: { x: 20, y: 30, z: 56 } },
+    sieve: { min: { x: -18, y: 0.4, z: -22 }, max: { x: 18, y: 26, z: 12 } },
+    aqueduct: { min: { x: 22, y: 0.4, z: 14 }, max: { x: 44, y: 14, z: 54 } },
+    maat: { min: { x: -22, y: 0.4, z: -60 }, max: { x: 22, y: 30, z: -24 } },
+    crossing: { min: { x: 24, y: 10, z: -36 }, max: { x: 46, y: 32, z: -8 } },
+    conjunction: { min: { x: -22, y: 34, z: -22 }, max: { x: 22, y: 72, z: 22 } },
+    chimney: { min: { x: -11, y: 74, z: -11 }, max: { x: 11, y: 136, z: 11 } }
   };
 
   function toLocal(position) {
@@ -35,7 +36,7 @@
   function inPlaza(position) {
     const dx = position.x - origin.x;
     const dz = position.z - origin.z;
-    return Math.hypot(dx, dz) <= config.PYRAMID.plazaRadius && position.y < origin.y + config.PYRAMID.height + 8;
+    return Math.hypot(dx, dz) <= config.PYRAMID.plazaRadius && position.y < origin.y + config.PYRAMID.height + 12;
   }
 
   function inPyramidShell(position) {
@@ -64,9 +65,9 @@
 
   function clampToRoom(local, room) {
     return {
-      x: Math.min(room.max.x - 0.4, Math.max(room.min.x + 0.4, local.x)),
-      y: Math.min(room.max.y - 0.4, Math.max(room.min.y + 0.4, local.y)),
-      z: Math.min(room.max.z - 0.4, Math.max(room.min.z + 0.4, local.z))
+      x: Math.min(room.max.x - 0.6, Math.max(room.min.x + 0.6, local.x)),
+      y: Math.min(room.max.y - 0.6, Math.max(room.min.y + 0.6, local.y)),
+      z: Math.min(room.max.z - 0.6, Math.max(room.min.z + 0.6, local.z))
     };
   }
 

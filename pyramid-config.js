@@ -21,10 +21,10 @@
     origin: { x: -32, y: 270, z: -260 },
     halfBase: 78 * SCALE,
     height: 132 * SCALE,
-    plazaRadius: 96 * SCALE,
+    plazaRadius: 112 * SCALE,
     plazaY: 270,
     interiorSpeed: 24,
-    rayRange: 48 * SCALE
+    rayRange: 54 * SCALE
   };
 
   const GATES = [
@@ -50,14 +50,14 @@
   }
 
   const WARPS = {
-    exterior: { position: worldFromLocal({ x: 0, y: 28, z: 128 }), look: worldFromLocal({ x: 0, y: 52, z: 0 }) },
-    nave: { position: worldFromLocal({ x: 0, y: 8, z: 46 }), look: worldFromLocal({ x: 0, y: 12, z: 14 }) },
-    sieve: { position: worldFromLocal({ x: 0, y: 8, z: 14 }), look: worldFromLocal({ x: 0, y: 10, z: -14 }) },
-    maat: { position: worldFromLocal({ x: 0, y: 18, z: -14 }), look: worldFromLocal({ x: 0, y: 26, z: -32 }) },
-    conjunction: { position: worldFromLocal({ x: 0, y: 48, z: -2 }), look: worldFromLocal({ x: 0, y: 66, z: -10 }) },
-    crossing: { position: worldFromLocal({ x: 26, y: 24, z: 4 }), look: worldFromLocal({ x: 28, y: 26, z: -12 }) },
-    chimney: { position: worldFromLocal({ x: 0, y: 78, z: 6 }), look: worldFromLocal({ x: 0, y: 112, z: 0 }) },
-    aqueduct: { position: worldFromLocal({ x: 32, y: 6, z: 30 }), look: worldFromLocal({ x: 40, y: 6, z: 12 }) }
+    exterior: { position: worldFromLocal({ x: 0, y: 30, z: 152 }), look: worldFromLocal({ x: 0, y: 40, z: 24 }) },
+    nave: { position: worldFromLocal({ x: 0, y: 9.2, z: 51 }), look: worldFromLocal({ x: 0, y: 11.4, z: 16 }) },
+    sieve: { position: worldFromLocal({ x: 0, y: 8.6, z: 9.6 }), look: worldFromLocal({ x: 0, y: 10.2, z: -20 }) },
+    maat: { position: worldFromLocal({ x: 0, y: 10.8, z: -27.5 }), look: worldFromLocal({ x: 0, y: 13.8, z: -59 }) },
+    conjunction: { position: worldFromLocal({ x: 0, y: 41.5, z: 16.5 }), look: worldFromLocal({ x: 0, y: 56.5, z: -4 }) },
+    crossing: { position: worldFromLocal({ x: 38.2, y: 16.8, z: -12.5 }), look: worldFromLocal({ x: 33.8, y: 17.6, z: -34.5 }) },
+    chimney: { position: worldFromLocal({ x: 0, y: 80.5, z: 5.2 }), look: worldFromLocal({ x: 0, y: 126, z: -1 }) },
+    aqueduct: { position: worldFromLocal({ x: 33, y: 6.2, z: 48 }), look: worldFromLocal({ x: 33, y: 5.5, z: 20 }) }
   };
 
   function isPrime(n) {
