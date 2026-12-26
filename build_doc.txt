@@ -42,13 +42,13 @@ chmod u+x /tmp/cloudflared
 
 0 Remove brake. For desktop, non-VR mobile, thrust is not toggle.
 Instead, a thrust only as keydown/tap; also, extend desktop 
-movement controls to wsad, so not just spacebar.
+movement controls to wsad, so not just spacebar. DONE
 
 0 Config for landscape -- mountains, arches, caves, different
 biomes in terms of basic terrain form. So, can configure
 ranges of mountain heights, ranges, valley breadths,
 Perlin octaves, etc etc. All in convenient, clear to read and
-change config txt.
+change config txt. DONE
 
 0 The environment. We want to first innovate
 a performant, possibly procedural landscape
