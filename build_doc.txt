@@ -72,7 +72,10 @@ and interesting underground environment. As this is developed,
  make squaresproject is modular (separate js files etc).
  DONE
 
-## future developed
+## future development
+
+0 Use of 2D vegetation to create areas of dense mangrove and
+or jungle. Use shaders as far as possible to keep performant.
 
 0 ui too low when toggled in VR DONE
 
