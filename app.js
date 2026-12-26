@@ -415,29 +415,30 @@ AFRAME.registerComponent('flight-loop', {
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
       this.collided = motion.collided;
-      // Rock collisions (simple AABB for slab formations)
-      if (world && world.chunks) {
-        const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
-        const radius = this.collisionOptions.radius;
-        for (const chunk of world.chunks.values()) {
-          if (!chunk.active) continue;
-          for (const rock of chunk.rocks) {
-            const hx = Math.max(0.6, rock.scaleX * 0.5) + radius;
-            const hy = Math.max(0.4, rock.scaleY * 0.5) + radius;
-            const hz = Math.max(0.6, rock.scaleZ * 0.5) + radius;
-            const dx = px - rock.x, dy = py - rock.y, dz = pz - rock.z;
-            if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
-              const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
-              if (ox < oy && ox < oz) rig.object3D.position.x += Math.sign(dx) * ox;
-              else if (oy < oz) rig.object3D.position.y += Math.sign(dy) * oy;
-              else rig.object3D.position.z += Math.sign(dz) * oz;
-              this.collided = true;
-            }
+    } else {
+      this.collided = false;
+    }
+    // Rock collisions (AABB for cuboidal slabs) — always checked
+    if (world && world.chunks) {
+      const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
+      const radius = this.collisionOptions.radius;
+      for (const chunk of world.chunks.values()) {
+        if (!chunk.active && !chunk.transition) continue;
+        for (const rock of chunk.rocks) {
+          // Composed slabs are wider than the base scale; use a generous half-extent
+          const hx = Math.max(1.2, rock.scaleX * 0.85) + radius;
+          const hy = Math.max(0.6, rock.scaleY * 0.7) + radius;
+          const hz = Math.max(1.0, rock.scaleZ * 0.85) + radius;
+          const dx = px - rock.x, dy = py - (rock.y + rock.scaleY * 0.2), dz = pz - rock.z;
+          if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
+            const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
+            if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + 0.05);
+            else if (oy <= oz) rig.object3D.position.y += Math.sign(dy || 1) * (oy + 0.05);
+            else rig.object3D.position.z += Math.sign(dz || 1) * (oz + 0.05);
+            this.collided = true;
           }
         }
       }
-    } else {
-      this.collided = false;
     }
     if (GlidePyramidSpace) {
       const constrained = GlidePyramidSpace.constrain(rig.object3D.position);
