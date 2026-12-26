@@ -88,7 +88,7 @@ AFRAME.registerComponent('cave-world', {
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
     this.rockMaterial = new THREE.MeshStandardMaterial({
-      color: 0x9a9a98,
+      color: 0x8a8a88,
       roughness: 1,
       metalness: 0,
       flatShading: false,
@@ -100,13 +100,13 @@ AFRAME.registerComponent('cave-world', {
     this.rockRoughnessMap = this.createRockRoughnessMap(THREE);
     this.rockMetalnessMap = this.createRockMetalnessMap(THREE);
     this.rockMaterial.normalMap = this.rockNormalMap;
-    this.rockMaterial.normalScale = new THREE.Vector2(0.8, 0.8);
+    this.rockMaterial.normalScale = new THREE.Vector2(1.4, 1.4);
     this.rockMaterial.roughnessMap = this.rockRoughnessMap;
     this.rockMaterial.metalnessMap = this.rockMetalnessMap;
     this.rockMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.geologyMap = this.geologyUniform;
       shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.012;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.1 + 0.4).g;\nvec3 greyTint = vec3(0.72);\ndiffuseColor.rgb = mix(diffuseColor.rgb * greyTint, diffuseColor.rgb * 1.05, stone * 0.45 + grain * 0.25);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.015, 0.08, 0.12) * rockGlow;');
+      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.01;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.4 + 0.3).g;\nvec3 grey = vec3(0.58);\ndiffuseColor.rgb = mix(grey, grey * 1.12, stone * 0.35 + grain * 0.2);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.01, 0.06, 0.1) * rockGlow;');
     };
     this.rockVariants = this.createRockVariants(THREE);
     this.rocks = this.rockVariants.map((geometry) => {
@@ -400,7 +400,7 @@ AFRAME.registerComponent('cave-world', {
   },
 
   createRockNormalMap(THREE) {
-    const size = 128;
+    const size = 256;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -408,8 +408,19 @@ AFRAME.registerComponent('cave-world', {
     const image = ctx.createImageData(size, size);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const nx = Math.sin(x * 0.4) * 0.3 + Math.sin(y * 0.7 + x * 0.2) * 0.2;
-        const ny = Math.cos(y * 0.5) * 0.3 + Math.cos(x * 0.6 - y * 0.15) * 0.2;
+        const u = x / size, v = y / size;
+        // Multi-octave noise for detailed bump
+        let nx = 0, ny = 0;
+        nx += Math.sin(u * 18 + v * 7) * 0.25;
+        ny += Math.cos(v * 16 + u * 5) * 0.25;
+        nx += Math.sin(u * 47 + v * 23) * 0.12;
+        ny += Math.cos(v * 41 - u * 19) * 0.12;
+        nx += Math.sin(u * 93 + v * 61) * 0.06;
+        ny += Math.cos(v * 87 + u * 53) * 0.06;
+        // Crack-like ridges
+        const crack = Math.max(0, Math.sin(u * 31 + v * 17) * Math.sin(v * 29 - u * 11));
+        nx += crack * 0.15;
+        ny += crack * 0.1;
         const nz = 1;
         const len = Math.hypot(nx, ny, nz);
         const i = (x + y * size) * 4;
