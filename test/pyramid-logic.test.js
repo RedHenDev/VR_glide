@@ -66,7 +66,7 @@ test('conjunction lock and chimney sweep complete the ascent', () => {
 
 test('pyramid space keeps plaza flyers above the terrace and names interior rooms', () => {
   const origin = config.PYRAMID.origin;
-  const plaza = space.constrain({ x: origin.x, y: origin.y - 4, z: origin.z + 90 });
+  const plaza = space.constrain({ x: origin.x, y: origin.y + 0.5, z: origin.z + 280 });
   assert.equal(plaza.room, 'plaza');
   assert.ok(plaza.position.y >= origin.y + 1.2);
   const navePos = config.worldFromLocal({ x: 0, y: 8, z: 36 });
@@ -76,4 +76,43 @@ test('pyramid space keeps plaza flyers above the terrace and names interior room
   assert.equal(config.PYRAMID.scale, 3);
   assert.equal(config.PYRAMID.halfBase, 234);
   assert.equal(config.PYRAMID.height, 396);
+});
+
+test('pyramid exterior contact stays solid from below, the sides, and above', () => {
+  const below = space.constrain(config.worldFromLocal({ x: 0, y: -3, z: 0 }));
+  assert.equal(below.collided, true);
+  assert.notEqual(below.room, 'vestibule');
+  assert.ok(space.toLocal(below.position).y < 0.2);
+  const insideBelow = space.constrain(config.worldFromLocal({ x: 20, y: 1.2, z: 0 }));
+  assert.equal(insideBelow.collided, true);
+  assert.notEqual(insideBelow.room, 'vestibule');
+  assert.notEqual(space.roomAt(insideBelow.position), 'vestibule');
+
+  const side = space.constrain(config.worldFromLocal({ x: 70, y: 8, z: 0 }));
+  assert.equal(side.collided, true);
+  assert.notEqual(side.room, 'vestibule');
+  const sideLocal = space.toLocal(side.position);
+  assert.ok(Math.abs(sideLocal.x) >= 70);
+
+  const above = space.constrain(config.worldFromLocal({ x: 12, y: 110, z: 0 }));
+  assert.equal(above.collided, true);
+  assert.notEqual(above.room, 'chimney');
+  assert.notEqual(above.room, 'vestibule');
+  assert.ok(Math.abs(space.toLocal(above.position).x) >= 12);
+
+  const plinth = space.constrain(config.worldFromLocal({ x: 100, y: -2, z: 0 }));
+  assert.equal(plinth.collided, true);
+  assert.notEqual(plinth.room, 'vestibule');
+});
+
+test('only the entrance opening from the front stays flyable into the pyramid', () => {
+  const opening = config.worldFromLocal({ x: 0, y: 8, z: 86 });
+  const local = space.toLocal(opening);
+  assert.equal(space.inEntranceOpening(local), true);
+  const free = space.constrain(opening);
+  assert.equal(free.collided, false);
+  assert.equal(free.room, 'plaza');
+  const beside = space.constrain(config.worldFromLocal({ x: 20, y: 8, z: 70 }));
+  assert.equal(beside.collided, true);
+  assert.notEqual(beside.room, 'vestibule');
 });

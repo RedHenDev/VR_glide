@@ -16,6 +16,12 @@
     chimney: { min: { x: -11, y: 74, z: -11 }, max: { x: 11, y: 133, z: 11 } }
   };
 
+  // West-front door at local z=84: width 11, spring 11, rise 9. Only this opening leads inside.
+  const ENTRANCE = { z: 84, halfWidth: 5.5, yMin: 0.35, yMax: 20.0, zBack: 72.2, zFront: 96 };
+  const PLINTH_RADIUS = 113;
+  const PLINTH_BOTTOM = -12;
+  const SKIN = 0.5;
+
   function toLocal(position) {
     return {
       x: (position.x - origin.x) / scale,
@@ -53,13 +59,48 @@
       && local.z >= room.min.z && local.z <= room.max.z;
   }
 
-  function roomAt(position) {
-    const local = toLocal(position);
+  function inEntranceOpening(local) {
+    return local.z >= ENTRANCE.zBack && local.z <= ENTRANCE.zFront
+      && Math.abs(local.x) <= ENTRANCE.halfWidth
+      && local.y >= ENTRANCE.yMin && local.y <= ENTRANCE.yMax;
+  }
+
+  function pyramidHalf(localY) {
+    const y = Math.max(0, Math.min(132, localY));
+    return 78 * Math.max(0.02, 1 - y / 132);
+  }
+
+  function inPyramidFootprint(local) {
+    const half = pyramidHalf(0) + SKIN;
+    return Math.abs(local.x) <= half && Math.abs(local.z) <= half;
+  }
+
+  function inPyramidSolid(local) {
+    if (inEntranceOpening(local)) return false;
+    if (local.y < 0 || local.y > 132.2) return false;
+    const half = pyramidHalf(local.y) + SKIN;
+    return Math.abs(local.x) <= half && Math.abs(local.z) <= half;
+  }
+
+  function inPlinthSolid(local) {
+    if (local.y < PLINTH_BOTTOM || local.y > 0.15) return false;
+    return Math.hypot(local.x, local.z) <= PLINTH_RADIUS;
+  }
+
+  function namedRoom(local) {
     const names = Object.keys(ROOMS);
     for (let i = 0; i < names.length; i += 1) {
       if (containsRoom(local, ROOMS[names[i]])) return names[i];
     }
-    return inPyramidShell(position) ? 'shell' : inPlaza(position) ? 'plaza' : 'exterior';
+    return null;
+  }
+
+  function roomAt(position) {
+    const local = toLocal(position);
+    const room = namedRoom(local);
+    if (room) return room;
+    if (inEntranceOpening(local)) return inPlaza(position) ? 'plaza' : 'exterior';
+    return inPlaza(position) ? 'plaza' : 'exterior';
   }
 
   function clampToRoom(local, room) {
@@ -70,48 +111,104 @@
     };
   }
 
-  function nearestRoom(local) {
-    let best = 'vestibule';
-    let bestDist = Infinity;
-    Object.keys(ROOMS).forEach((name) => {
-      const room = ROOMS[name];
-      const cx = (room.min.x + room.max.x) * 0.5;
-      const cy = (room.min.y + room.max.y) * 0.5;
-      const cz = (room.min.z + room.max.z) * 0.5;
-      const dist = Math.hypot(local.x - cx, local.y - cy, local.z - cz);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = name;
+  function pushOutOfPyramid(local) {
+    const half = pyramidHalf(local.y) + SKIN;
+    const ox = half - Math.abs(local.x);
+    const oz = half - Math.abs(local.z);
+    const oyDown = local.y + 0.15;
+    const oyUp = 132.3 - local.y;
+    const out = { x: local.x, y: local.y, z: local.z };
+    if (ox <= oz && ox <= oyDown && ox <= oyUp) out.x = Math.sign(local.x || 1) * half;
+    else if (oz <= oyDown && oz <= oyUp) out.z = Math.sign(local.z || 1) * half;
+    else if (oyDown <= oyUp) out.y = -0.15;
+    else out.y = 132.3;
+    return out;
+  }
+
+  function pushOutOfPlinth(local) {
+    const radius = Math.hypot(local.x, local.z);
+    const radial = PLINTH_RADIUS - radius;
+    const oyUp = 0.15 - local.y;
+    const oyDown = local.y - PLINTH_BOTTOM;
+    const out = { x: local.x, y: local.y, z: local.z };
+    if (radial <= oyUp && radial <= oyDown) {
+      const scaleOut = radius > 1e-4 ? (PLINTH_RADIUS + 0.08) / radius : 1;
+      out.x = radius > 1e-4 ? local.x * scaleOut : PLINTH_RADIUS + 0.08;
+      out.z = radius > 1e-4 ? local.z * scaleOut : 0;
+    } else if (oyUp <= oyDown) {
+      // Rising through the terrace would land inside the pyramid; keep the underside solid.
+      if (inPyramidFootprint(local)) out.y = -0.15;
+      else out.y = 0.2;
+    } else {
+      out.y = PLINTH_BOTTOM - 0.08;
+    }
+    return out;
+  }
+
+  function resolveSolid(local) {
+    const out = { x: local.x, y: local.y, z: local.z };
+    for (let pass = 0; pass < 3; pass += 1) {
+      if (inPyramidSolid(out)) {
+        const pushed = pushOutOfPyramid(out);
+        out.x = pushed.x;
+        out.y = pushed.y;
+        out.z = pushed.z;
+      } else if (inPlinthSolid(out)) {
+        const pushed = pushOutOfPlinth(out);
+        out.x = pushed.x;
+        out.y = pushed.y;
+        out.z = pushed.z;
+      } else {
+        break;
       }
-    });
-    return best;
+    }
+    return out;
+  }
+
+  function outsideRoom(position) {
+    return inPlaza(position) ? 'plaza' : 'exterior';
   }
 
   function constrain(position) {
-    const roomName = roomAt(position);
-    if (roomName === 'exterior') {
-      if (inPlaza(position) && position.y < config.PYRAMID.plazaY + 1.2) {
+    const local = toLocal(position);
+    const roomName = namedRoom(local);
+    if (roomName) {
+      const clamped = clampToRoom(local, ROOMS[roomName]);
+      const collided = clamped.x !== local.x || clamped.y !== local.y || clamped.z !== local.z;
+      return { position: toWorld(clamped), room: roomName, collided };
+    }
+    if (inEntranceOpening(local)) {
+      if (inPlaza(position) && position.y < config.PYRAMID.plazaY + 1.2 && local.y >= 0.2) {
         return { position: { x: position.x, y: config.PYRAMID.plazaY + 1.2, z: position.z }, room: 'plaza', collided: true };
       }
-      return { position: { ...position }, room: 'exterior', collided: false };
+      return { position: { x: position.x, y: position.y, z: position.z }, room: outsideRoom(position), collided: false };
     }
-    if (roomName === 'plaza') {
-      const y = Math.max(position.y, config.PYRAMID.plazaY + 1.2);
-      return { position: { x: position.x, y, z: position.z }, room: 'plaza', collided: y !== position.y };
+    if (inPyramidSolid(local) || inPlinthSolid(local)) {
+      const pushed = toWorld(resolveSolid(local));
+      return { position: pushed, room: outsideRoom(pushed), collided: true };
     }
-    const local = toLocal(position);
-    if (roomName === 'shell') {
-      const nearest = nearestRoom(local);
-      return { position: toWorld(clampToRoom(local, ROOMS[nearest])), room: nearest, collided: true };
+    if (inPlaza(position) && position.y < config.PYRAMID.plazaY + 1.2) {
+      return { position: { x: position.x, y: config.PYRAMID.plazaY + 1.2, z: position.z }, room: 'plaza', collided: true };
     }
-    const clamped = clampToRoom(local, ROOMS[roomName]);
-    const collided = clamped.x !== local.x || clamped.y !== local.y || clamped.z !== local.z;
-    return { position: toWorld(clamped), room: roomName, collided };
+    return { position: { x: position.x, y: position.y, z: position.z }, room: outsideRoom(position), collided: false };
   }
 
   function ignoresTerrain(position) {
     return inPlaza(position) || inPyramidShell(position);
   }
 
-  return { ROOMS, toLocal, toWorld, inPlaza, inPyramidShell, roomAt, constrain, ignoresTerrain };
+  return {
+    ROOMS,
+    ENTRANCE,
+    toLocal,
+    toWorld,
+    inPlaza,
+    inPyramidShell,
+    inEntranceOpening,
+    inPyramidSolid,
+    inPlinthSolid,
+    roomAt,
+    constrain,
+    ignoresTerrain
+  };
 });
