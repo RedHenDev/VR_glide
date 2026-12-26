@@ -7,14 +7,13 @@
 
   // Non-overlapping enclosed architectural chambers inside the 3x pyramid envelope.
   const ROOMS = {
-    threshold: { min: { x: -14, y: 0.4, z: 56 }, max: { x: 14, y: 18, z: 76 } },
-    vestibule: { min: { x: -20, y: 0.4, z: 14 }, max: { x: 20, y: 30, z: 56 } },
+    vestibule: { min: { x: -13, y: 0.4, z: 14 }, max: { x: 13, y: 33, z: 72 } },
     sieve: { min: { x: -18, y: 0.4, z: -22 }, max: { x: 18, y: 26, z: 12 } },
     aqueduct: { min: { x: 22, y: 0.4, z: 14 }, max: { x: 44, y: 14, z: 54 } },
-    maat: { min: { x: -22, y: 0.4, z: -60 }, max: { x: 22, y: 30, z: -24 } },
+    maat: { min: { x: -22, y: 0.4, z: -60 }, max: { x: 22, y: 25.4, z: -24 } },
     crossing: { min: { x: 24, y: 10, z: -36 }, max: { x: 46, y: 32, z: -8 } },
     conjunction: { min: { x: -22, y: 34, z: -22 }, max: { x: 22, y: 72, z: 22 } },
-    chimney: { min: { x: -11, y: 74, z: -11 }, max: { x: 11, y: 136, z: 11 } }
+    chimney: { min: { x: -11, y: 74, z: -11 }, max: { x: 11, y: 133, z: 11 } }
   };
 
   function toLocal(position) {

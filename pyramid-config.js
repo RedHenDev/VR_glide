@@ -3,16 +3,16 @@
   else root.GlidePyramidConfig = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const QUOTATIONS = [
-    { id: 'threshold', text: 'As above, so below', plate: 'inscription-01-threshold.png' },
-    { id: 'vestibule', text: 'Where mind and desire end, in that darkness...', plate: 'inscription-02-vestibule.png' },
-    { id: 'sieve', text: 'A spirit is a logic that lives', plate: 'inscription-03-sieve.png' },
-    { id: 'aqueduct', text: 'Feeling is the repetition of Being', plate: 'inscription-04-aqueduct.png' },
-    { id: 'maat', text: 'By love it perceives', plate: 'inscription-05-maat.png' },
-    { id: 'silence', text: 'Within that silence you are free', plate: 'inscription-06-silence.png' },
-    { id: 'conjunction', text: 'Before Man, God was Man', plate: 'inscription-07-conjunction.png' },
-    { id: 'crossing', text: 'What will remain is conversation', plate: 'inscription-08-crossing.png' },
-    { id: 'chimney', text: 'Be at peace, the ladder to the kingdom is there', plate: 'inscription-09-chimney.png' },
-    { id: 'apex', text: "Some enchanted evening I'll sing you a song", plate: 'inscription-10-apex.png' }
+    { id: 'threshold', text: 'As above, so below', plate: 'quote-threshold.webp' },
+    { id: 'vestibule', text: 'Where mind and desire end, in that darkness...', plate: 'quote-vestibule.webp' },
+    { id: 'sieve', text: 'A spirit is a logic that lives', plate: 'quote-sieve.webp' },
+    { id: 'aqueduct', text: 'Feeling is the repetition of Being', plate: 'quote-aqueduct.webp' },
+    { id: 'maat', text: 'By love it perceives', plate: 'quote-maat.webp' },
+    { id: 'silence', text: 'Within that silence you are free', plate: 'quote-silence.webp' },
+    { id: 'conjunction', text: 'Before Man, God was Man', plate: 'quote-conjunction.webp' },
+    { id: 'crossing', text: 'What will remain is conversation', plate: 'quote-crossing.webp' },
+    { id: 'chimney', text: 'Be at peace, the ladder to the kingdom is there', plate: 'quote-chimney.webp' },
+    { id: 'apex', text: "Some enchanted evening I'll sing you a song", plate: 'quote-apex.webp' }
   ];
 
   const SCALE = 3;
@@ -27,13 +27,14 @@
     rayRange: 54 * SCALE
   };
 
+  // Doors along the nave walls (side -1 = left). The studs over each door count out n.
   const GATES = [
-    { id: 'g4', n: 4, prime: false },
-    { id: 'g7', n: 7, prime: true },
-    { id: 'g9', n: 9, prime: false },
-    { id: 'g11', n: 11, prime: true },
-    { id: 'g15', n: 15, prime: false },
-    { id: 'g13', n: 13, prime: true }
+    { id: 'g4', n: 4, prime: false, side: -1, z: 47.83 },
+    { id: 'g7', n: 7, prime: true, side: -1, z: 38.17 },
+    { id: 'g9', n: 9, prime: false, side: -1, z: 28.5 },
+    { id: 'g11', n: 11, prime: true, side: 1, z: 28.5 },
+    { id: 'g15', n: 15, prime: false, side: 1, z: 38.17 },
+    { id: 'g13', n: 13, prime: true, side: 1, z: 47.83 }
   ];
 
   const SIEVE_PRIMES = [2, 3, 5, 7];
@@ -50,14 +51,14 @@
   }
 
   const WARPS = {
-    exterior: { position: worldFromLocal({ x: 0, y: 30, z: 152 }), look: worldFromLocal({ x: 0, y: 40, z: 24 }) },
-    nave: { position: worldFromLocal({ x: 0, y: 9.2, z: 51 }), look: worldFromLocal({ x: 0, y: 11.4, z: 16 }) },
-    sieve: { position: worldFromLocal({ x: 0, y: 8.6, z: 9.6 }), look: worldFromLocal({ x: 0, y: 10.2, z: -20 }) },
-    maat: { position: worldFromLocal({ x: 0, y: 10.8, z: -27.5 }), look: worldFromLocal({ x: 0, y: 13.8, z: -59 }) },
-    conjunction: { position: worldFromLocal({ x: 0, y: 41.5, z: 16.5 }), look: worldFromLocal({ x: 0, y: 56.5, z: -4 }) },
-    crossing: { position: worldFromLocal({ x: 38.2, y: 16.8, z: -12.5 }), look: worldFromLocal({ x: 33.8, y: 17.6, z: -34.5 }) },
-    chimney: { position: worldFromLocal({ x: 0, y: 80.5, z: 5.2 }), look: worldFromLocal({ x: 0, y: 126, z: -1 }) },
-    aqueduct: { position: worldFromLocal({ x: 33, y: 6.2, z: 48 }), look: worldFromLocal({ x: 33, y: 5.5, z: 20 }) }
+    exterior: { position: worldFromLocal({ x: 0, y: 30, z: 178 }), look: worldFromLocal({ x: 0, y: 52, z: 0 }) },
+    nave: { position: worldFromLocal({ x: 2.2, y: 3.0, z: 63 }), look: worldFromLocal({ x: 0.6, y: 9.6, z: 14 }) },
+    sieve: { position: worldFromLocal({ x: 0, y: 3.1, z: 11.2 }), look: worldFromLocal({ x: 0, y: 18.2, z: 3.6 }) },
+    maat: { position: worldFromLocal({ x: 0, y: 3.4, z: -25.2 }), look: worldFromLocal({ x: 0, y: 11.5, z: -59 }) },
+    conjunction: { position: worldFromLocal({ x: 0, y: 36.6, z: 15.2 }), look: worldFromLocal({ x: 0, y: 58, z: -6 }) },
+    crossing: { position: worldFromLocal({ x: 38.2, y: 14.6, z: -8.9 }), look: worldFromLocal({ x: 34.6, y: 17.2, z: -36 }) },
+    chimney: { position: worldFromLocal({ x: 1.5, y: 76.2, z: 5.2 }), look: worldFromLocal({ x: -0.3, y: 132, z: -1.6 }) },
+    aqueduct: { position: worldFromLocal({ x: 33, y: 6.4, z: 51 }), look: worldFromLocal({ x: 32, y: 5.6, z: 16 }) }
   };
 
   function isPrime(n) {

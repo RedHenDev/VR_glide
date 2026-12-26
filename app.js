@@ -39,7 +39,7 @@ function action(name) {
   if (name === 'thrust') { thrust = !thrust; if (thrust) document.body.classList.add('in-flight'); notify(`THRUST ${thrust ? 'ON' : 'OFF'}`); }
   if (name === 'brake') { brake = !brake; notify(`BRAKE ${brake ? 'ON' : 'OFF'}`); }
   if (name === 'reset') { rig.object3D.position.set(0, 75, 120); speed = 0; thrust = false; brake = false; document.body.classList.remove('in-flight'); notify('FLIGHT RESET'); }
-  if (name === 'pyramid') warpTo('exterior');
+  if (name === 'pyramid') raisePyramid();
   updateControls();
 }
 
@@ -59,7 +59,19 @@ document.addEventListener('keydown', (event) => {
 });
 document.querySelector('#scene').addEventListener('click', () => firePyramidRay());
 
+// The pyramid is not built, downloaded or solid until the pilot presses P.
+function raisePyramid() {
+  const first = !window.GlidePyramid;
+  const pyramid = document.querySelector('#pyramid').components['pyramid-world'].spawn();
+  warpTo('exterior');
+  if (first) {
+    notify('RAISING THE PYRAMID');
+    pyramid.ready.catch(() => notify('PYRAMID UNAVAILABLE'));
+  }
+}
+
 function warpTo(name) {
+  if (!window.GlidePyramid) { notify('PRESS P TO RAISE THE PYRAMID'); return; }
   const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
   rig.object3D.position.set(warp.position.x, warp.position.y, warp.position.z);
   const cameraEl = document.querySelector('#camera');
@@ -286,7 +298,9 @@ AFRAME.registerComponent('flight-loop', {
     const seconds = Math.min(delta / 1000, 0.05);
     scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
-    const insidePyramid = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(rig.object3D.position) && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'plaza' && GlidePyramidSpace.roomAt(rig.object3D.position) !== 'exterior';
+    const pyramid = window.GlidePyramid;
+    const pyramidRoom = pyramid ? GlidePyramidSpace.roomAt(rig.object3D.position) : 'exterior';
+    const insidePyramid = pyramidRoom !== 'plaza' && pyramidRoom !== 'exterior';
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
     const targetSpeed = brake ? 0 : thrust ? cruise : 0;
     speed += (targetSpeed - speed) * Math.min(1, seconds * (brake ? 2 : 0.45));
@@ -301,12 +315,11 @@ AFRAME.registerComponent('flight-loop', {
     }
     this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
     this.previousPosition.copy(rig.object3D.position);
-    const pyramid = window.GlidePyramid;
     if (pyramid && pyramid.applySlide(rig, delta)) {
       this.collided = false;
     } else if (speed > 0 || scene.is('vr-mode') || terrainChanged) {
       scene.camera.getWorldPosition(this.headPosition);
-      const ignoreTerrain = GlidePyramidSpace && GlidePyramidSpace.ignoresTerrain(this.headPosition);
+      const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(this.headPosition);
       const motion = ignoreTerrain
         ? { position: { x: this.headPosition.x + this.displacement.x, y: this.headPosition.y + this.displacement.y, z: this.headPosition.z + this.displacement.z }, collided: false }
         : GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
@@ -317,7 +330,7 @@ AFRAME.registerComponent('flight-loop', {
     } else {
       this.collided = false;
     }
-    if (GlidePyramidSpace) {
+    if (pyramid) {
       const constrained = GlidePyramidSpace.constrain(rig.object3D.position);
       rig.object3D.position.set(constrained.position.x, constrained.position.y, constrained.position.z);
       if (constrained.collided) this.collided = true;
