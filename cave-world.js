@@ -43,7 +43,10 @@ AFRAME.registerComponent('cave-world', {
       this.geologyUniform.value = texture;
       this.geologyRemap.value.set(4, -0.35);
       this.texturesReady.stone = true;
-      if (this.rockMaterial) this.rockMaterial.needsUpdate = true;
+      if (this.rockMaterial) {
+        this.rockMaterial.map = texture;
+        this.rockMaterial.needsUpdate = true;
+      }
       this.updateReady();
     }, undefined, () => { this.texturesReady.stone = true; this.updateReady(); });
     this.mossImage = new THREE.TextureLoader().load('moss-detail.jpg', (texture) => {
@@ -83,15 +86,12 @@ AFRAME.registerComponent('cave-world', {
     this.rockColor = new THREE.Color(0x8b897f);
     this.grassColor = new THREE.Color(0x526e4a);
     this.caveRockColor = new THREE.Color(0x63797c);
-    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: false, transparent: true, alphaTest: 0.05 });
+    this.rockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: false, transparent: true, alphaTest: 0.05, map: this.geologyTexture });
     this.rockMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.geologyMap = this.geologyUniform;
       shader.vertexShader = 'attribute float instanceFade; attribute float instanceGlow; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockFade = instanceFade; rockGlow = instanceGlow;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nrockWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.008;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 3.7 + vec2(0.17, 0.31)).g;\ndiffuseColor.rgb *= mix(0.72, 1.22, stone * 0.65 + grain * 0.35);\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
+      shader.fragmentShader = 'uniform sampler2D geologyMap; varying float rockFade; varying float rockGlow; varying vec3 rockWorldPos;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nvec2 stoneUv = rockWorldPos.xz * 0.015;\nfloat stone = texture2D(geologyMap, stoneUv).r;\nfloat grain = texture2D(geologyMap, stoneUv * 2.8 + 0.3).g;\ndiffuseColor.rgb *= mix(0.7, 1.25, stone * 0.6 + grain * 0.4);').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= rockFade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.02, 0.1, 0.14) * rockGlow;');
     };
-    // Ensure the rock material picks up the texture once it loads
-    const originalLoad = this.geologyImage;
-    if (this.geologyUniform.value) this.rockMaterial.needsUpdate = true;
     this.rockGeometry = new THREE.IcosahedronGeometry(1, 1);
     this.rockGeometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
     this.rockGeometry.setAttribute('instanceGlow', new THREE.InstancedBufferAttribute(new Float32Array(this.config.maxVisibleRocks), 1).setUsage(THREE.DynamicDrawUsage));
