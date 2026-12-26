@@ -320,7 +320,8 @@ AFRAME.registerComponent('cave-world', {
     }
     if (!this.ready && texturesReady && visibleSolid) {
       this.ready = true;
-      this.horizonCoverageActive.value = 1;
+      // Keep horizon as solid fill underneath detailed chunks to avoid startup gaps
+      // this.horizonCoverageActive.value = 1;
       this.loading.hidden = true;
     }
   },
