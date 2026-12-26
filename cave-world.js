@@ -471,34 +471,78 @@ AFRAME.registerComponent('cave-world', {
 
   createRockVariants(THREE) {
     const variants = [];
-    const bases = [
-      new THREE.IcosahedronGeometry(1, 2),
-      new THREE.DodecahedronGeometry(1, 1),
-      new THREE.OctahedronGeometry(1, 2),
-      new THREE.BoxGeometry(1.4, 0.8, 1.1, 3, 3, 3)
-    ];
-    for (let v = 0; v < 6; v++) {
-      const base = bases[v % bases.length].clone();
-      const pos = base.attributes.position;
-      const seed = v * 23.7;
-      for (let i = 0; i < pos.count; i++) {
-        let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        // Non-radial displacement for shelves and overhangs
-        const shelf = Math.sin(y * 2.8 + seed) * 0.35;
-        const cut = Math.max(0, Math.sin(x * 2.2 + z * 1.9 + seed) * 0.45);
-        const bulge = Math.sin(x * 1.6 + seed) * Math.cos(z * 1.4 + seed * 0.6) * 0.3;
-        x += Math.sin(y * 3.1 + seed) * 0.25 + bulge;
-        z += Math.cos(y * 2.4 + seed * 1.1) * 0.22;
-        y += shelf * 0.4;
-        // Carve inward on one side to create an overhang lip
-        if (x > 0.1 && y > 0) x -= cut * 0.6;
-        if (z < -0.2 && y > 0.15) z += cut * 0.4;
-        pos.setXYZ(i, x, y, z);
+    const makeSlab = (w, h, d) => new THREE.BoxGeometry(w, h, d, 2, 1, 2);
+    const makeWedge = () => {
+      const g = new THREE.CylinderGeometry(0.6, 1.1, 0.5, 5, 1);
+      g.rotateX(Math.PI / 2);
+      return g;
+    };
+
+    for (let v = 0; v < 8; v++) {
+      const parts = [];
+      const seed = v * 31.7;
+      // Base body
+      const base = makeSlab(1.6 + (v % 3) * 0.3, 0.7, 1.2 + (v % 2) * 0.4);
+      parts.push(base);
+      // Overhanging top slab, offset
+      const top = makeSlab(1.9, 0.35, 1.4);
+      top.translate(0.25 * Math.sin(seed), 0.55, 0.15 * Math.cos(seed));
+      parts.push(top);
+      // Side ledge that creates an undercut
+      const ledge = makeSlab(0.7, 0.25, 0.9);
+      ledge.translate(0.85, 0.15, -0.2);
+      parts.push(ledge);
+      // Occasional vertical fin or second shelf
+      if (v % 2 === 0) {
+        const fin = makeSlab(0.3, 0.9, 0.5);
+        fin.translate(-0.6, 0.3, 0.4);
+        parts.push(fin);
+      } else {
+        const shelf = makeWedge();
+        shelf.translate(0.1, 0.7, -0.3);
+        parts.push(shelf);
       }
-      base.computeVertexNormals();
-      variants.push(base);
+      // Merge
+      const merged = this.mergeGeometries(THREE, parts);
+      merged.computeVertexNormals();
+      variants.push(merged);
     }
     return variants;
+  },
+
+  mergeGeometries(THREE, geometries) {
+    let vertexCount = 0;
+    let indexCount = 0;
+    for (const g of geometries) {
+      vertexCount += g.attributes.position.count;
+      indexCount += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const positions = new Float32Array(vertexCount * 3);
+    const indices = new Uint32Array(indexCount);
+    let vOffset = 0;
+    let iOffset = 0;
+    for (const g of geometries) {
+      const pos = g.attributes.position;
+      const idx = g.index;
+      const start = vOffset;
+      for (let i = 0; i < pos.count; i++) {
+        positions[(vOffset + i) * 3] = pos.getX(i);
+        positions[(vOffset + i) * 3 + 1] = pos.getY(i);
+        positions[(vOffset + i) * 3 + 2] = pos.getZ(i);
+      }
+      if (idx) {
+        for (let i = 0; i < idx.count; i++) indices[iOffset + i] = idx.getX(i) + start;
+        iOffset += idx.count;
+      } else {
+        for (let i = 0; i < pos.count; i++) indices[iOffset + i] = start + i;
+        iOffset += pos.count;
+      }
+      vOffset += pos.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    return geometry;
   },
   updateRocks() {
     const counts = this.rocks.map(() => 0);
