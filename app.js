@@ -495,6 +495,8 @@ if (bootParams.get('warp')) {
 // Local boid school of Falcons for solo testing
 function createBoidSchool() {
   const COUNT = 12;
+  const NAMES = ['Nova', 'Kite', 'Drift', 'Echo', 'Vesper', 'Lumen', 'Pebble', 'Quill', 'Sable', 'Wisp', 'Nimbus', 'Halo'];
+  const COLORS = ['#e85d4c', '#f4a261', '#e9c46a', '#2a9d8f', '#4cc9f0', '#7209b7', '#f72585', '#90be6d', '#43aa8b', '#577590', '#f94144', '#f3722c'];
   const boids = [];
   const separationDist = 8;
   const alignmentDist = 18;
@@ -502,6 +504,7 @@ function createBoidSchool() {
   const interestRadius = 40;
   const maxSpeed = 14;
   const maxForce = 0.6;
+  let selected = 0;
 
   function rand(min, max) { return min + Math.random() * (max - min); }
 
@@ -509,19 +512,67 @@ function createBoidSchool() {
     const entity = createFalconAvatar();
     const angle = (i / COUNT) * Math.PI * 2;
     const radius = 15 + Math.random() * 20;
+    const color = COLORS[i % COLORS.length];
     entity.setAttribute('position', {
       x: Math.cos(angle) * radius,
       y: 70 + Math.random() * 30,
       z: 100 + Math.sin(angle) * radius
     });
+    // Tint the stack planes
+    entity.querySelectorAll('a-plane').forEach((plane) => {
+      plane.setAttribute('color', color);
+    });
     pilots.appendChild(entity);
     boids.push({
       entity,
+      name: NAMES[i % NAMES.length],
+      color,
       position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
       velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
       acceleration: new THREE.Vector3()
     });
   }
+
+  const list = document.querySelector('#minimap-list');
+  const countEl = document.querySelector('#minimap-count');
+  const selectedEl = document.querySelector('#minimap-selected');
+  function renderMinimap() {
+    if (!list) return;
+    list.innerHTML = '';
+    countEl.textContent = String(boids.length);
+    boids.forEach((boid, i) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'minimap-row' + (i === selected ? ' active' : '');
+      row.innerHTML = `<span class="dot" style="background:${boid.color}"></span>${boid.name}`;
+      row.addEventListener('click', () => { selected = i; renderMinimap(); });
+      list.appendChild(row);
+    });
+    if (selectedEl && boids[selected]) selectedEl.textContent = boids[selected].name;
+  }
+  renderMinimap();
+
+  document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; renderMinimap(); });
+  document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; renderMinimap(); });
+  document.querySelector('#minimap-clone')?.addEventListener('click', () => {
+    const boid = boids[selected];
+    if (!boid) return;
+    rig.object3D.position.copy(boid.position);
+    if (boid.velocity.lengthSq() > 0.1) {
+      const look = boid.position.clone().add(boid.velocity);
+      const dx = look.x - boid.position.x, dy = look.y - boid.position.y, dz = look.z - boid.position.z;
+      const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      const yaw = Math.atan2(-dx, -dz);
+      const cameraEl = document.querySelector('#camera');
+      cameraEl.object3D.rotation.set(pitch, yaw, 0);
+      const lookControls = cameraEl.components['look-controls'];
+      if (lookControls && lookControls.yawObject && lookControls.pitchObject) {
+        lookControls.yawObject.rotation.y = yaw;
+        lookControls.pitchObject.rotation.x = pitch;
+      }
+    }
+    notify(`CLONED ${boid.name.toUpperCase()}`);
+  });
 
   function limit(vec, max) {
     if (vec.lengthSq() > max * max) vec.setLength(max);

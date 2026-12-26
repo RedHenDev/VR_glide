@@ -62,7 +62,16 @@
     <div class="crosshair" aria-hidden="true"><span></span></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
-    <aside class="telemetry" aria-label="Flight information">
+    <aside class="minimap" id="minimap" aria-label="Nearby pilots">
+      <div class="minimap-header"><span>NEARBY</span><span id="minimap-count">0</span></div>
+      <div class="minimap-list" id="minimap-list"></div>
+      <div class="minimap-controls">
+        <button id="minimap-prev" type="button" title="Previous">‹</button>
+        <span id="minimap-selected">—</span>
+        <button id="minimap-next" type="button" title="Next">›</button>
+        <button id="minimap-clone" type="button" title="Clone view">CLONE VIEW</button>
+      </div>
+    </aside>
       <div class="telemetry-item"><span>ALTITUDE</span><strong id="altitude">75 <small>M</small></strong></div>
       <div class="telemetry-item"><span>AIRSPEED</span><strong id="speed">00 <small>M/S</small></strong></div>
       <div class="telemetry-item"><span>HEADING</span><strong id="heading">N <small>000°</small></strong></div>
