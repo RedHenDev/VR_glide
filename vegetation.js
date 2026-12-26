@@ -3,38 +3,51 @@
   else root.GlideVegetation = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   function createFoliageTexture(THREE, kind) {
-    const size = 64;
+    const size = 48;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, size, size);
+    const px = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, 1, 1); };
+    const leaf = (x, y, c) => {
+      px(x, y, c); px(x + 1, y, c); px(x - 1, y, c);
+      px(x, y - 1, c); px(x, y + 1, c);
+      px(x + 1, y - 1, c);
+    };
+    const vine = (x, y, len, c) => {
+      for (let i = 0; i < len; i++) px(x + ((i * 3) % 5) - 2, y + i, c);
+    };
     const greens = kind === 'mangrove'
-      ? ['#1a4a3a', '#2d6a4f', '#40916c', '#1b4332']
-      : ['#1b4332', '#2d6a4f', '#52b788', '#081c15'];
-    for (let i = 0; i < 18; i++) {
-      const x = 8 + Math.random() * 48;
-      const y = 6 + Math.random() * 40;
-      const r = 4 + Math.random() * 10;
-      ctx.fillStyle = greens[i % greens.length];
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * 1.4, Math.random() * 0.5, 0, Math.PI * 2);
-      ctx.fill();
+      ? ['#1b4332', '#2d6a4f', '#40916c', '#95d5b2', '#1a3a2a']
+      : ['#081c15', '#1b4332', '#2d6a4f', '#52b788', '#74c69d'];
+    // Canopy of pixel leaves
+    for (let i = 0; i < 28; i++) {
+      const x = 6 + Math.random() * 36;
+      const y = 4 + Math.random() * 28;
+      leaf(x, y, greens[i % greens.length]);
     }
-    // Trunk / prop roots for mangrove
+    // Hanging vines
+    for (let i = 0; i < 6; i++) {
+      vine(8 + i * 6, 18 + (i % 3) * 4, 10 + (i % 4) * 3, greens[i % 3]);
+    }
     if (kind === 'mangrove') {
-      ctx.strokeStyle = '#3d2914';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(32, 60);
-      ctx.lineTo(28, 40);
-      ctx.moveTo(32, 60);
-      ctx.lineTo(36, 42);
-      ctx.moveTo(32, 58);
-      ctx.lineTo(24, 48);
-      ctx.stroke();
+      // Prop roots
+      ctx.fillStyle = '#5c4033';
+      for (let i = 0; i < 5; i++) {
+        const x = 18 + i * 3;
+        ctx.fillRect(x, 36, 1, 10);
+        ctx.fillRect(x - 2, 42, 1, 6);
+        ctx.fillRect(x + 2, 40, 1, 8);
+      }
+    } else {
+      // Extra dense leaf clusters for jungle
+      for (let i = 0; i < 12; i++) leaf(10 + Math.random() * 28, 8 + Math.random() * 20, greens[(i + 2) % greens.length]);
     }
     const texture = new THREE.CanvasTexture(canvas);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
     texture.needsUpdate = true;
     return texture;
   }
@@ -48,7 +61,7 @@
     const material = new THREE.MeshBasicMaterial({
       map: jungleMap,
       transparent: true,
-      alphaTest: 0.35,
+      alphaTest: 0.2,
       side: THREE.DoubleSide,
       depthWrite: false
     });
