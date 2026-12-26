@@ -348,25 +348,22 @@ AFRAME.registerComponent('flight-loop', {
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
       this.collided = motion.collided;
-      // Rock collisions (ellipsoid push)
+      // Rock collisions (simple AABB for slab formations)
       if (world && world.chunks) {
         const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
         const radius = this.collisionOptions.radius;
         for (const chunk of world.chunks.values()) {
           if (!chunk.active) continue;
           for (const rock of chunk.rocks) {
+            const hx = Math.max(0.6, rock.scaleX * 0.5) + radius;
+            const hy = Math.max(0.4, rock.scaleY * 0.5) + radius;
+            const hz = Math.max(0.6, rock.scaleZ * 0.5) + radius;
             const dx = px - rock.x, dy = py - rock.y, dz = pz - rock.z;
-            const rx = Math.max(0.5, rock.scaleX * 0.45);
-            const ry = Math.max(0.4, rock.scaleY * 0.45);
-            const rz = Math.max(0.5, rock.scaleZ * 0.45);
-            const nx = dx / (rx + radius), ny = dy / (ry + radius), nz = dz / (rz + radius);
-            const dist2 = nx * nx + ny * ny + nz * nz;
-            if (dist2 < 1 && dist2 > 0.0001) {
-              const dist = Math.sqrt(dist2);
-              const push = (1 - dist) * 1.2;
-              rig.object3D.position.x += (dx / dist) * push;
-              rig.object3D.position.y += (dy / dist) * push;
-              rig.object3D.position.z += (dz / dist) * push;
+            if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
+              const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
+              if (ox < oy && ox < oz) rig.object3D.position.x += Math.sign(dx) * ox;
+              else if (oy < oz) rig.object3D.position.y += Math.sign(dy) * oy;
+              else rig.object3D.position.z += Math.sign(dz) * oz;
               this.collided = true;
             }
           }
