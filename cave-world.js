@@ -130,9 +130,13 @@ AFRAME.registerComponent('cave-world', {
     this.worker = new Worker(new URL('cave-worker.bundle.js', document.baseURI));
     this.worker.onmessage = (event) => this.receiveChunk(event.data);
     this.worker.onerror = () => { this.failed = true; this.loading.hidden = false; this.loading.textContent = 'WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.'; };
+    if (window.GlideVegetation) {
+      this.vegetation = GlideVegetation.createVegetation(THREE, this.el.object3D, (x, z) => GlideCaveField.surfaceHeight(x, z));
+    }
   },
 
   tick(time) {
+    if (this.vegetation) this.vegetation.update(time);
     this.updateTransitions();
     if (this.coverageDirty) this.updateHorizonCoverage();
     if (this.rocksDirty) this.updateRocks();
