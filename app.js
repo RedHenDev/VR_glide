@@ -134,7 +134,7 @@ function createFalconAvatar() {
     plane.setAttribute('width', 3.6);
     plane.setAttribute('height', 3.6);
     plane.setAttribute('position', `0 ${(i - 1) * 0.12} 0`);
-    plane.setAttribute('material', 'transparent: true; alphaTest: 0.1; side: double');
+    plane.setAttribute('material', 'transparent: true; alphaTest: 0.1; side: double; fog: false');
     falcon.appendChild(plane);
   });
 
