@@ -627,13 +627,14 @@ function createBoidSchool() {
   document.querySelector('#minimap-close')?.addEventListener('click', closeMap);
   document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; drawTopo(); });
   document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; drawTopo(); });
-  document.querySelector('#minimap-clone')?.addEventListener('click', () => {
-    const boid = boids[selected];
-    if (!boid) return;
+  let followTarget = null;
+
+  function applyFollow() {
+    if (!followTarget) return;
+    const boid = followTarget;
     rig.object3D.position.copy(boid.position);
-    if (boid.velocity.lengthSq() > 0.1) {
-      const look = boid.position.clone().add(boid.velocity);
-      const dx = look.x - boid.position.x, dy = look.y - boid.position.y, dz = look.z - boid.position.z;
+    if (boid.velocity.lengthSq() > 0.01) {
+      const dx = boid.velocity.x, dy = boid.velocity.y, dz = boid.velocity.z;
       const pitch = Math.atan2(dy, Math.hypot(dx, dz));
       const yaw = Math.atan2(-dx, -dz);
       const cameraEl = document.querySelector('#camera');
@@ -644,10 +645,23 @@ function createBoidSchool() {
         lookControls.pitchObject.rotation.x = pitch;
       }
     }
+  }
+
+  document.querySelector('#minimap-clone')?.addEventListener('click', () => {
+    const boid = boids[selected];
+    if (!boid) return;
+    followTarget = boid;
+    applyFollow();
     closeMap();
-    notify(`CLONED ${boid.name.toUpperCase()}`);
+    notify(`FOLLOWING ${boid.name.toUpperCase()} — PRESS ESC TO RELEASE`);
   });
-  setInterval(drawTopo, 400);
+  document.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape' && followTarget) {
+      followTarget = null;
+      notify('FOLLOW RELEASED');
+    }
+  });
+  setInterval(() => { drawTopo(); applyFollow(); }, 50);
 
   function limit(vec, max) {
     if (vec.lengthSq() > max * max) vec.setLength(max);
