@@ -1,0 +1,5 @@
+VR Glide — Acknowledgements
+
+- Daniel White (@dwhitedesign) — inspiration and reference for the stacked-pixel / sprite-stacking aesthetic used for the Millennium Falcon avatar (https://sprite-stacking.dev, https://x.com/dwhitedesign/status/2135402623255646476).
+
+- Poly Haven contributors (Greg Zaal, Jarod Guest, Amal Kumar, Rob Tuytel) for the CC0 sky and rock textures noted in the README.
