@@ -599,7 +599,11 @@ AFRAME.registerComponent('flight-loop', {
       }
     }
     if (pyramid) {
-      const constrained = GlidePyramidSpace.constrain(rig.object3D.position);
+      const allowedInterior = Boolean(portalStep && (portalStep.arrive || portalStep.finished));
+      const constrained = GlidePyramidSpace.constrain(rig.object3D.position, {
+        from: this.previousPosition,
+        allowInterior: allowedInterior
+      });
       rig.object3D.position.set(constrained.position.x, constrained.position.y, constrained.position.z);
       if (constrained.collided) this.collided = true;
     }
