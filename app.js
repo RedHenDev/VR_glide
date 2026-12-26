@@ -418,24 +418,28 @@ AFRAME.registerComponent('flight-loop', {
     } else {
       this.collided = false;
     }
-    // Rock collisions (AABB for cuboidal slabs) — always checked
+    // Rock collisions (AABB for cuboidal slabs) — iterative so deep clips resolve
     if (world && world.chunks) {
-      const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
       const radius = this.collisionOptions.radius;
-      for (const chunk of world.chunks.values()) {
-        if (!chunk.active && !chunk.transition) continue;
-        for (const rock of chunk.rocks) {
-          // Composed slabs are wider than the base scale; use a generous half-extent
-          const hx = Math.max(1.2, rock.scaleX * 0.85) + radius;
-          const hy = Math.max(0.6, rock.scaleY * 0.7) + radius;
-          const hz = Math.max(1.0, rock.scaleZ * 0.85) + radius;
-          const dx = px - rock.x, dy = py - (rock.y + rock.scaleY * 0.2), dz = pz - rock.z;
-          if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
-            const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
-            if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + 0.05);
-            else if (oy <= oz) rig.object3D.position.y += Math.sign(dy || 1) * (oy + 0.05);
-            else rig.object3D.position.z += Math.sign(dz || 1) * (oz + 0.05);
-            this.collided = true;
+      for (let pass = 0; pass < 3; pass++) {
+        const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
+        for (const chunk of world.chunks.values()) {
+          if (!chunk.active && !chunk.transition) continue;
+          for (const rock of chunk.rocks) {
+            const hx = Math.max(1.4, rock.scaleX * 0.95) + radius;
+            const hy = Math.max(0.8, rock.scaleY * 0.9) + radius;
+            const hz = Math.max(1.2, rock.scaleZ * 0.95) + radius;
+            // Centre slightly above the stored y so the base is fully covered
+            const cy = rock.y + rock.scaleY * 0.15;
+            const dx = px - rock.x, dy = py - cy, dz = pz - rock.z;
+            if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
+              const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
+              const skin = 0.08;
+              if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + skin);
+              else if (oy <= oz) rig.object3D.position.y += Math.sign(dy || 1) * (oy + skin);
+              else rig.object3D.position.z += Math.sign(dz || 1) * (oz + skin);
+              this.collided = true;
+            }
           }
         }
       }
