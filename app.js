@@ -86,22 +86,26 @@ function removePilots() {
   remotePilots.clear();
 }
 
+function createFalconAvatar() {
+  const falcon = document.createElement('a-entity');
+  falcon.innerHTML = `
+    <a-cylinder color="#c8c8c8" radius="1.8" height="0.22" rotation="0 0 0" position="0 0 0"></a-cylinder>
+    <a-cylinder color="#a0a0a0" radius="1.55" height="0.12" position="0 0.14 0"></a-cylinder>
+    <a-box color="#8a8a8a" width="0.9" height="0.18" depth="1.4" position="1.1 0.05 0"></a-box>
+    <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 0.35"></a-box>
+    <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 -0.35"></a-box>
+    <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 0.9"></a-box>
+    <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 -0.9"></a-box>
+    <a-box color="#4fc3f7" width="0.25" height="0.12" depth="0.4" position="-1.6 0.02 0" material="emissive: #4fc3f7; emissiveIntensity: 0.8"></a-box>
+  `;
+  falcon.setAttribute('scale', '0.9 0.9 0.9');
+  return falcon;
+}
+
 function updatePilot(id, state) {
   let pilot = remotePilots.get(id);
   if (!pilot) {
-    pilot = document.createElement('a-entity');
-    // Lightweight pixel-style Millennium Falcon (saucer + mandibles + engine glow)
-    pilot.innerHTML = `
-      <a-cylinder color="#c8c8c8" radius="1.8" height="0.22" rotation="0 0 0" position="0 0 0"></a-cylinder>
-      <a-cylinder color="#a0a0a0" radius="1.55" height="0.12" position="0 0.14 0"></a-cylinder>
-      <a-box color="#8a8a8a" width="0.9" height="0.18" depth="1.4" position="1.1 0.05 0"></a-box>
-      <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 0.35"></a-box>
-      <a-box color="#6e6e6e" width="0.35" height="0.22" depth="0.9" position="1.55 0.08 -0.35"></a-box>
-      <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 0.9"></a-box>
-      <a-box color="#d24a4a" width="0.12" height="0.08" depth="0.5" position="0.4 0.18 -0.9"></a-box>
-      <a-box color="#4fc3f7" width="0.25" height="0.12" depth="0.4" position="-1.6 0.02 0" material="emissive: #4fc3f7; emissiveIntensity: 0.8"></a-box>
-    `;
-    pilot.setAttribute('scale', '0.9 0.9 0.9');
+    pilot = createFalconAvatar();
     pilots.appendChild(pilot);
     remotePilots.set(id, pilot);
   }
@@ -200,3 +204,120 @@ AFRAME.registerComponent('flight-loop', {
 });
 scene.setAttribute('flight-loop', '');
 if (window.lucide) lucide.createIcons();
+
+// Local boid school of Falcons for solo testing
+(function createBoidSchool() {
+  const COUNT = 12;
+  const boids = [];
+  const separationDist = 8;
+  const alignmentDist = 18;
+  const cohesionDist = 28;
+  const interestRadius = 40;
+  const maxSpeed = 14;
+  const maxForce = 0.6;
+
+  function rand(min, max) { return min + Math.random() * (max - min); }
+
+  for (let i = 0; i < COUNT; i++) {
+    const entity = createFalconAvatar();
+    const angle = (i / COUNT) * Math.PI * 2;
+    const radius = 15 + Math.random() * 20;
+    entity.setAttribute('position', {
+      x: Math.cos(angle) * radius,
+      y: 70 + Math.random() * 30,
+      z: 100 + Math.sin(angle) * radius
+    });
+    pilots.appendChild(entity);
+    boids.push({
+      entity,
+      position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
+      velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
+      acceleration: new THREE.Vector3()
+    });
+  }
+
+  function limit(vec, max) {
+    if (vec.lengthSq() > max * max) vec.setLength(max);
+    return vec;
+  }
+
+  function seek(boid, target, weight = 1) {
+    const desired = target.clone().sub(boid.position);
+    if (desired.lengthSq() < 0.01) return;
+    desired.setLength(maxSpeed);
+    const steer = desired.sub(boid.velocity);
+    limit(steer, maxForce);
+    boid.acceleration.add(steer.multiplyScalar(weight));
+  }
+
+  function tickBoids() {
+    const userPos = rig.object3D.position;
+    const interest = Math.sin(performance.now() * 0.0004) * 0.5 + 0.5; // pulses of curiosity
+
+    for (const boid of boids) {
+      boid.acceleration.set(0, 0, 0);
+      let sep = new THREE.Vector3();
+      let ali = new THREE.Vector3();
+      let coh = new THREE.Vector3();
+      let sepCount = 0, aliCount = 0, cohCount = 0;
+
+      for (const other of boids) {
+        if (other === boid) continue;
+        const diff = boid.position.clone().sub(other.position);
+        const dist = diff.length();
+        if (dist < separationDist && dist > 0.01) {
+          diff.normalize().divideScalar(dist);
+          sep.add(diff);
+          sepCount++;
+        }
+        if (dist < alignmentDist) {
+          ali.add(other.velocity);
+          aliCount++;
+        }
+        if (dist < cohesionDist) {
+          coh.add(other.position);
+          cohCount++;
+        }
+      }
+
+      if (sepCount) seek(boid, boid.position.clone().add(sep.multiplyScalar(1 / sepCount)), 1.4);
+      if (aliCount) {
+        ali.divideScalar(aliCount).setLength(maxSpeed);
+        const steer = ali.sub(boid.velocity);
+        limit(steer, maxForce);
+        boid.acceleration.add(steer.multiplyScalar(0.8));
+      }
+      if (cohCount) seek(boid, coh.divideScalar(cohCount), 0.6);
+
+      // Delighted interest in the user
+      if (interest > 0.35) {
+        const toUser = userPos.clone().sub(boid.position);
+        const distToUser = toUser.length();
+        if (distToUser < interestRadius * 1.6) {
+          seek(boid, userPos.clone().add(new THREE.Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6))), 0.9 * interest);
+        }
+      }
+
+      // Gentle wander
+      boid.acceleration.add(new THREE.Vector3(rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2)));
+
+      boid.velocity.add(boid.acceleration);
+      limit(boid.velocity, maxSpeed);
+      boid.position.add(boid.velocity.clone().multiplyScalar(0.016));
+
+      // Keep roughly near the user so they stay visible
+      const offset = boid.position.clone().sub(userPos);
+      if (offset.length() > 80) {
+        boid.position.copy(userPos).add(offset.setLength(60));
+      }
+
+      boid.entity.object3D.position.copy(boid.position);
+      if (boid.velocity.lengthSq() > 0.1) {
+        const look = boid.position.clone().add(boid.velocity);
+        boid.entity.object3D.lookAt(look);
+      }
+    }
+    requestAnimationFrame(tickBoids);
+  }
+  requestAnimationFrame(tickBoids);
+})();
