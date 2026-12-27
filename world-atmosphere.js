@@ -2,11 +2,12 @@
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./loading-graphic'));
   else root.GlideAtmosphere = factory(root.GlideLoadingGraphic);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (loadingGraphic) {
-  const NIGHT_SKY = (loadingGraphic && loadingGraphic.NIGHT_SKY) || {
-    background: '#06101c',
+  const NIGHT_SKY = Object.freeze({
+    background: '#000000',
     star: '#ffffff',
-    shooterTailRgb: [120, 180, 255]
-  };
+    glow: '#8eb6ff',
+    shooterTailRgb: (loadingGraphic && loadingGraphic.NIGHT_SKY && loadingGraphic.NIGHT_SKY.shooterTailRgb) || [120, 180, 255]
+  });
 
   function hash(x, y) {
     let value = Math.imul(x, 0x1f123bb5) ^ Math.imul(y, 0x5f356495);
@@ -29,11 +30,6 @@
   function smoothstep(low, high, value) {
     const amount = Math.max(0, Math.min(1, (value - low) / (high - low)));
     return amount * amount * (3 - 2 * amount);
-  }
-
-  function hexRgb(hex) {
-    const value = String(hex || '#06101c').replace('#', '');
-    return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
   }
 
   function createSkyPixels(width, height) {
@@ -62,39 +58,35 @@
 
   function createNightSkyPixels(width, height) {
     const pixels = new Uint8Array(width * height * 4);
-    const background = hexRgb(NIGHT_SKY.background);
-    for (let y = 0; y < height; y++) {
-      const vertical = y / Math.max(1, height - 1);
-      const horizon = Math.exp(-Math.abs(vertical - 0.5) * 7);
-      for (let x = 0; x < width; x++) {
-        const index = (x + y * width) * 4;
-        pixels[index] = Math.round(background[0] + horizon * 6);
-        pixels[index + 1] = Math.round(background[1] + horizon * 10);
-        pixels[index + 2] = Math.round(background[2] + horizon * 16);
-        pixels[index + 3] = 255;
-      }
-    }
-    const starCount = Math.max(48, Math.round((width * height) / 2200));
-    for (let i = 0; i < starCount; i++) {
-      const x = Math.floor(hash(i + 3, 17) * width);
-      const y = Math.floor(hash(i + 9, 41) * height);
-      const brightness = 0.55 + hash(i + 5, 23) * 0.45;
-      const radius = hash(i + 1, 11) > 0.82 ? 1 : 0;
-      for (let oy = -radius; oy <= radius; oy++) {
-        for (let ox = -radius; ox <= radius; ox++) {
-          const px = (x + ox + width) % width;
-          const py = y + oy;
-          if (py < 0 || py >= height) continue;
-          const falloff = ox === 0 && oy === 0 ? 1 : 0.35;
-          const index = (px + py * width) * 4;
-          const lift = Math.round(255 * brightness * falloff);
-          pixels[index] = Math.min(255, pixels[index] + lift);
-          pixels[index + 1] = Math.min(255, pixels[index + 1] + lift);
-          pixels[index + 2] = Math.min(255, pixels[index + 2] + lift);
-        }
-      }
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = 0;
+      pixels[i + 1] = 0;
+      pixels[i + 2] = 0;
+      pixels[i + 3] = 255;
     }
     return pixels;
+  }
+
+  function createNightStars(count) {
+    const stars = [];
+    for (let i = 0; i < count; i++) {
+      const yaw = hash(i + 3, 17) * Math.PI * 2;
+      const pitch = (hash(i + 9, 41) - 0.5) * Math.PI * 0.92;
+      const glow = hash(i + 5, 23) > 0.94;
+      stars.push({
+        yaw,
+        pitch,
+        glow,
+        size: glow ? 5.5 + hash(i + 1, 11) * 3.5 : 1.15 + hash(i + 2, 7) * 0.7,
+        brightness: glow ? 0.28 + hash(i + 4, 19) * 0.22 : 0.55 + hash(i + 6, 29) * 0.45
+      });
+    }
+    return stars;
+  }
+
+  function starPoint(star, radius) {
+    const cp = Math.cos(star.pitch);
+    return [Math.sin(star.yaw) * cp * radius, Math.sin(star.pitch) * radius, Math.cos(star.yaw) * cp * radius];
   }
 
   function makeSkyTexture(THREE, pixels, width, height) {
@@ -108,10 +100,31 @@
     return texture;
   }
 
+  function pinTexture(THREE, soft) {
+    const size = 32;
+    const pixels = new Uint8Array(size * size * 4);
+    const mid = (size - 1) * 0.5;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x - mid, y - mid) / mid;
+        const falloff = Math.max(0, 1 - d);
+        const alpha = Math.round(255 * (soft ? falloff * falloff : Math.pow(falloff, 2.6)));
+        const index = (x + y * size) * 4;
+        pixels[index] = 255;
+        pixels[index + 1] = 255;
+        pixels[index + 2] = 255;
+        pixels[index + 3] = alpha;
+      }
+    }
+    const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+    texture.needsUpdate = true;
+    return texture;
+  }
+
   function spawnShooter() {
     const fromLeft = Math.random() < 0.5;
     const yaw = fromLeft ? -0.8 + Math.random() * 0.7 : 0.8 - Math.random() * 0.7;
-    const pitch = 0.18 + Math.random() * 0.55;
+    const pitch = 0.22 + Math.random() * 0.5;
     return {
       yaw,
       pitch,
@@ -132,13 +145,11 @@
   function createSky(THREE) {
     const width = 512;
     const height = 256;
-    const nightWidth = 1024;
-    const nightHeight = 512;
     const placeholder = makeSkyTexture(THREE, new Uint8Array([183, 208, 206, 255]), 1, 1);
     const geometry = new THREE.SphereGeometry(1200, 40, 20);
     const dayMaterial = new THREE.MeshBasicMaterial({ map: placeholder, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: true, transparent: true });
-    const nightTexture = makeSkyTexture(THREE, createNightSkyPixels(nightWidth, nightHeight), nightWidth, nightHeight);
-    const nightMaterial = new THREE.MeshBasicMaterial({ map: nightTexture, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: true, transparent: true });
+    const nightTexture = makeSkyTexture(THREE, createNightSkyPixels(4, 2), 4, 2);
+    const nightMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, map: nightTexture, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: true, transparent: true });
     const dayMesh = new THREE.Mesh(geometry, dayMaterial);
     const nightMesh = new THREE.Mesh(geometry, nightMaterial);
     dayMesh.renderOrder = -1000;
@@ -150,7 +161,49 @@
     group.add(dayMesh);
     group.add(nightMesh);
 
-    const trailRgb = NIGHT_SKY.shooterTailRgb || [120, 180, 255];
+    const stars = createNightStars(720);
+    const pinMap = pinTexture(THREE, false);
+    const glowMap = pinTexture(THREE, true);
+    const pinStars = stars.filter((star) => !star.glow);
+    const glowStars = stars.filter((star) => star.glow);
+
+    function makeStarPoints(list, map, color, size) {
+      const positions = new Float32Array(list.length * 3);
+      const colors = new Float32Array(list.length * 3);
+      list.forEach((star, index) => {
+        const point = starPoint(star, 1160);
+        positions[index * 3] = point[0];
+        positions[index * 3 + 1] = point[1];
+        positions[index * 3 + 2] = point[2];
+        colors[index * 3] = star.brightness;
+        colors[index * 3 + 1] = star.brightness;
+        colors[index * 3 + 2] = star.brightness;
+      });
+      const starGeometry = new THREE.BufferGeometry();
+      starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      starGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const material = new THREE.PointsMaterial({
+        map,
+        color,
+        size,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        sizeAttenuation: false,
+        blending: THREE.AdditiveBlending
+      });
+      const points = new THREE.Points(starGeometry, material);
+      points.frustumCulled = false;
+      points.renderOrder = -999;
+      nightMesh.add(points);
+      return { points, geometry: starGeometry, material };
+    }
+
+    const pinField = makeStarPoints(pinStars, pinMap, 0xffffff, 1.7);
+    const glowField = makeStarPoints(glowStars, glowMap, 0x8eb6ff, 7.5);
+
+    const trailRgb = NIGHT_SKY.shooterTailRgb;
     const trailPixels = new Uint8Array(32 * 4 * 4);
     for (let y = 0; y < 4; y++) {
       for (let x = 0; x < 32; x++) {
@@ -166,37 +219,33 @@
     }
     const trailTexture = new THREE.DataTexture(trailPixels, 32, 4, THREE.RGBAFormat);
     trailTexture.needsUpdate = true;
-    const shooters = [];
-    for (let i = 0; i < 3; i++) {
-      const positions = new Float32Array(12);
-      const uvs = new Float32Array([1, 1, 1, 0, 0, 0, 0, 1]);
-      const trailGeometry = new THREE.BufferGeometry();
-      trailGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      trailGeometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      trailGeometry.setIndex([0, 1, 2, 0, 2, 3]);
-      const trailMaterial = new THREE.MeshBasicMaterial({
-        map: trailTexture,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide
-      });
-      const ribbon = new THREE.Mesh(trailGeometry, trailMaterial);
-      ribbon.frustumCulled = false;
-      ribbon.renderOrder = -999;
-      ribbon.visible = false;
-      nightMesh.add(ribbon);
-      shooters.push({ shot: null, ribbon, positions });
-    }
+    const positions = new Float32Array(12);
+    const uvs = new Float32Array([1, 1, 1, 0, 0, 0, 0, 1]);
+    const trailGeometry = new THREE.BufferGeometry();
+    trailGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    trailGeometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    trailGeometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const trailMaterial = new THREE.MeshBasicMaterial({
+      map: trailTexture,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const ribbon = new THREE.Mesh(trailGeometry, trailMaterial);
+    ribbon.frustumCulled = false;
+    ribbon.renderOrder = -998;
+    ribbon.visible = false;
+    nightMesh.add(ribbon);
+    const shooter = { shot: null, ribbon, positions };
 
     let disposed = false;
     let fallback = null;
     let night = true;
     let underground = 0;
     let lastTime = 0;
-    let nextShot = 0.15;
-    let primedShooters = false;
+    let nextShot = 18 + Math.random() * 22;
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const panorama = new THREE.TextureLoader().load('sky-painted.jpg', (loaded) => {
@@ -216,12 +265,14 @@
       const opacity = (1 - underground) * (1 - underground);
       dayMaterial.opacity = opacity;
       nightMaterial.opacity = opacity;
+      pinField.material.opacity = opacity;
+      glowField.material.opacity = opacity * 0.85;
       dayMesh.visible = !night && opacity > 0.01;
       nightMesh.visible = night && opacity > 0.01;
     }
 
-    function writeTrail(entry) {
-      const shot = entry.shot;
+    function writeTrail() {
+      const shot = shooter.shot;
       const fadeOut = Math.max(0, 1 - shot.age / shot.life);
       const head = shooterPoint(shot, 1180, shot.age);
       const tail = shooterPoint(shot, 1180, Math.max(0, shot.age - 0.32));
@@ -232,7 +283,7 @@
       let sy = dz * head[0] - dx * head[2];
       let sz = dx * head[1] - dy * head[0];
       const sideLen = Math.hypot(sx, sy, sz) || 1;
-      const width = 7.5 * fadeOut;
+      const width = 5.5 * fadeOut;
       sx = sx / sideLen * width;
       sy = sy / sideLen * width;
       sz = sz / sideLen * width;
@@ -243,13 +294,13 @@
         [tail[0] + sx, tail[1] + sy, tail[2] + sz]
       ];
       for (let i = 0; i < 4; i++) {
-        entry.positions[i * 3] = corners[i][0];
-        entry.positions[i * 3 + 1] = corners[i][1];
-        entry.positions[i * 3 + 2] = corners[i][2];
+        shooter.positions[i * 3] = corners[i][0];
+        shooter.positions[i * 3 + 1] = corners[i][1];
+        shooter.positions[i * 3 + 2] = corners[i][2];
       }
-      entry.ribbon.geometry.attributes.position.needsUpdate = true;
-      entry.ribbon.material.opacity = 0.35 + fadeOut * 0.65;
-      entry.ribbon.visible = fadeOut > 0.02;
+      shooter.ribbon.geometry.attributes.position.needsUpdate = true;
+      shooter.ribbon.material.opacity = 0.28 + fadeOut * 0.55;
+      shooter.ribbon.visible = fadeOut > 0.02;
     }
 
     applyVisibility();
@@ -258,7 +309,7 @@
       mesh: group,
       setNight(enabled) {
         night = Boolean(enabled);
-        if (night) primedShooters = false;
+        if (night) nextShot = 12 + Math.random() * 18;
         applyVisibility();
       },
       setUnderground(amount) {
@@ -267,38 +318,30 @@
       },
       update(time) {
         if (!night || reduceMotion) {
-          shooters.forEach((entry) => { entry.ribbon.visible = false; });
+          shooter.ribbon.visible = false;
           lastTime = time;
           return;
         }
         const dt = lastTime ? Math.min(0.05, (time - lastTime) / 1000) : 0.016;
         lastTime = time;
-        if (!primedShooters) {
-          shooters[0].shot = spawnShooter();
-          shooters[1].shot = spawnShooter();
-          primedShooters = true;
-        }
-        nextShot -= dt;
-        if (nextShot <= 0) {
-          const idle = shooters.find((entry) => !entry.shot);
-          if (idle) {
-            idle.shot = spawnShooter();
-            nextShot = 0.9 + Math.random() * 1.8;
-          } else nextShot = 0.2;
-        }
-        for (const entry of shooters) {
-          if (!entry.shot) {
-            entry.ribbon.visible = false;
-            continue;
+        if (!shooter.shot) {
+          nextShot -= dt;
+          if (nextShot <= 0) {
+            shooter.shot = spawnShooter();
+            nextShot = 28 + Math.random() * 36;
           }
-          entry.shot.age += dt;
-          if (entry.shot.age >= entry.shot.life) {
-            entry.shot = null;
-            entry.ribbon.visible = false;
-            continue;
-          }
-          writeTrail(entry);
         }
+        if (!shooter.shot) {
+          shooter.ribbon.visible = false;
+          return;
+        }
+        shooter.shot.age += dt;
+        if (shooter.shot.age >= shooter.shot.life) {
+          shooter.shot = null;
+          shooter.ribbon.visible = false;
+          return;
+        }
+        writeTrail();
       },
       dispose() {
         disposed = true;
@@ -309,14 +352,18 @@
         nightTexture.dispose();
         panorama.dispose();
         trailTexture.dispose();
+        pinMap.dispose();
+        glowMap.dispose();
+        pinField.geometry.dispose();
+        pinField.material.dispose();
+        glowField.geometry.dispose();
+        glowField.material.dispose();
+        trailGeometry.dispose();
+        trailMaterial.dispose();
         if (fallback) fallback.dispose();
-        shooters.forEach((entry) => {
-          entry.ribbon.geometry.dispose();
-          entry.ribbon.material.dispose();
-        });
       }
     };
   }
 
-  return { createSkyPixels, createNightSkyPixels, createSky, NIGHT_SKY };
+  return { createSkyPixels, createNightSkyPixels, createNightStars, createSky, NIGHT_SKY };
 });

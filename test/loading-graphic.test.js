@@ -50,5 +50,5 @@ test('loading sky colour is the shared night-sky background', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /data-action="night"/);
   assert.match(html, /data-action="day"/);
-  assert.match(html, /background="color: #0b1730"/);
+  assert.match(html, /background="color: #000000"/);
 });

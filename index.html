@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#06101c">
+  <meta name="theme-color" content="#000000">
   <title>VR Glide | The Wilds</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,10 +37,10 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <a-scene id="scene" background="color: #0b1730" fog="type: exponential; color: #0b1730; density: 0.0019" renderer="antialias: true; colorManagement: true; shadow: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
-    <a-entity id="sky-light" light="type: hemisphere; color: #8eadd8; groundColor: #1a2438; intensity: 0.54"></a-entity>
-    <a-entity id="sun-light" light="type: directional; color: #c9dcff; intensity: 0.58; castShadow: true; shadowMapWidth: 512; shadowMapHeight: 512" position="36 92 -28"></a-entity>
-    <a-entity id="fill-light" light="type: directional; color: #c48ad4; intensity: 0.2" position="-28 28 22"></a-entity>
+  <a-scene id="scene" background="color: #000000" fog="type: exponential; color: #000000; density: 0.0022" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
+    <a-entity id="sky-light" light="type: hemisphere; color: #6f86b0; groundColor: #121722; intensity: 0.34"></a-entity>
+    <a-entity id="sun-light" light="type: directional; color: #b7c8ea; intensity: 0.28" position="36 92 -28"></a-entity>
+    <a-entity id="fill-light" light="type: directional; color: #8a6aa8; intensity: 0.1" position="-28 28 22"></a-entity>
     <a-entity id="world" cave-world></a-entity>
     <a-entity id="pyramid" pyramid-world></a-entity>
     <a-entity id="pilots"></a-entity>
