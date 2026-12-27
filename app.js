@@ -13,6 +13,10 @@ const seedInput = document.querySelector('#world-seed');
 
 const { server: configuredServer, seed: initialSeed, worldSeed } = GlideMultiplayer.settings(location.search, localStorage);
 let localName = GlideMultiplayer.loadName(localStorage);
+const PYRAMID_SEED = '123';
+const pyramidSeed = initialSeed.trim() === PYRAMID_SEED;
+let pyramidRaised = false;
+const TUNNEL_GATE = { x: 0, y: 78, z: 52, radius: 9 };
 if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
 window.glideSeed = worldSeed;
 
@@ -123,7 +127,8 @@ function showVrToggleFeedback(on) {
   const message = on ? 'CONSTANT THRUST ON' : 'CONSTANT THRUST OFF';
   notify(message);
   if (!vrThrustNotice) return;
-  vrThrustNotice.setAttribute('value', message);
+  const label = vrThrustNotice.querySelector('a-text');
+  if (label) label.setAttribute('value', message);
   vrThrustNotice.setAttribute('visible', true);
   clearTimeout(vrThrustNoticeTimer);
   vrThrustNoticeTimer = setTimeout(() => vrThrustNotice.setAttribute('visible', false), 2200);
@@ -146,7 +151,11 @@ function action(name) {
     document.body.classList.remove('in-flight');
     notify('FLIGHT RESET');
   }
-  if (name === 'pyramid') warpTo('exterior');
+  if (name === 'pyramid') {
+    if (!pyramidSeed) { notify('SET SEED 123 TO FIND THE PYRAMID'); return; }
+    if (!pyramidRaised) { notify('FLY THROUGH THE TUNNEL GATE'); return; }
+    warpTo('exterior');
+  }
   updateControls();
 }
 
@@ -283,8 +292,38 @@ function setPortalFade(amount) {
 }
 
 function warpTo(name) {
+  if (!pyramidSeed) { notify('SET SEED 123 TO FIND THE PYRAMID'); return; }
+  if (!pyramidRaised && !new URLSearchParams(location.search).get('warp')) { notify('FLY THROUGH THE TUNNEL GATE'); return; }
+  if (!pyramidRaised) raisePyramid();
   pendingWarp = name;
   flushPendingWarp();
+}
+
+function placeTunnelGate() {
+  if (!pyramidSeed || document.querySelector('#tunnel-gate')) return;
+  const gate = document.createElement('a-entity');
+  gate.id = 'tunnel-gate';
+  gate.setAttribute('position', `${TUNNEL_GATE.x} ${TUNNEL_GATE.y} ${TUNNEL_GATE.z}`);
+  gate.innerHTML = '<a-torus radius="8" radius-tubular="0.45" color="#d7f45b" material="shader: flat"></a-torus><a-ring radius-inner="6.4" radius-outer="7.6" color="#9ad7ff" material="shader: flat; transparent: true; opacity: 0.55; side: double"></a-ring>';
+  scene.appendChild(gate);
+}
+
+function raisePyramid() {
+  if (!pyramidSeed || pyramidRaised) return;
+  pyramidRaised = true;
+  const gate = document.querySelector('#tunnel-gate');
+  if (gate) gate.setAttribute('visible', false);
+  ensurePyramid();
+  notify('THE PYRAMID RISES');
+}
+
+function crossTunnelGate(previous, current) {
+  if (!pyramidSeed || pyramidRaised) return;
+  const crossed = (previous.z - TUNNEL_GATE.z) * (current.z - TUNNEL_GATE.z) <= 0;
+  if (!crossed) return;
+  const dx = current.x - TUNNEL_GATE.x;
+  const dy = current.y - TUNNEL_GATE.y;
+  if (dx * dx + dy * dy <= TUNNEL_GATE.radius * TUNNEL_GATE.radius) raisePyramid();
 }
 
 window.glideWarp = warpTo;
@@ -341,11 +380,13 @@ scene.addEventListener('enter-vr', () => {
   rollController.reset();
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
+  closeVrMenu();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
   if (gaze) gaze.setAttribute('visible', false);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
+  closeVrMenu();
 });
 
 function removePilots() {
@@ -599,8 +640,11 @@ AFRAME.registerComponent('flight-loop', {
     const world = document.querySelector('#world').components['cave-world'];
     if (world && !world.ready) { speed = 0; return; }
     if (world && world.ready) {
-      ensurePyramid();
-      flushPendingWarp();
+      placeTunnelGate();
+      if (pyramidRaised) {
+        ensurePyramid();
+        flushPendingWarp();
+      }
     }
     const seconds = Math.min(delta / 1000, 0.05);
     scene.camera.getWorldQuaternion(this.quaternion);
@@ -612,8 +656,7 @@ AFRAME.registerComponent('flight-loop', {
     let thrustLevel = thrust ? 1 : 0;
     if (scene.is('vr-mode')) {
       rollController.update(this.quaternion);
-      const toggleChange = rollController.takeToggleChange();
-      if (toggleChange !== 0) showVrToggleFeedback(rollController.constantOn());
+      if (rollController.takeToggleChange()) toggleVrMenu();
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
@@ -634,6 +677,10 @@ AFRAME.registerComponent('flight-loop', {
       this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
     }
     this.previousPosition.copy(rig.object3D.position);
+    this.gateFrom = this.gateFrom || { x: 0, y: 0, z: 0 };
+    this.gateFrom.x = rig.object3D.position.x;
+    this.gateFrom.y = rig.object3D.position.y;
+    this.gateFrom.z = rig.object3D.position.z;
     const portalStep = pyramid && pyramid.portalStep(delta);
     if (portalStep && portalStep.event) notify(PYRAMID_NOTICES[portalStep.event] || portalStep.event.replace(/-/g, ' ').toUpperCase());
     if (portalStep && portalStep.closed) {
@@ -698,6 +745,8 @@ AFRAME.registerComponent('flight-loop', {
       rig.object3D.position.set(constrained.position.x, constrained.position.y, constrained.position.z);
       if (constrained.collided) this.collided = true;
     }
+    crossTunnelGate(this.gateFrom, rig.object3D.position);
+    updateVrMenu(Math.min(delta, 50));
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
     const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
@@ -911,6 +960,35 @@ function createBoidSchool() {
     drawTopo();
   }
   function closeMap() { if (screen) screen.hidden = true; }
+  window.glideMap = {
+    open: openMap,
+    close: closeMap,
+    prev() {
+      const count = mapTargets().length;
+      if (!count) return;
+      selected = (selected - 1 + count) % count;
+      if (screen && !screen.hidden) drawTopo();
+    },
+    next() {
+      const count = mapTargets().length;
+      if (!count) return;
+      selected = (selected + 1) % count;
+      if (screen && !screen.hidden) drawTopo();
+    },
+    follow() {
+      const target = selectedTarget();
+      if (!target) return;
+      followTarget = target;
+      applyFollow();
+      closeMap();
+      notify(`FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
+    },
+    rename() {
+      setLocalName(GlideMultiplayer.generateName());
+      if (nameInput) nameInput.value = localName;
+      notify(`YOU ARE ${localName.toUpperCase()}`);
+    }
+  };
   openBtn?.addEventListener('click', openMap);
   document.querySelector('#minimap-close')?.addEventListener('click', closeMap);
   document.querySelector('#minimap-prev')?.addEventListener('click', () => {
@@ -1082,3 +1160,85 @@ function createBoidSchool() {
   requestAnimationFrame(tickBoids);
 }
 falconStackReady.then(createBoidSchool).catch(() => notify('FALCON SPRITES UNAVAILABLE'));
+
+const vrMenu = document.querySelector('#vr-menu');
+const vrDwellBar = document.querySelector('#vr-dwell-bar');
+let vrMenuOpen = false;
+let vrMenuDwell = { id: null, held: 0 };
+const VR_DWELL_MS = 1500;
+
+function closeVrMenu() {
+  vrMenuOpen = false;
+  vrMenuDwell = { id: null, held: 0 };
+  if (vrMenu) vrMenu.setAttribute('visible', false);
+  if (vrDwellBar) vrDwellBar.setAttribute('scale', '0.001 1 1');
+}
+
+function toggleVrMenu() {
+  vrMenuOpen = !vrMenuOpen;
+  vrMenuDwell = { id: null, held: 0 };
+  if (vrMenu) vrMenu.setAttribute('visible', vrMenuOpen);
+  notify(vrMenuOpen ? 'MENU OPEN — HOLD GAZE TO CHOOSE' : 'MENU CLOSED');
+}
+
+function vrMenuAction(action) {
+  const map = window.glideMap;
+  if (action === 'map') map?.open();
+  if (action === 'prev') { map?.open(); map?.prev(); }
+  if (action === 'next') { map?.open(); map?.next(); }
+  if (action === 'follow') map?.follow();
+  if (action === 'reset') action('reset');
+  if (action === 'rename') window.glideMap?.rename();
+  if (action === 'thrust') {
+    rollController.setConstant(!rollController.constantOn());
+    showVrToggleFeedback(rollController.constantOn());
+  }
+  if (action === 'close') closeVrMenu();
+}
+
+function updateVrMenu(delta) {
+  if (!vrMenuOpen || !scene.is('vr-mode') || !vrMenu) return;
+  const items = [...vrMenu.querySelectorAll('.vr-menu-item')];
+  const labels = [...vrMenu.querySelectorAll('.vr-menu-label')];
+  const actions = window.glideMap && !document.querySelector('#minimap-screen').hidden
+    ? ['prev', 'next', 'follow', 'rename', 'close']
+    : ['map', 'thrust', 'reset', 'rename', 'close'];
+  const titles = { map: 'MAP', prev: 'PREV', next: 'NEXT', follow: 'FOLLOW', reset: 'RESET', rename: 'NEW NAME', thrust: rollController.constantOn() ? 'THRUST OFF' : 'THRUST ON', close: 'CLOSE' };
+  items.forEach((item, i) => {
+    const action = actions[i] || '';
+    item.dataset.action = action;
+    item.setAttribute('visible', Boolean(action));
+    if (labels[i]) {
+      labels[i].setAttribute('visible', Boolean(action));
+      if (action) labels[i].setAttribute('value', titles[action]);
+    }
+  });
+  const cameraEl = document.querySelector('#camera');
+  const origin = new THREE.Vector3();
+  const direction = new THREE.Vector3(0, 0, -1);
+  cameraEl.object3D.getWorldPosition(origin);
+  cameraEl.object3D.getWorldDirection(direction);
+  direction.multiplyScalar(-1);
+  let hover = null;
+  items.forEach((item) => {
+    if (!item.dataset.action || item.getAttribute('visible') === false) return;
+    const pos = new THREE.Vector3();
+    item.object3D.getWorldPosition(pos);
+    const toItem = pos.clone().sub(origin);
+    const dist = toItem.length();
+    if (dist < 0.2) return;
+    toItem.normalize();
+    if (direction.dot(toItem) > 0.985) hover = item.dataset.action;
+  });
+  if (hover !== vrMenuDwell.id) vrMenuDwell = { id: hover, held: 0 };
+  if (hover) vrMenuDwell.held += delta;
+  const progress = hover ? Math.min(1, vrMenuDwell.held / VR_DWELL_MS) : 0;
+  if (vrDwellBar) {
+    vrDwellBar.setAttribute('scale', `${Math.max(0.001, progress)} 1 1`);
+    vrDwellBar.setAttribute('position', `${-0.35 + 0.35 * progress} -0.44 0.02`);
+  }
+  if (hover && progress >= 1) {
+    vrMenuAction(hover);
+    vrMenuDwell = { id: null, held: 0 };
+  }
+}
