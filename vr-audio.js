@@ -38,7 +38,7 @@
     osc.stop(now + duration + 0.02);
   }
 
-  function noiseBurst(audio, startOffset, duration, cutoff, gainPeak) {
+  function noiseBurst(audio, startOffset, duration, cutoff, gainPeak, options) {
     const sampleRate = audio.sampleRate;
     const length = Math.max(1, Math.floor(sampleRate * duration));
     const buffer = audio.createBuffer(1, length, sampleRate);
@@ -47,20 +47,30 @@
     const src = audio.createBufferSource();
     src.buffer = buffer;
     const filter = audio.createBiquadFilter();
-    filter.type = 'bandpass';
+    filter.type = (options && options.type) || 'bandpass';
     filter.frequency.setValueAtTime(cutoff, audio.currentTime + startOffset);
-    filter.Q.setValueAtTime(1.4, audio.currentTime + startOffset);
+    if (options && options.endCutoff) {
+      filter.frequency.exponentialRampToValueAtTime(options.endCutoff, audio.currentTime + startOffset + duration);
+    }
+    filter.Q.setValueAtTime((options && options.q) || 1.4, audio.currentTime + startOffset);
     const gain = audio.createGain();
     const now = audio.currentTime + startOffset;
     const peak = Math.max(0.0001, gainPeak * masterVolume);
+    const attack = (options && options.attack) || 0.015;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(peak, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(peak, now + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(audio.destination);
     src.start(now);
     src.stop(now + duration + 0.02);
+  }
+
+  function smudge(audio, startOffset, duration, cutoff, gainPeak) {
+    noiseBurst(audio, startOffset, duration, cutoff, gainPeak, {
+      type: 'lowpass', q: 0.7, attack: 0.028, endCutoff: Math.max(80, cutoff * 0.45)
+    });
   }
 
   function configure(options) {
@@ -150,6 +160,16 @@
       case 'harpoonArrive':
         tone(audio, 987.77, 0, 0.09, 0.24, 'sine');
         tone(audio, 1318.5, 0.05, 0.14, 0.22, 'sine');
+        break;
+      case 'playerBump':
+        smudge(audio, 0, 0.22, 520, 0.4);
+        tone(audio, 92, 0, 0.18, 0.38, 'triangle', 54);
+        tone(audio, 168, 0.02, 0.12, 0.16, 'sine', 90);
+        break;
+      case 'harpoonBump':
+        smudge(audio, 0, 0.18, 680, 0.34);
+        tone(audio, 124, 0, 0.14, 0.3, 'triangle', 72);
+        tone(audio, 246, 0.03, 0.1, 0.14, 'sine', 140);
         break;
       default:
         tone(audio, 659.25, 0, 0.08, 0.24, 'sine');
