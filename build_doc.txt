@@ -26,17 +26,15 @@ github pages).
 0 Basic framework established with testable
 multiplayer across devices.
 
-## Running live server etc
+## Running multiplayer
 
-Keep all four terminals running and the Mac 
-awake. The relay is public and 
-unauthenticated, so share the link only 
-with people you trust.
-If cloudflared no longer exists, reinstall 
-the temporary client first:
-curl -fL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64.tgz -o /tmp/cloudflared.tgz
-tar -xzf /tmp/cloudflared.tgz -C /tmp
-chmod u+x /tmp/cloudflared
+Open the static client on Pages or serve it locally:
+python3 -m http.server 8000
+
+Fresh clients join the same public Open Rooms sky.
+No local relay or tunnel is needed. Use the same
+world seed across devices. See README.md for solo,
+custom Socket.IO and multiplayer test instructions.
 
 ## Current Dev
 

@@ -1,23 +1,22 @@
 # VR Glide
 
-An A-Frame flying world for desktop, mobile, and compatible VR headsets. Fly solo, or connect to a Socket.IO relay to explore together.
+An A-Frame flying world for desktop, mobile, and compatible VR headsets. Fresh clients automatically join the same public sky through [Open Rooms](https://open-rooms.dev/), a free hosted WebSocket relay. No account, API key, tunnel or local multiplayer process is required.
 
-## Run locally
+## Develop and fly together
 
-Use Node.js 18 or newer for the relay:
-
-```sh
-npm install
-npm start
-```
-
-In a second terminal, serve the static client from the repository root:
+Serve the static client from the repository root:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Open `http://localhost:8000`. Open the settings button and enter `http://localhost:3000` to connect to the local relay. Other devices need the computer's reachable network address instead of `localhost`. Run the relay integration test with `npm test`.
+1. Open `http://localhost:8000/` in two tabs. On another device, open the same client on GitHub Pages or use your computer's LAN address instead of `localhost` on a trusted network. Both copies should use the same world settings.
+2. Look for **SKY CONNECTED**, then **2 PILOTS** as the clients exchange positions. Fly forward in one tab and look from the other. Pilots start together and are hidden within two metres of your camera.
+3. Edit the client and reload. It rejoins automatically. The relay is independent of the machine serving the client.
+
+Settings → **Public sky** uses the world seed to pick the room. The default is `0 0 0`. To override saved settings on any device, share the client URL with `?server=public&seed=0+0+0` (or use another matching seed). Settings → **Solo flight** disconnects and remembers that choice. Use `?server=` for a solo link. Saved solo and custom server choices from earlier versions are respected.
+
+**Public means public.** The relay and other participants can see your in-game position and orientation. A seed is not a password. The relay does not synchronize terrain edits, puzzle progress or local boids. Rooms exist only while occupied; [service limits](https://open-rooms.dev/docs) include 100 connections per room and 50 messages per second per connection. This shared service is for development, with no uptime guarantee. If the relay drops, flight continues and the client retries.
 
 ## Controls
 
@@ -70,6 +69,10 @@ The prefetch and fade system reduces visible loading during ordinary flight, but
 
 Publish the repository root as a GitHub Pages site. The client is static and loads A-Frame, Socket.IO's browser client, fonts, and icons from CDNs. The worker bundle is checked in, so deployment does not require a build step. In a project Pages site, relative asset paths work under the repository subpath.
 
-Deploy the Node relay separately to a host that supports a persistent Node process and WebSocket connections. Set its start command to `npm start`; it listens on the host's `PORT` environment variable. Free hosting availability and sleep policies vary by provider. Configure its public **HTTPS** URL in the client settings, or share a link with `?server=https%3A%2F%2Fyour-relay.example.com`. The setting is stored in the browser. A public HTTPS client cannot connect to an insecure HTTP relay.
+The public client uses `wss://relay.open-rooms.dev/rooms/redhendev-vr-glide-v1-<unsigned-world-seed>`. The hosted service routes messages and tracks presence; each client validates poses, sends its latest pose to new arrivals, and broadcasts at most ten times per second when other pilots are present.
 
-The relay is an unauthenticated, ephemeral prototype: it relays bounded player poses and does not provide rooms, identity, persistence, moderation, or production abuse protection. Do not use it to transmit sensitive data.
+### Optional Socket.IO relay and tests
+
+For local relay development, use Node.js 18+ and run `npm ci` and `npm start`. In settings select **Custom Socket.IO server**, enter `http://localhost:3000` and apply. Other devices need a reachable network address; an HTTPS client requires an HTTPS relay. The Node server listens on `PORT` and keeps a single unauthenticated, in-memory sky for all connected clients, regardless of seed. It is separate from the public rooms. Share a custom server with `?server=https%3A%2F%2Fyour-relay.example.com`.
+
+After `npm ci`, run `node --test test/multiplayer.test.js test/server.test.js` for offline multiplayer checks. On Node.js 22.4+, `GLIDE_LIVE_TEST=1 node --test test/multiplayer.test.js` also connects two clients to a random public test room and verifies late joins, movement and departures.

@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim */
+/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -7,29 +7,11 @@ const thrustButton = document.querySelector('#thrust-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
+const serverMode = document.querySelector('#server-mode');
 const dialog = document.querySelector('#settings-dialog');
 const seedInput = document.querySelector('#world-seed');
 
-function seedFromInput(raw) {
-  const text = (raw || '').trim();
-  if (!text) return Math.floor(Math.random() * 0x7fffffff);
-  const parts = text.split(/\s+/);
-  if (parts.length === 3 && parts.every((p) => /^-?\d+$/.test(p))) {
-    return (Number(parts[0]) * 73856093 ^ Number(parts[1]) * 19349663 ^ Number(parts[2]) * 83492791) | 0;
-  }
-  const chars = [...text];
-  if (chars.length === 3) {
-    let value = 0;
-    for (const ch of chars) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
-    return value | 0;
-  }
-  return Math.floor(Math.random() * 0x7fffffff);
-}
-
-const urlSeed = new URLSearchParams(location.search).get('seed');
-const storedSeed = localStorage.getItem('glide-seed');
-const initialSeed = urlSeed || storedSeed || '';
-const worldSeed = seedFromInput(initialSeed);
+const { server: configuredServer, seed: initialSeed, worldSeed } = GlideMultiplayer.settings(location.search, localStorage);
 if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
 window.glideSeed = worldSeed;
 
@@ -99,11 +81,17 @@ async function loadLandscapeConfig() {
   } catch (e) { /* keep defaults */ }
 }
 loadLandscapeConfig();
-if (seedInput) seedInput.value = initialSeed || String(worldSeed);
+seedInput.value = initialSeed;
+seedInput.addEventListener('input', () => seedInput.setCustomValidity(''));
 
 document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
   event.preventDefault();
   const raw = seedInput.value.trim();
+  if (raw && GlideMultiplayer.seedFromInput(raw) === null) {
+    seedInput.setCustomValidity('Enter three numbers or three emojis.');
+    seedInput.reportValidity();
+    return;
+  }
   localStorage.setItem('glide-seed', raw);
   const url = new URL(location.href);
   if (raw) url.searchParams.set('seed', raw); else url.searchParams.delete('seed');
@@ -114,7 +102,7 @@ let thrust = false;
 let strafe = 0;
 let reverse = false;
 let speed = 0;
-let socket;
+let relay;
 const rollController = GlideFlightControls.createRollController();
 const gaze = document.querySelector('#gaze');
 const vrThrustNotice = document.querySelector('#vr-thrust-notice');
@@ -360,6 +348,7 @@ scene.addEventListener('exit-vr', () => {
 });
 
 function removePilots() {
+  pendingPilots.clear();
   remotePilots.forEach((pilot) => pilot.remove());
   remotePilots.clear();
 }
@@ -458,9 +447,15 @@ function createFalconAvatar() {
 
 const pendingPilots = new Map();
 
+function showPilotCount() {
+  status.textContent = remotePilots.size ? `${remotePilots.size + 1} PILOTS` : 'SKY CONNECTED';
+}
+
 function updatePilot(id, state) {
   if (!falconTextures) {
+    const waiting = pendingPilots.has(id);
     pendingPilots.set(id, state);
+    if (waiting) return;
     falconStackReady.then(() => {
       if (!pendingPilots.has(id)) return;
       const latest = pendingPilots.get(id);
@@ -474,36 +469,102 @@ function updatePilot(id, state) {
     pilot = createFalconAvatar();
     pilots.appendChild(pilot);
     remotePilots.set(id, pilot);
+    showPilotCount();
   }
   pilot.setAttribute('position', state.position);
   pilot.setAttribute('rotation', state.rotation);
 }
 
-function connect(serverUrl) {
-  if (socket) socket.disconnect();
-  removePilots();
-  statusDot.classList.remove('online');
-  if (!serverUrl) { status.textContent = 'SOLO FLIGHT'; return; }
-  status.textContent = 'CONNECTING';
-  socket = io(serverUrl, { reconnection: true });
-  socket.on('connect', () => { status.textContent = 'SKY CONNECTED'; statusDot.classList.add('online'); });
-  socket.on('disconnect', () => { status.textContent = 'OFFLINE'; statusDot.classList.remove('online'); removePilots(); });
-  socket.on('connect_error', () => { status.textContent = 'OFFLINE'; statusDot.classList.remove('online'); });
-  socket.on('players', (players) => Object.entries(players).forEach(([id, state]) => updatePilot(id, state)));
-  socket.on('player-moved', ({ id, ...state }) => updatePilot(id, state));
-  socket.on('player-left', (id) => { pendingPilots.delete(id); if (remotePilots.has(id)) remotePilots.get(id).remove(); remotePilots.delete(id); });
+function removePilot(id) {
+  pendingPilots.delete(id);
+  remotePilots.get(id)?.remove();
+  remotePilots.delete(id);
+  showPilotCount();
 }
 
-const configuredServer = new URLSearchParams(location.search).get('server') || localStorage.getItem('glide-server') || '';
-serverInput.value = configuredServer;
+function online() {
+  statusDot.classList.add('online');
+  showPilotCount();
+}
+
+function offline() {
+  status.textContent = 'OFFLINE';
+  statusDot.classList.remove('online');
+  removePilots();
+}
+
+function validServer(url) {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || (protocol === 'http:' && location.protocol !== 'https:');
+  } catch { return false; }
+}
+
+function broadcastPose(rotation) {
+  const { x, y, z } = rig.object3D.position;
+  const { radToDeg } = THREE.MathUtils;
+  relay.move({
+    position: { x, y, z },
+    rotation: { x: radToDeg(rotation.x), y: radToDeg(rotation.y), z: radToDeg(rotation.z) }
+  });
+}
+
+function connect(server) {
+  relay?.disconnect();
+  relay = null;
+  removePilots();
+  statusDot.classList.remove('online');
+  if (!server) { status.textContent = 'SOLO FLIGHT'; return; }
+  status.textContent = 'CONNECTING';
+  if (server === 'public') {
+    if (!window.WebSocket) { offline(); return; }
+    relay = GlideMultiplayer.joinPublicSky(worldSeed, { online, offline, move: updatePilot, leave: removePilot });
+    if (scene.hasLoaded) broadcastPose(camera.object3D.rotation);
+    return;
+  }
+  if (!validServer(server) || !window.io) { offline(); return; }
+  const socket = io(server, { reconnection: true });
+  socket.on('connect', online);
+  socket.on('disconnect', offline);
+  socket.on('connect_error', offline);
+  socket.on('players', (players) => Object.entries(players).forEach(([id, state]) => updatePilot(id, state)));
+  socket.on('player-moved', ({ id, ...state }) => updatePilot(id, state));
+  socket.on('player-left', removePilot);
+  relay = {
+    move(pose) { if (socket.connected) socket.emit('move', pose); },
+    disconnect() { socket.removeAllListeners(); socket.disconnect(); }
+  };
+}
+
+function showServerInput() {
+  const custom = serverMode.value === 'custom';
+  document.querySelector('#custom-server').hidden = !custom;
+  serverInput.disabled = !custom;
+}
+
+serverMode.value = configuredServer && configuredServer !== 'public' ? 'custom' : configuredServer;
+if (serverMode.value === 'custom') serverInput.value = configuredServer;
+serverMode.addEventListener('change', showServerInput);
+showServerInput();
 connect(configuredServer);
+// Publish the spawn before terrain streaming finishes, even when a newly opened
+// tab is backgrounded and its animation frames are suspended.
+if (!scene.hasLoaded) scene.addEventListener('loaded', () => {
+  if (relay) broadcastPose(camera.object3D.rotation);
+}, { once: true });
 document.querySelector('#server-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const url = serverInput.value.trim();
-  if (url && !/^https?:\/\//i.test(url)) { serverInput.setCustomValidity('Enter an HTTP or HTTPS URL.'); serverInput.reportValidity(); return; }
-  serverInput.setCustomValidity('');
-  localStorage.setItem('glide-server', url);
-  connect(url);
+  const server = serverMode.value === 'custom' ? serverInput.value.trim() : serverMode.value;
+  if (serverMode.value === 'custom' && !validServer(server)) {
+    serverInput.setCustomValidity('Enter an HTTPS server URL, or use HTTP when the client is served over HTTP.');
+    serverInput.reportValidity();
+    return;
+  }
+  localStorage.setItem('glide-server', server);
+  const url = new URL(location.href);
+  url.searchParams.delete('server');
+  history.replaceState(null, '', url);
+  connect(server);
   dialog.close();
 });
 serverInput.addEventListener('input', () => serverInput.setCustomValidity(''));
@@ -639,9 +700,13 @@ AFRAME.registerComponent('flight-loop', {
       if (aimState && aimState.confirm) document.querySelector('.crosshair')?.classList.add('confirm');
       else document.querySelector('.crosshair')?.classList.remove('confirm');
     }
-    if (socket && socket.connected && time - lastBroadcast > 100) {
+    // New tabs spawn together. Don't put the camera inside another pilot.
+    remotePilots.forEach((pilot) => {
+      pilot.object3D.visible = pilot.object3D.position.distanceToSquared(rig.object3D.position) > 4;
+    });
+    if (relay && time - lastBroadcast > 100) {
       this.rotation.setFromQuaternion(this.quaternion, 'YXZ');
-      socket.emit('move', { position: { x: rig.object3D.position.x, y: rig.object3D.position.y, z: rig.object3D.position.z }, rotation: { x: THREE.MathUtils.radToDeg(this.rotation.x), y: THREE.MathUtils.radToDeg(this.rotation.y), z: THREE.MathUtils.radToDeg(this.rotation.z) } });
+      broadcastPose(this.rotation);
       lastBroadcast = time;
     }
   }

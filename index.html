@@ -29,6 +29,7 @@
   <script defer src="pyramid-aim.js"></script>
   <script defer src="pyramid-portals.js"></script>
   <script defer src="pyramid-world.js"></script>
+  <script defer src="multiplayer.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -89,10 +90,23 @@
   </main>
   <dialog id="settings-dialog">
     <form method="dialog" class="settings-header"><div><span class="eyebrow">FLIGHT SETTINGS</span><h2>Fly together.</h2></div><button class="icon-button" aria-label="Close settings"><i data-lucide="x"></i></button></form>
-    <p>Connect to a VR Glide relay to see other pilots in the same sky.</p>
-    <form id="server-form"><label for="server-url">MULTIPLAYER SERVER URL</label><div class="server-input"><input id="server-url" type="url" placeholder="https://your-relay.example.com"><button type="submit">CONNECT <i data-lucide="arrow-right"></i></button></div></form>
+    <p>Public sky shares your in-game position and direction with pilots using the same world seed via Open Rooms. Choose solo to disconnect.</p>
+    <form id="server-form">
+      <label for="server-mode">MULTIPLAYER</label>
+      <div class="server-input">
+        <select id="server-mode">
+          <option value="public">Public sky · Open Rooms</option>
+          <option value="">Solo flight</option>
+          <option value="custom">Custom Socket.IO server</option>
+        </select>
+        <button type="submit">APPLY <i data-lucide="arrow-right"></i></button>
+      </div>
+      <div class="server-input" id="custom-server" hidden>
+        <input id="server-url" type="url" aria-label="Socket.IO server URL" placeholder="https://your-relay.example.com" required disabled>
+      </div>
+    </form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Leave empty for solo flight. In VR, roll left for analogue thrust that grows with the tilt, and roll right past the trigger to toggle half-cruise constant thrust. With that toggle on, left roll boosts from half thrust to full cruise. Seed must be exactly 3 numbers (e.g. 42 7 9) or exactly 3 emojis.</p>
+    <p class="settings-note">Use 3 numbers (e.g. 42 7 9) or 3 emojis. Clear the seed to return to the default world. In VR, roll left for analogue thrust that grows with the tilt, and roll right past the trigger to toggle half-cruise constant thrust. With that toggle on, left roll boosts from half thrust to full cruise.</p>
   </dialog>
 </body>
 </html>
