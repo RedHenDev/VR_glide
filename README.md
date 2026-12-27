@@ -11,7 +11,7 @@ python3 -m http.server 8000
 ```
 
 1. Open `http://localhost:8000/` in two tabs. On another device, open the same client on GitHub Pages or use your computer's LAN address instead of `localhost` on a trusted network. Both copies should use the same world settings.
-2. Look for **SKY CONNECTED**, then **2 PILOTS** as the clients exchange positions. Fly forward in one tab and look from the other. Pilots start together and are hidden within two metres of your camera. Flying into another pilot or a local boid gives a clear bump, with a dusty burst and a muffled thud. A harpoon hit on another pilot or boid knocks them with about half that bump force, then the harpoon releases immediately.
+2. Look for **SKY CONNECTED**, then **2 PILOTS** as the clients exchange positions. Fly forward in one tab and look from the other. Pilots start together and are hidden within two metres of your camera. Flying into another pilot or a local boid gives a clear bump, with a bright neon-green burst and a muffled thud. A harpoon hit on another pilot or boid knocks them with about half that bump force, then the harpoon releases immediately.
 3. Edit the client and reload. It rejoins automatically. The relay is independent of the machine serving the client.
 
 Settings → **Public sky** uses the world seed to pick the room. The default is `0 0 0`. To override saved settings on any device, share the client URL with `?server=public&seed=0+0+0` (or use another matching seed). Settings → **Solo flight** disconnects and remembers that choice. Use `?server=` for a solo link. Saved solo and custom server choices from earlier versions are respected.
