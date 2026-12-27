@@ -21,6 +21,14 @@ test('player bump force grows with closing speed and stays capped', () => {
   assert.equal(slow, collision.DEFAULTS.minBump);
   assert.ok(cruise > slow);
   assert.equal(slam, collision.DEFAULTS.maxBump);
+  assert.ok(collision.bumpTravel(slow) > 5);
+  assert.ok(collision.DEFAULTS.shove >= 2);
+});
+
+test('a bump shoves the flyer along the contact normal', () => {
+  const shoved = collision.shovePoint({ x: 0, y: 10, z: 0 }, { x: -1, y: 0, z: 0 }, 2.6);
+  assert.equal(shoved.x, -2.6);
+  assert.equal(shoved.y, 10);
 });
 
 test('harpoon knock is half a player-on-player bump', () => {

@@ -106,14 +106,15 @@
     const length = Math.hypot(dir.x, dir.y, dir.z);
     if (length < 0.2 || length > 4) return null;
     const force = Number(state.force);
-    if (!Number.isFinite(force) || force <= 0 || force > 40) return null;
+    if (!Number.isFinite(force) || force <= 0 || force > 60) return null;
     const seq = Number(state.seq);
     if (!Number.isInteger(seq) || seq < 0 || seq > 1e9) return null;
     return {
       kind: 'knock',
       dir: { x: dir.x / length, y: dir.y / length, z: dir.z / length },
       force,
-      seq
+      seq,
+      cause: state.cause === 'bump' ? 'bump' : 'harpoon'
     };
   }
 
