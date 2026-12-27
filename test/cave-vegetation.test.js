@@ -35,6 +35,7 @@ test('ground plants sit on the terrain and stay inside their chunk', () => {
       assert.ok(plant.height >= 9);
     } else {
       assert.ok(Math.abs(plant.y - surfaceHeight(plant.x, plant.z)) < 1.2);
+      if (plant.kind === 'tree') assert.ok(plant.height >= 28);
     }
   }
 });
