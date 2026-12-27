@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
-const { settings, seedFromInput, cleanPose, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS } = require('../multiplayer');
+const { settings, seedFromInput, cleanPose, cleanKnock, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS } = require('../multiplayer');
 
 const pose = { position: { x: 10, y: 75, z: 120 }, rotation: { x: 5, y: 90, z: 0 } };
 
@@ -53,13 +53,24 @@ test('only finite, bounded pose coordinates survive forwarding', () => {
   assert.deepEqual(cleanPose({ ...pose, name: '<bad>' }), pose);
 });
 
+test('harpoon knocks keep a unit direction and a bounded force', () => {
+  const knock = { kind: 'knock', dir: { x: 0, y: 0, z: -2 }, force: 7.5, seq: 3 };
+  assert.deepEqual(cleanKnock(knock), { kind: 'knock', dir: { x: 0, y: 0, z: -1 }, force: 7.5, seq: 3 });
+  assert.equal(cleanKnock({ ...knock, force: 0 }), null);
+  assert.equal(cleanKnock({ ...knock, force: 80 }), null);
+  assert.equal(cleanKnock({ ...knock, dir: { x: 0, y: 0, z: 0 } }), null);
+  assert.equal(cleanKnock({ ...knock, seq: 1.5 }), null);
+  assert.equal(cleanKnock(pose), null);
+});
+
 function pilot(t, seed) {
   const events = new EventEmitter();
   const relay = joinPublicSky(seed, {
     online: () => events.emit('online'),
     offline: () => events.emit('offline'),
     move: (id, state) => events.emit('move', id, state),
-    leave: (id) => events.emit('leave', id)
+    leave: (id) => events.emit('leave', id),
+    knock: (id, state) => events.emit('knock', id, state)
   });
   t.after(() => relay.disconnect());
   return { relay, events };
@@ -103,6 +114,15 @@ test('public room snapshots, validation, departures and reconnection', { timeout
   ws.receive({ ...message, from: self.slug });
   ws.receive({ ...message, payload: { position: {} } });
   ws.receive(message);
+  const knocks = [];
+  events.on('knock', (...args) => knocks.push(args));
+  const knock = { kind: 'knock', dir: { x: 1, y: 0, z: 0 }, force: 6, seq: 1 };
+  relay.knock(peer.slug, knock);
+  assert.deepEqual(ws.sent.at(-1).to, ['pilot']);
+  assert.deepEqual(ws.sent.at(-1).payload, knock);
+  ws.receive({ kind: 'message', from: peer.slug, payload: knock });
+  ws.receive({ kind: 'message', from: peer.slug, payload: { ...knock, force: 99 } });
+  assert.deepEqual(knocks, [[peer.slug, knock]]);
   const left = once(events, 'leave');
   ws.receive({ type: 'peer:leave', peer });
   assert.deepEqual(await left, [peer.slug]);

@@ -1,6 +1,6 @@
 const http = require('node:http');
 const { Server } = require('socket.io');
-const { cleanPose } = require('../multiplayer');
+const { cleanPose, cleanKnock } = require('../multiplayer');
 
 function createServer() {
   const server = http.createServer((request, response) => {
@@ -18,6 +18,13 @@ function createServer() {
       if (!cleanState) return;
       players.set(socket.id, cleanState);
       socket.broadcast.emit('player-moved', { id: socket.id, ...cleanState });
+    });
+
+    socket.on('knock', (state) => {
+      const hit = cleanKnock(state);
+      const target = state && state.to;
+      if (!hit || typeof target !== 'string' || target === socket.id || !io.sockets.sockets.has(target)) return;
+      io.to(target).emit('knock', { id: socket.id, ...hit });
     });
 
     socket.on('disconnect', () => {

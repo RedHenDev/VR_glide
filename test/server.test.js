@@ -27,6 +27,11 @@ test('relays player movement, existing players, and departures', async (context)
   first.emit('move', state);
   assert.deepEqual(await moved, { id: first.id, ...state });
 
+  const knock = { kind: 'knock', dir: { x: 0, y: 1, z: 0 }, force: 5, seq: 2 };
+  const knocked = once(second, 'knock');
+  first.emit('knock', { to: second.id, ...knock });
+  assert.deepEqual(await knocked, { id: first.id, ...knock });
+
   const players = once(third, 'players');
   third.connect();
   assert.deepEqual(await players, { [first.id]: state });

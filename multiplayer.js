@@ -99,8 +99,26 @@
     return pose;
   }
 
+  function cleanKnock(state) {
+    if (!state || state.kind !== 'knock') return null;
+    const dir = state.dir;
+    if (!dir || !['x', 'y', 'z'].every((axis) => Number.isFinite(dir[axis]) && Math.abs(dir[axis]) <= 4)) return null;
+    const length = Math.hypot(dir.x, dir.y, dir.z);
+    if (length < 0.2 || length > 4) return null;
+    const force = Number(state.force);
+    if (!Number.isFinite(force) || force <= 0 || force > 40) return null;
+    const seq = Number(state.seq);
+    if (!Number.isInteger(seq) || seq < 0 || seq > 1e9) return null;
+    return {
+      kind: 'knock',
+      dir: { x: dir.x / length, y: dir.y / length, z: dir.z / length },
+      force,
+      seq
+    };
+  }
+
   // Open Rooms v1: https://open-rooms.dev/docs#websocket-protocol
-  function joinPublicSky(seed, { online, offline, move, leave }) {
+  function joinPublicSky(seed, { online, offline, move, leave, knock }) {
     const url = `wss://relay.open-rooms.dev/rooms/redhendev-vr-glide-v1-${seed >>> 0}`;
     const peers = new Set();
     let ws, retry, heartbeat, lastPose;
@@ -108,11 +126,16 @@
     let sequence = 0;
     let connected = false;
 
-    function send(to = '*') {
-      if (!connected || !peers.size || !lastPose || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4096) return;
+    function sendPayload(payload, to = '*') {
+      if (!connected || !peers.size || !payload || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4096) return;
       ws.send(JSON.stringify({
-        v: 1, kind: 'message', id: String(++sequence), to, encrypted: false, payload: lastPose
+        v: 1, kind: 'message', id: String(++sequence), to, encrypted: false, payload
       }));
+    }
+
+    function send(to = '*') {
+      if (!lastPose) return;
+      sendPayload(lastPose, to);
     }
 
     function open() {
@@ -144,7 +167,12 @@
           leave(frame.peer.slug);
         } else if (frame?.kind === 'message' && peers.has(frame.from)) {
           const pose = cleanPose(frame.payload);
-          if (pose) move(frame.from, pose);
+          if (pose) {
+            move(frame.from, pose);
+            return;
+          }
+          const hit = cleanKnock(frame.payload);
+          if (hit && knock) knock(frame.from, hit);
         }
       };
       ws.onclose = () => {
@@ -160,6 +188,11 @@
     open();
     return {
       move(pose) { lastPose = pose; send(); },
+      knock(to, payload) {
+        const hit = cleanKnock(payload);
+        if (!hit || typeof to !== 'string' || !to) return;
+        sendPayload(hit, [to]);
+      },
       disconnect() {
         clearTimeout(retry);
         clearInterval(heartbeat);
@@ -169,5 +202,5 @@
     };
   }
 
-  return { settings, seedFromInput, cleanPose, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS };
+  return { settings, seedFromInput, cleanPose, cleanKnock, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS };
 });
