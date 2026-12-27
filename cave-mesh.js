@@ -2,6 +2,7 @@ const { marchingCubes } = require('isosurface');
 const { config, createField, surfaceHeight, rockAt, mossAt, landmarkArchAt, naturalArchAt, spireKnotAt } = require('./cave-field');
 const { strandCount, strandAt, knotStrandAt, knotStrandEnd, knotStrandRadius } = require('./formation-field');
 const { caveFormations } = require('./cave-formations');
+const { vegetationScatter } = require('./cave-vegetation');
 const { weldVertices } = require('./geometry-utils');
 
 function buildChunk(origin, size, cells, edits = [], includeDecorations = true, coarseInterior = false) {
@@ -11,6 +12,7 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
   const extent = size * (cells + 1) / cells;
   const stride = cells + 1;
   const samples = new Float64Array(stride * stride * stride);
+  const vegetation = includeDecorations && !coarseInterior && vegetationScatter(origin, size, cells, field, samples);
   for (let z = 0; z < stride; z++) {
     for (let x = 0; x < stride; x++) {
       const worldX = origin[0] + x * size / cells;
@@ -22,6 +24,7 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
           samples[x + stride * (y + stride * z)] = field.sample(worldX, origin[1] + y * size / cells, worldZ, ground, column);
         }
       }
+      if (vegetation) vegetation.scatter(x, z, ground, column);
     }
   }
   if (coarseInterior) {
@@ -56,7 +59,7 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
   }, [origin, origin.map((value) => value + extent)]);
   const { positions, indices } = weldVertices(mesh, origin);
   const rocks = [];
-  if (!includeDecorations) return { positions, indices, rocks };
+  if (!includeDecorations) return { positions, indices, rocks, plants: [] };
   const scatter = (spacing, create) => {
     const firstX = Math.floor(origin[0] / spacing);
     const lastX = Math.floor((origin[0] + size) / spacing);
@@ -78,7 +81,7 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
   scatter(config.rockSpacing, rockAt);
   scatter(config.mossSpacing, mossAt);
   rocks.push(...caveFormations(positions, indices, origin, field));
-  return { positions, indices, rocks };
+  return { positions, indices, rocks, plants: vegetation ? vegetation.plants : [] };
 }
 
 function buildHorizon(center, size) {

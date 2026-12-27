@@ -130,8 +130,9 @@ AFRAME.registerComponent('cave-world', {
     this.worker = new Worker(new URL('cave-worker.bundle.js', document.baseURI));
     this.worker.onmessage = (event) => this.receiveChunk(event.data);
     this.worker.onerror = () => { this.failed = true; this.loading.hidden = false; this.loading.textContent = 'WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.'; };
+    this.plantsDirty = false;
     if (window.GlideVegetation) {
-      this.vegetation = GlideVegetation.createVegetation(THREE, this.el.object3D, (x, z) => GlideCaveField.surfaceHeight(x, z));
+      this.vegetation = GlideVegetation.createVegetation(THREE, this.el.object3D);
     }
   },
 
@@ -141,6 +142,7 @@ AFRAME.registerComponent('cave-world', {
     if (this.coverageDirty) this.updateHorizonCoverage();
     if (this.rocksDirty) this.updateRocks();
     else if (this.rockFadesDirty) this.updateRockFades();
+    if (this.plantsDirty) this.updatePlants();
     if (time - this.lastCheck < 400) return;
     this.lastCheck = time;
     const renderer = this.el.sceneEl.renderer;
@@ -204,11 +206,13 @@ AFRAME.registerComponent('cave-world', {
         if (active && (!chunk.active || (chunk.transition && chunk.transition.retire))) {
           chunk.active = true;
           if (chunk.rocks.length) this.rocksDirty = true;
+          if (chunk.plants && chunk.plants.length) this.plantsDirty = true;
           if (chunk.mesh) chunk.mesh.visible = true;
           this.fadeChunk(key, chunk, 1, false);
         } else if (!active && chunk.active) {
           chunk.active = false;
           if (chunk.rocks.length) this.rocksDirty = true;
+          if (chunk.plants && chunk.plants.length) this.plantsDirty = true;
           if (this.ready) this.fadeChunk(key, chunk, 0, false);
           else {
             if (chunk.mesh) chunk.mesh.visible = false;
@@ -309,10 +313,11 @@ AFRAME.registerComponent('cave-world', {
       const mesh = this.createChunkMesh(data, origin);
       const active = GlideStreaming.visible(data.key.split(',').map(Number), this.center, this.config);
       if (mesh) mesh.visible = active;
-      const chunk = { mesh, proxy: this.proxies.get(data.key) || null, rocks: data.rocks, active, revision: data.revision, opacity: !active || (this.ready && !previous) ? 0 : 1 };
+      const chunk = { mesh, proxy: this.proxies.get(data.key) || null, rocks: data.rocks, plants: data.plants || [], active, revision: data.revision, opacity: !active || (this.ready && !previous) ? 0 : 1 };
       this.chunks.set(data.key, chunk);
       this.coverageDirty = true;
       if (chunk.rocks.length && active) this.rocksDirty = true;
+      if (chunk.plants.length && active) this.plantsDirty = true;
       if (active && chunk.opacity === 0) this.fadeChunk(data.key, chunk, 1, false);
       this.updateReady();
     }
@@ -628,6 +633,7 @@ AFRAME.registerComponent('cave-world', {
         chunk.transition = null;
         this.coverageDirty = true;
         if (chunk.rocks.length && transition.target === 0) this.rocksDirty = true;
+        if (chunk.plants && chunk.plants.length && transition.target === 0) this.plantsDirty = true;
         this.transitions.delete(key);
       }
     }
@@ -643,6 +649,7 @@ AFRAME.registerComponent('cave-world', {
     if (chunk.proxy) this.removeProxy(key, chunk.proxy);
     if (chunk.fadeMaterials) chunk.fadeMaterials.forEach((material) => material.dispose());
     if (chunk.rocks.length) this.rocksDirty = true;
+    if (chunk.plants && chunk.plants.length) this.plantsDirty = true;
     if (this.chunks.get(key) === chunk) this.chunks.delete(key);
     if (clearRevision) this.revisions.delete(key);
   },
@@ -696,5 +703,20 @@ AFRAME.registerComponent('cave-world', {
     this.rockVariants.forEach((g) => g.dispose());
     this.rocks.forEach((m) => m.dispose());
     this.rockMaterial.dispose();
+    if (this.vegetation) this.vegetation.dispose();
+  },
+
+  updatePlants() {
+    if (!this.vegetation) {
+      this.plantsDirty = false;
+      return;
+    }
+    const plants = [];
+    for (const chunk of this.chunks.values()) {
+      if (!chunk.active && !chunk.transition) continue;
+      if (chunk.plants) plants.push(...chunk.plants);
+    }
+    this.vegetation.setPlants(plants);
+    this.plantsDirty = false;
   }
 });

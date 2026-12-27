@@ -327,5 +327,5 @@
     WORLD_CONFIG.seed = value | 0;
   }
 
-  return { config: WORLD_CONFIG, setSeed, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
+  return { config: WORLD_CONFIG, setSeed, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });

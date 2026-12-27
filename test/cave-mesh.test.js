@@ -62,6 +62,7 @@ test('cave fallback is deterministic, undecorated and joins detailed neighbors',
     const first = buildChunk(origin, 96, cells, edits, false, true);
     assert.deepEqual(first, buildChunk(origin, 96, cells, edits, false, true));
     assert.equal(first.rocks.length, 0);
+    assert.equal(first.plants.length, 0);
     for (let axis = 0; axis < 3; axis++) {
       const neighbor = origin.slice();
       neighbor[axis] += 96;
