@@ -522,13 +522,38 @@ a-scene {
   display: grid;
   place-items: center;
   z-index: 20;
-  background: #b7d9d4;
-  color: #173b38;
+  background: #06101c;
+  color: #eef6ff;
   text-shadow: none;
   font-size: 10px;
   font-weight: 700;
+  letter-spacing: 1.4px;
   white-space: nowrap;
   pointer-events: auto;
+}
+.world-loading-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.world-loading-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.world-loading-label {
+  margin: 0;
+  color: #eef6ff;
+  text-shadow: 0 1px 12px rgba(6, 16, 28, 0.85);
+}
+.world-loading-hex {
+  width: min(264px, 58vw);
+  height: min(264px, 58vw);
 }
 .world-loading[hidden] {
   display: none;

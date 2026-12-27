@@ -12,6 +12,7 @@
   <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script defer src="loading-graphic.js"></script>
   <script defer src="formation-field.js"></script>
   <script defer src="world-materials.js"></script>
   <script defer src="world-atmosphere.js"></script>
@@ -159,7 +160,13 @@
         </div>
       </div>
     </div>
-    <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
+    <div id="world-loading" class="world-loading" role="status">
+      <canvas class="world-loading-canvas" aria-hidden="true"></canvas>
+      <div class="world-loading-stage">
+        <p class="world-loading-label">SHAPING THE LANDSCAPE</p>
+        <div class="world-loading-hex" aria-hidden="true"></div>
+      </div>
+    </div>
     <div class="minimap-screen" id="minimap-screen" hidden>
       <canvas id="minimap-canvas" width="640" height="480"></canvas>
       <div class="minimap-overlay">
