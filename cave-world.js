@@ -121,8 +121,6 @@ AFRAME.registerComponent('cave-world', {
       const mesh = new THREE.InstancedMesh(geometry, this.rockMaterial, this.config.maxVisibleRocks);
       mesh.count = 0;
       mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.el.object3D.add(mesh);
       return mesh;
@@ -163,7 +161,7 @@ AFRAME.registerComponent('cave-world', {
     if (this.vegetation) this.vegetation.update(time);
     const positionNow = this.rig.object3D.position;
     if (this.sky && this.sky.update) this.sky.update(time);
-    if (this.atmosphereFx) this.atmosphereFx.update(time, positionNow, this.underground || 0, this.el.sceneEl);
+    if (this.atmosphereFx) this.atmosphereFx.update(time, positionNow, this.underground || 0, this.el.sceneEl, GlideCaveField);
     this.updateTransitions();
     if (this.coverageDirty) this.updateHorizonCoverage();
     if (this.rocksDirty) this.updateRocks();
@@ -316,8 +314,6 @@ AFRAME.registerComponent('cave-world', {
         geometry.computeBoundingSphere();
         this.horizon = new THREE.Mesh(geometry, this.horizonMaterial);
         this.horizon.position.set(...data.origin);
-        this.horizon.castShadow = false;
-        this.horizon.receiveShadow = false;
         this.el.object3D.add(this.horizon);
         this.horizonKey = data.key;
         this.horizonCenter = horizonCenter;
@@ -364,8 +360,6 @@ AFRAME.registerComponent('cave-world', {
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.position.set(...origin);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     this.el.object3D.add(mesh);
     return mesh;
   },
