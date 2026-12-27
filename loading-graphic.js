@@ -321,6 +321,13 @@
     heartbeat,
     landscapeHeight,
     setMessage,
-    mount
+    mount,
+    NIGHT_SKY: Object.freeze({
+      background: '#06101c',
+      star: '#ffffff',
+      shooterHead: 'rgba(255,255,255,0.95)',
+      shooterTail: 'rgba(120,180,255,0)',
+      shooterTailRgb: Object.freeze([120, 180, 255])
+    })
   };
 });

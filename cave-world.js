@@ -28,13 +28,18 @@ AFRAME.registerComponent('cave-world', {
       else if (this.loading) this.loading.textContent = text;
     };
     this.rig = document.querySelector('#rig');
+    this.night = window.glideNight !== false;
     this.sky = GlideAtmosphere.createSky(THREE);
+    this.sky.setNight(this.night);
     this.rig.object3D.add(this.sky.mesh);
     this.caveLighting = GlideLighting.createCaveLighting(THREE);
     this.el.object3D.add(this.caveLighting.group);
+    this.atmosphereFx = GlideLighting.createAtmosphereFx(THREE, this.el.object3D);
+    this.atmosphereFx.setNight(this.night);
     this.lamp = document.querySelector('#cave-light');
     this.skyLight = document.querySelector('#sky-light');
     this.sunLight = document.querySelector('#sun-light');
+    this.fillLight = document.querySelector('#fill-light');
     this.geologyTexture = GlideMaterials.createRockTexture(THREE);
     this.geologyUniform = { value: this.geologyTexture };
     this.geologyRemap = { value: new THREE.Vector2(1, 0) };
@@ -82,8 +87,9 @@ AFRAME.registerComponent('cave-world', {
       shader.vertexShader = 'varying vec3 horizonWorldPosition;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nhorizonWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = 'uniform sampler2D coverageMap; uniform vec3 coverageCenter; uniform float chunkSize; uniform float coverageWidth; uniform float coverageHeight; uniform float coverageActive; varying vec3 horizonWorldPosition;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (coverageActive < 0.5) return;\nvec3 coverageCell = floor(horizonWorldPosition / chunkSize) - coverageCenter + vec3((coverageWidth - 1.0) * 0.5, (coverageHeight - 1.0) * 0.5, (coverageWidth - 1.0) * 0.5);\nif (coverageCell.x >= 0.0 && coverageCell.x < coverageWidth && coverageCell.y >= 0.0 && coverageCell.y < coverageHeight && coverageCell.z >= 0.0 && coverageCell.z < coverageWidth) {\n  vec2 coverageUV = vec2((coverageCell.x + 0.5) / coverageWidth, (coverageCell.z + coverageCell.y * coverageWidth + 0.5) / (coverageWidth * coverageHeight));\n  float fadeThreshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n  if (fadeThreshold < texture2D(coverageMap, coverageUV).r) discard;\n}');
     };
-    this.skyColor = new THREE.Color(0x6ec9c4);
-    this.caveColor = new THREE.Color(0x1d343c);
+    const startLook = GlideLighting.lookFor(this.night);
+    this.skyColor = new THREE.Color(startLook.sky);
+    this.caveColor = new THREE.Color(startLook.cave);
     this.atmosphere = new THREE.Color();
     this.rockColor = new THREE.Color(0x7a7a78);
     this.grassColor = new THREE.Color(0x526e4a);
@@ -115,6 +121,8 @@ AFRAME.registerComponent('cave-world', {
       const mesh = new THREE.InstancedMesh(geometry, this.rockMaterial, this.config.maxVisibleRocks);
       mesh.count = 0;
       mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.el.object3D.add(mesh);
       return mesh;
@@ -140,8 +148,22 @@ AFRAME.registerComponent('cave-world', {
     }
   },
 
+  setNight(enabled) {
+    this.night = Boolean(enabled);
+    window.glideNight = this.night;
+    if (this.sky && this.sky.setNight) this.sky.setNight(this.night);
+    if (this.atmosphereFx) this.atmosphereFx.setNight(this.night);
+    const look = GlideLighting.lookFor(this.night);
+    this.skyColor.setHex(look.sky);
+    this.caveColor.setHex(look.cave);
+    this.lastCheck = 0;
+  },
+
   tick(time) {
     if (this.vegetation) this.vegetation.update(time);
+    const positionNow = this.rig.object3D.position;
+    if (this.sky && this.sky.update) this.sky.update(time);
+    if (this.atmosphereFx) this.atmosphereFx.update(time, positionNow, this.underground || 0, this.el.sceneEl);
     this.updateTransitions();
     if (this.coverageDirty) this.updateHorizonCoverage();
     if (this.rocksDirty) this.updateRocks();
@@ -173,15 +195,17 @@ AFRAME.registerComponent('cave-world', {
     const dazzle = emerging * emerging * 1.6;
     this.sky.setUnderground(caveDark);
     this.caveLighting.update(position, underground, GlideCaveField);
+    const look = GlideLighting.lookFor(this.night);
     this.lamp.setAttribute('light', 'intensity', 0.1 + 0.9 * caveDark);
-    this.skyLight.setAttribute('light', 'intensity', (0.8 - 0.6 * caveDark) + dazzle * 0.8);
-    this.sunLight.setAttribute('light', 'intensity', (0.85 - 0.75 * caveDark) + dazzle * 1.2);
+    this.skyLight.setAttribute('light', 'intensity', (look.hemiIntensity - look.hemiIntensity * 0.7 * caveDark) + dazzle * 0.55);
+    this.sunLight.setAttribute('light', 'intensity', (look.keyIntensity - look.keyIntensity * 0.82 * caveDark) + dazzle * 0.9);
+    if (this.fillLight) this.fillLight.setAttribute('light', 'intensity', look.fillIntensity * (1 - 0.75 * caveDark));
     this.atmosphere.copy(this.skyColor).lerp(this.caveColor, caveDark);
     const scene = this.el.sceneEl.object3D;
     if (scene.background && scene.background.isColor) scene.background.copy(this.atmosphere);
     if (scene.fog) {
       scene.fog.color.copy(this.atmosphere);
-      scene.fog.density = THREE.MathUtils.lerp(0.0015, 0.018, caveDark);
+      scene.fog.density = THREE.MathUtils.lerp(look.fogDensity, 0.018, caveDark);
     }
     const center = [position.x, position.y, position.z].map((value) => Math.floor(value / this.size));
     const centerKey = center.join(',');
@@ -292,6 +316,8 @@ AFRAME.registerComponent('cave-world', {
         geometry.computeBoundingSphere();
         this.horizon = new THREE.Mesh(geometry, this.horizonMaterial);
         this.horizon.position.set(...data.origin);
+        this.horizon.castShadow = false;
+        this.horizon.receiveShadow = false;
         this.el.object3D.add(this.horizon);
         this.horizonKey = data.key;
         this.horizonCenter = horizonCenter;
@@ -338,6 +364,8 @@ AFRAME.registerComponent('cave-world', {
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.position.set(...origin);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     this.el.object3D.add(mesh);
     return mesh;
   },
@@ -684,6 +712,7 @@ AFRAME.registerComponent('cave-world', {
     this.sky.dispose();
     this.el.object3D.remove(this.caveLighting.group);
     this.caveLighting.dispose();
+    if (this.atmosphereFx) this.atmosphereFx.dispose();
     this.horizonMaterial.dispose();
     this.coverageTexture.dispose();
     this.rockVariants.forEach((g) => g.dispose());

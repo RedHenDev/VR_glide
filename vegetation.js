@@ -277,6 +277,8 @@
     const mesh = new THREE.InstancedMesh(geometry, material, cap);
     mesh.count = 0;
     mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(mesh);
     return mesh;
