@@ -83,7 +83,12 @@ currently, so we can keep this. Also need better sense of
 how long to gaze before selection happens -- a little horizontal
 bar I think to visually show 1.5s should be enough of a duration
 unless you can find research showing better general preference
-from users.
+from users. DONE
+
+0 Refine VR ui. Buttons beside map (map itself looks great in
+VR). Progress-selection bar will be more visible if at top of
+menu and not bottom (also, can anchor this to head, not rig,
+ since helpful to always see no matter orientation).
 
 0 Use of 2D vegetation to create areas of dense mangrove and
 or jungle. Use shaders as far as possible to keep performant.
