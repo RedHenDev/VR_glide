@@ -357,6 +357,10 @@ a-scene {
   letter-spacing: 1.5px;
   opacity: 0.8;
 }
+#minimap-coords {
+  letter-spacing: 0.8px;
+  color: #c8ec58;
+}
 .minimap-name {
   display: flex;
   flex-direction: column;
