@@ -88,7 +88,7 @@ from users. DONE
 0 Refine VR ui. Buttons beside map (map itself looks great in
 VR). Progress-selection bar will be more visible if at top of
 menu and not bottom (also, can anchor this to head, not rig,
- since helpful to always see no matter orientation).
+ since helpful to always see no matter orientation). DONE
 
 0 Use of 2D vegetation to create areas of dense mangrove and
 or jungle. Use shaders as far as possible to keep performant.
