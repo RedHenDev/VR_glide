@@ -422,7 +422,7 @@ function spawnBumpBurst(point, tint) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const material = new THREE.PointsMaterial({
-    color: tint || '#d7c4a3',
+    color: tint || '#39ff14',
     size: 0.42,
     transparent: true,
     opacity: 0.78,
@@ -463,7 +463,7 @@ function updateBumpBursts(seconds) {
 
 function playBumpFx(point, kind) {
   playVrSound(kind === 'harpoon' ? 'harpoonBump' : 'playerBump');
-  spawnBumpBurst(point, kind === 'harpoon' ? '#c9b48a' : '#d8c7a6');
+  spawnBumpBurst(point, '#39ff14');
 }
 
 function receiveKnock(id, state) {
