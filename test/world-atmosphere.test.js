@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createSkyPixels, createNightSkyPixels, createNightStars, NIGHT_SKY } = require('../world-atmosphere');
+const { createSkyPixels, createNightSkyPixels, createNightStars, spawnShooter, shooterPoint, NIGHT_SKY } = require('../world-atmosphere');
 
 test('procedural sky is deterministic and contains cloud variation', () => {
   const first = createSkyPixels(64, 32);
@@ -16,9 +16,25 @@ test('night sky is jet black and stars are pin-prick points', () => {
   const stars = createNightStars(200);
   assert.deepEqual(stars, createNightStars(200));
   assert.equal(stars.length, 200);
-  assert.ok(stars.filter((star) => !star.glow).every((star) => star.size < 2.2));
+  assert.ok(stars.filter((star) => !star.glow).every((star) => star.size < 3.2 && star.brightness >= 0.78));
   assert.ok(stars.some((star) => star.glow));
   assert.ok(stars.filter((star) => star.glow).every((star) => star.size > 5));
+});
+
+test('shooting stars can appear in every heading, including the default north view', () => {
+  const yaws = new Set();
+  let sawNorth = false;
+  let sawSouth = false;
+  for (let i = 0; i < 80; i++) {
+    const shot = spawnShooter();
+    yaws.add(Math.round(shot.yaw * 10));
+    const point = shooterPoint(shot, 100, 0);
+    if (point[2] < -20) sawNorth = true;
+    if (point[2] > 20) sawSouth = true;
+  }
+  assert.ok(yaws.size > 20);
+  assert.equal(sawNorth, true);
+  assert.equal(sawSouth, true);
 });
 
 test('procedural sky wraps without a visible horizontal seam', () => {
