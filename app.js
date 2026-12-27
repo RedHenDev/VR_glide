@@ -594,14 +594,6 @@ function fireHarpoon(world, sampleTerrain) {
   dir.set(0, 0, -1).applyQuaternion(harpoonDirQuat);
   const hit = raycastHarpoon(eye, dir, field, chunks, vrConfig.harpoonRange || 1000);
   if (hit) {
-    harpoonState.active = true;
-    harpoonState.target.copy(hit.point);
-    harpoonState.stalledTime = 0;
-    harpoonState.lastDistance = hit.distance;
-    harpoonState.pilotId = hit.pilotId || null;
-    harpoonState.boid = hit.boid || null;
-    verticalVelocity = 0;
-    document.body.classList.add('in-flight');
     playVrSound('harpoonHit');
     if ((hit.kind === 'pilot' || hit.kind === 'boid') && window.GlidePlayerCollision) {
       const force = GlidePlayerCollision.harpoonForce();
@@ -618,8 +610,17 @@ function fireHarpoon(world, sampleTerrain) {
         knockBoid(hit.boid, { x: dir.x, y: dir.y, z: dir.z }, force);
       }
       playBumpFx(hit.point, 'harpoon');
+      detachHarpoon();
       showVrNotice(`HARPOON TAGGED (${Math.round(hit.distance)}M)`);
     } else {
+      harpoonState.active = true;
+      harpoonState.target.copy(hit.point);
+      harpoonState.stalledTime = 0;
+      harpoonState.lastDistance = hit.distance;
+      harpoonState.pilotId = null;
+      harpoonState.boid = null;
+      verticalVelocity = 0;
+      document.body.classList.add('in-flight');
       showVrNotice(`HARPOON LOCKED (${Math.round(hit.distance)}M)`);
     }
   } else {
