@@ -4,6 +4,7 @@ const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
 const pilots = document.querySelector('#pilots');
 const thrustButton = document.querySelector('#thrust-button');
+const harpoonButton = document.querySelector('#harpoon-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
@@ -293,6 +294,7 @@ async function loadVrConfig() {
     syncGazeDwell();
     if (window.GlideVrAudio) GlideVrAudio.configure(vrConfig);
     if (typeof applyVrPalette === 'function') applyVrPalette();
+    if (typeof updateControls === 'function') updateControls();
   } catch (e) { /* keep defaults */ }
 }
 syncGazeDwell();
@@ -363,6 +365,12 @@ function updateControls() {
     : (thrust ? 'THRUST' : 'HOLD TO THRUST');
   const hint = thrustButton.querySelector('kbd');
   if (hint) hint.textContent = constant ? 'W' : 'W / ↑';
+  if (harpoonButton) {
+    const inVr = scene.is('vr-mode');
+    harpoonButton.hidden = inVr;
+    harpoonButton.disabled = inVr || !gravityOn;
+    harpoonButton.title = gravityOn ? 'Fire harpoon' : 'Harpoon needs gravity';
+  }
   paintDesktopMenu();
 }
 
@@ -412,6 +420,11 @@ thrustButton.addEventListener('pointerdown', (e) => {
 thrustButton.addEventListener('pointerup', () => { if (!desktopConstantMode()) setManualThrust(false); });
 thrustButton.addEventListener('pointerleave', () => { if (!desktopConstantMode()) setManualThrust(false); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
+harpoonButton?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  if (scene.is('vr-mode')) return;
+  fireHarpoon();
+});
 document.querySelector('#desktop-menu-open')?.addEventListener('click', () => toggleDesktopMenu());
 document.querySelector('#desktop-menu')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeDesktopMenu();
@@ -666,6 +679,7 @@ scene.addEventListener('enter-vr', () => {
   closeVrMenu();
   closeDesktopMenu();
   releaseMouseLook();
+  updateControls();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
@@ -674,6 +688,7 @@ scene.addEventListener('exit-vr', () => {
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
   if (vrDwellHud) vrDwellHud.setAttribute('visible', false);
+  updateControls();
 });
 
 function removePilots() {
@@ -1826,7 +1841,7 @@ function vrMenuAction(choice) {
     rollController.setMode('harpoon');
     playVrSound('modeHarpoon');
     showVrNotice(gravityOn
-      ? (scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE FIRES)')
+      ? (scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE OR HARPOON BUTTON)')
       : 'LOCOMOTION: HARPOON (NEEDS GRAVITY)');
   } else if (choice === 'gravity') {
     gravityOn = !gravityOn;
@@ -1973,13 +1988,14 @@ function updateVrMenu(delta) {
 }
 
 applyVrPalette();
+updateControls();
 
 window.glideVr = {
   config: vrConfig,
   mode: () => rollController.mode(),
   setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
   gravity: () => gravityOn,
-  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); },
+  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); updateControls(); },
   quickGaze: () => quickGaze,
   setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); }
 };

@@ -468,6 +468,10 @@ a-scene {
 .secondary-control.active {
   background: #ed765a;
 }
+.secondary-control:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .reset-button {
   width: 52px;
   height: 52px;
@@ -688,6 +692,7 @@ dialog label {
   }
   .flight-controls {
     gap: 5px;
+    flex-wrap: wrap;
   }
   .primary-control,
   .secondary-control,
