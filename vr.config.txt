@@ -41,6 +41,8 @@ gravityAccel = 18
 maxFallSpeed = 36
 # Movement speed in m/s while walking under gravity
 gravityMoveSpeed = 16
+# Upward jump speed in m/s for non-VR walking (Shift or the JUMP button)
+jumpSpeed = 8.5
 
 [gaze]
 # Starting quick-gaze state: off (normalDwellMs) or on (quickDwellMs)

@@ -5,6 +5,7 @@ const camera = document.querySelector('#camera');
 const pilots = document.querySelector('#pilots');
 const thrustButton = document.querySelector('#thrust-button');
 const harpoonButton = document.querySelector('#harpoon-button');
+const jumpButton = document.querySelector('#jump-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
 const serverInput = document.querySelector('#server-url');
@@ -116,6 +117,7 @@ let quickGaze = Boolean(vrConfig.defaultQuickGaze);
 let nightOn = true;
 window.glideNight = true;
 let verticalVelocity = 0;
+let grounded = false;
 let wasHarpoonCharging = false;
 const harpoonState = {
   active: false,
@@ -381,7 +383,69 @@ function updateControls() {
     harpoonButton.disabled = inVr || !gravityOn;
     harpoonButton.title = gravityOn ? 'Fire harpoon' : 'Harpoon needs gravity';
   }
+  refreshJumpButton();
   paintDesktopMenu();
+}
+
+function jumpReady() {
+  return GlideFlightControls.canJump({
+    vr: scene.is('vr-mode'),
+    gravityOn,
+    grounded,
+    harpoonActive: harpoonState.active
+  });
+}
+
+function refreshJumpButton() {
+  if (!jumpButton) return;
+  const inVr = scene.is('vr-mode');
+  const ready = jumpReady();
+  jumpButton.hidden = inVr;
+  jumpButton.disabled = inVr || !ready;
+  jumpButton.title = ready ? 'Jump' : (gravityOn ? 'Jump when grounded' : 'Jump needs gravity');
+}
+
+function tryJump() {
+  const result = GlideFlightControls.applyJump({
+    vr: scene.is('vr-mode'),
+    gravityOn,
+    grounded,
+    harpoonActive: harpoonState.active,
+    verticalVelocity,
+    jumpSpeed: vrConfig.jumpSpeed
+  });
+  if (!result.jumped) return false;
+  verticalVelocity = result.verticalVelocity;
+  grounded = result.grounded;
+  document.body.classList.add('in-flight');
+  refreshJumpButton();
+  return true;
+}
+
+function refreshGrounded(loop, pyramid) {
+  const wasGrounded = grounded;
+  if (!gravityOn || harpoonState.active || scene.is('vr-mode') || verticalVelocity > 0.2) {
+    grounded = false;
+  } else {
+    scene.camera.getWorldPosition(loop.headPosition);
+    const start = { x: loop.headPosition.x, y: loop.headPosition.y, z: loop.headPosition.z };
+    const probeDrop = GlideFlightControls.GROUND_PROBE;
+    let endY = start.y - probeDrop;
+    const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(start);
+    if (!ignoreTerrain) {
+      const motion = GlideCollision.move(start, { x: 0, y: -probeDrop, z: 0 }, loop.sampleWorld, loop.collisionOptions);
+      endY = motion.position.y;
+    }
+    if (pyramid) {
+      const constrained = GlidePyramidSpace.constrain(
+        { x: start.x, y: endY, z: start.z },
+        { from: rig.object3D.position }
+      );
+      endY = constrained.position.y;
+    }
+    grounded = GlideFlightControls.groundedAfterProbe(start.y, endY, probeDrop, GlideFlightControls.GROUND_SLACK);
+  }
+  if (grounded !== wasGrounded) refreshJumpButton();
 }
 
 function setManualThrust(on) {
@@ -405,6 +469,7 @@ function action(name) {
     rig.object3D.position.set(0, 75, 120);
     speed = 0;
     verticalVelocity = 0;
+    grounded = false;
     thrust = false;
     reverse = false;
     strafe = 0;
@@ -435,6 +500,10 @@ harpoonButton?.addEventListener('pointerdown', (event) => {
   if (scene.is('vr-mode')) return;
   fireHarpoon();
 });
+jumpButton?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  tryJump();
+});
 document.querySelector('#desktop-menu-open')?.addEventListener('click', () => toggleDesktopMenu());
 document.querySelector('#desktop-menu')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeDesktopMenu();
@@ -449,6 +518,11 @@ document.addEventListener('keydown', (event) => {
     if (gravityOn) fireHarpoon();
     else if (desktopConstantMode()) toggleConstantThrust();
     else setManualThrust(true);
+    return;
+  }
+  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+    event.preventDefault();
+    tryJump();
     return;
   }
   if (event.code === 'KeyW' || event.code === 'ArrowUp') {
@@ -1105,6 +1179,7 @@ AFRAME.registerComponent('flight-loop', {
         if (gravityOn && constrained.position.y > beforeY + 0.005 && verticalVelocity < 0) verticalVelocity = 0;
       }
     }
+    refreshGrounded(this, pyramid);
     if (harpoonState.active) {
       rig.object3D.updateMatrixWorld();
       scene.camera.getWorldPosition(this.headPosition);
@@ -1858,6 +1933,7 @@ function vrMenuAction(choice) {
   } else if (choice === 'gravity') {
     gravityOn = !gravityOn;
     verticalVelocity = 0;
+    grounded = false;
     if (!gravityOn) detachHarpoon();
     playVrSound(gravityOn ? 'gravityOn' : 'gravityOff');
     showVrNotice(gravityOn ? 'GRAVITY ON' : 'GRAVITY OFF');
@@ -2011,7 +2087,7 @@ window.glideVr = {
   mode: () => rollController.mode(),
   setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
   gravity: () => gravityOn,
-  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); updateControls(); },
+  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; grounded = false; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); updateControls(); },
   quickGaze: () => quickGaze,
   setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); },
   night: () => nightOn,

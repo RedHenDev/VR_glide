@@ -473,6 +473,9 @@ a-scene {
   opacity: 0.45;
   cursor: default;
 }
+#jump-button {
+  padding: 0 12px;
+}
 .reset-button {
   width: 52px;
   height: 52px;

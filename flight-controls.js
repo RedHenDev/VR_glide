@@ -251,5 +251,41 @@
     };
   }
 
-  return { HEAD_ROLL, orientation, sideRoll, leftRollThrust, createRollController };
+  const DEFAULT_JUMP_SPEED = 8.5;
+  const GROUND_PROBE = 0.25;
+  const GROUND_SLACK = 0.06;
+
+  function canJump(state) {
+    if (!state) return false;
+    return !state.vr && Boolean(state.gravityOn) && Boolean(state.grounded) && !state.harpoonActive;
+  }
+
+  function applyJump(state) {
+    const jumpSpeed = state && Number.isFinite(state.jumpSpeed) ? state.jumpSpeed : DEFAULT_JUMP_SPEED;
+    const verticalVelocity = state && Number.isFinite(state.verticalVelocity) ? state.verticalVelocity : 0;
+    if (!canJump(state)) {
+      return { jumped: false, verticalVelocity, grounded: Boolean(state && state.grounded) };
+    }
+    return { jumped: true, verticalVelocity: jumpSpeed, grounded: false };
+  }
+
+  function groundedAfterProbe(startY, endY, probeDrop, slack) {
+    const drop = Number.isFinite(probeDrop) ? probeDrop : GROUND_PROBE;
+    const margin = Number.isFinite(slack) ? slack : GROUND_SLACK;
+    return Number.isFinite(startY) && Number.isFinite(endY) && endY > startY - drop + margin;
+  }
+
+  return {
+    HEAD_ROLL,
+    orientation,
+    sideRoll,
+    leftRollThrust,
+    createRollController,
+    DEFAULT_JUMP_SPEED,
+    GROUND_PROBE,
+    GROUND_SLACK,
+    canJump,
+    applyJump,
+    groundedAfterProbe
+  };
 });
