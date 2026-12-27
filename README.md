@@ -48,7 +48,7 @@ Pyramid chambers are modelled in `scripts/pyramid/`, then path-traced in Blender
 
 The stone scans are [Medieval Wall 01](https://polyhaven.com/a/medieval_wall_01) from Poly Haven, and Marble006, Marble014, Marble015, and Marble016 from ambientCG, all CC0. The inscriptions are set in Cinzel, from the Google Fonts library under the SIL Open Font License.
 
-The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Flight collides and slides against the procedural terrain; decorative rocks and crystals are not collision objects. Performance and VR comfort still need testing on physical mobile devices.
+The cave component exposes `applyEdit({ mode: 'carve' | 'fill', x, y, z, radius })` for future deformation features. Edits currently affect only the local client, are not saved, and are not synchronized between pilots. Flight collides and slides against the procedural terrain and the scattered rocks, cave formations, and crystals, using the same density-field clearance and slide. Moss clumps stay decorative. Performance and VR comfort still need testing on physical mobile devices.
 
 The field, formation geometry, mesher, worker, materials, atmosphere, lighting, and A-Frame component are separate modules. After changing the field, formations, or mesher, run `npm run build` to regenerate the checked-in worker bundle. The bundled marching-cubes implementation is from `isosurface`; its license is in `ISOSURFACE-LICENSE.txt`.
 
@@ -80,7 +80,7 @@ Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and re
 - `caveEntranceChance` controls entrance frequency from 0 to 1; `landmarkSpacing` controls the spacing of major landmarks.
 - `cellsPerChunk` controls near-mesh resolution. `visibleChunkRadius`, `prefetchChunkRadius`, `retainChunkRadius`, their vertical counterparts, `prefetchAheadChunks`, `chunkFadeMilliseconds`, and `horizonChunkRadius` control streaming. Keep visible < prefetch < retain, and keep the horizon larger than the prefetch radius. Higher values increase memory and generation costs.
 - `maxPixelRatio` caps non-immersive rendering density for high-DPI devices. Immersive VR rendering remains under the browser's control.
-- `collisionRadius` controls the pilot's terrain-clearance radius in metres.
+- `collisionRadius` controls the pilot's clearance radius in metres for terrain and rocks.
 
 The prefetch and fade system reduces visible loading during ordinary flight, but startup may take longer and rapid teleports or devices that cannot generate terrain quickly enough may still expose loading transitions. The distant surface and temporary cave meshes are approximations; cave openings and small details resolve as detailed chunks arrive. Frame timing and memory use need verification on the target headset.
 
