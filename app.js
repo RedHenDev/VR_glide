@@ -381,14 +381,12 @@ scene.addEventListener('enter-vr', () => {
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
-  window.glideMap?.close();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
   if (gaze) gaze.setAttribute('visible', false);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
-  window.glideMap?.close();
 });
 
 function removePilots() {
@@ -658,7 +656,7 @@ AFRAME.registerComponent('flight-loop', {
     let thrustLevel = thrust ? 1 : 0;
     if (scene.is('vr-mode')) {
       rollController.update(this.quaternion);
-      if (rollController.takeToggleChange()) toggleVrMenu();
+      if (rollController.takeToggleChange()) toggleVrMenu(this.quaternion);
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
@@ -748,7 +746,7 @@ AFRAME.registerComponent('flight-loop', {
       if (constrained.collided) this.collided = true;
     }
     crossTunnelGate(this.gateFrom, rig.object3D.position);
-    updateVrMenu(Math.min(delta, 50));
+    updateVrMenu(delta);
     updateVrMap();
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
@@ -1176,27 +1174,39 @@ function createBoidSchool() {
 }
 falconStackReady.then(createBoidSchool).catch(() => notify('FALCON SPRITES UNAVAILABLE'));
 
+const vrMenuAnchor = document.querySelector('#vr-menu-anchor');
 const vrMenu = document.querySelector('#vr-menu');
+const vrItems = [...vrMenu.querySelectorAll('.vr-menu-item')];
+const vrLabels = [...vrMenu.querySelectorAll('.vr-menu-label')];
+const vrMenuRay = new THREE.Raycaster();
 const vrDwellBar = document.querySelector('#vr-dwell-bar');
-let vrMenuOpen = false;
-let vrMenuDwell = { id: null, held: 0 };
-const VR_DWELL_MS = 1500;
+const vrMenuDwell = GlidePyramidAim.createDwell();
 
 function closeVrMenu() {
-  vrMenuOpen = false;
-  vrMenuDwell = { id: null, held: 0 };
-  if (vrMenu) {
-    vrMenu.setAttribute('visible', false);
-    vrMenu.setAttribute('position', '0 -0.02 -0.95');
-  }
-  if (vrDwellBar) vrDwellBar.setAttribute('scale', '0.001 1 1');
+  window.glideMap?.close();
+  vrMenuAnchor.setAttribute('visible', false);
+  GlidePyramidAim.stepDwell(vrMenuDwell, null, 0, false);
+  vrDwellBar.object3D.scale.x = 0;
+  gaze.object3D.position.z = -1;
 }
 
-function toggleVrMenu() {
-  vrMenuOpen = !vrMenuOpen;
-  vrMenuDwell = { id: null, held: 0 };
-  if (vrMenu) vrMenu.setAttribute('visible', vrMenuOpen);
-  notify(vrMenuOpen ? 'MENU OPEN — HOLD GAZE TO CHOOSE' : 'MENU CLOSED');
+function toggleVrMenu(view) {
+  if (vrMenuAnchor.object3D.visible) {
+    closeVrMenu();
+    notify('MENU CLOSED');
+    return;
+  }
+  // Capture eye position and heading in rig space once. Flight carries the
+  // panel along, but the opening roll and subsequent head turns don't.
+  const anchor = vrMenuAnchor.object3D;
+  scene.camera.getWorldPosition(anchor.position);
+  rig.object3D.worldToLocal(anchor.position);
+  rig.object3D.getWorldQuaternion(anchor.quaternion).invert().multiply(view);
+  anchor.rotation.reorder('YXZ');
+  anchor.rotation.z = 0;
+  vrMenuAnchor.setAttribute('visible', true);
+  gaze.object3D.position.z = -0.8; // Keep the cursor in front of the buttons.
+  notify('MENU OPEN — HOLD GAZE TO CHOOSE');
 }
 
 function vrMenuAction(choice) {
@@ -1212,10 +1222,7 @@ function vrMenuAction(choice) {
     rollController.setConstant(!rollController.constantOn());
     showVrToggleFeedback(rollController.constantOn());
   }
-  if (choice === 'close') {
-    map?.close();
-    closeVrMenu();
-  }
+  if (choice === 'close') closeVrMenu();
 }
 
 function updateVrMap() {
@@ -1226,52 +1233,33 @@ function updateVrMap() {
 }
 
 function updateVrMenu(delta) {
-  if (!vrMenuOpen || !scene.is('vr-mode') || !vrMenu) return;
-  const items = [...vrMenu.querySelectorAll('.vr-menu-item')];
-  const labels = [...vrMenu.querySelectorAll('.vr-menu-label')];
+  if (!vrMenuAnchor.object3D.visible || !scene.is('vr-mode')) return;
   const mapOpen = window.glideMap && !document.querySelector('#minimap-screen').hidden;
   const actions = mapOpen
     ? ['prev', 'next', 'follow', 'rename', 'close']
     : window.glideMap?.following()
       ? ['map', 'thrust', 'release', 'rename', 'close']
       : ['map', 'thrust', 'reset', 'rename', 'close'];
-  vrMenu.setAttribute('position', mapOpen ? '0 -0.42 -0.95' : '0 -0.02 -0.95');
+  // Start the cursor in the gap between MAP and THRUST.
+  vrMenu.object3D.position.y = mapOpen ? -0.42 : -0.1;
   const titles = { map: 'MAP', prev: 'PREV', next: 'NEXT', follow: 'FOLLOW', release: 'RELEASE', reset: 'RESET', rename: 'NEW NAME', thrust: rollController.constantOn() ? 'THRUST OFF' : 'THRUST ON', close: 'CLOSE' };
-  items.forEach((item, i) => {
-    const action = actions[i] || '';
-    item.dataset.action = action;
-    item.setAttribute('visible', Boolean(action));
-    if (labels[i]) {
-      labels[i].setAttribute('visible', Boolean(action));
-      if (action) labels[i].setAttribute('value', titles[action]);
-    }
+  vrItems.forEach((item, i) => {
+    item.dataset.action = actions[i];
+    const title = titles[actions[i]];
+    if (vrLabels[i].getAttribute('value') !== title) vrLabels[i].setAttribute('value', title);
   });
-  const cameraEl = document.querySelector('#camera');
-  const origin = new THREE.Vector3();
-  const direction = new THREE.Vector3(0, 0, -1);
-  cameraEl.object3D.getWorldPosition(origin);
-  cameraEl.object3D.getWorldDirection(direction);
-  direction.multiplyScalar(-1);
-  let hover = null;
-  items.forEach((item) => {
-    if (!item.dataset.action || item.getAttribute('visible') === false) return;
-    const pos = new THREE.Vector3();
-    item.object3D.getWorldPosition(pos);
-    const toItem = pos.clone().sub(origin);
-    const dist = toItem.length();
-    if (dist < 0.2) return;
-    toItem.normalize();
-    if (direction.dot(toItem) > 0.985) hover = item.dataset.action;
+
+  // Intersect the actual buttons: adjacent rows overlapped in the old gaze cone.
+  scene.camera.getWorldPosition(vrMenuRay.ray.origin);
+  scene.camera.getWorldDirection(vrMenuRay.ray.direction);
+  vrMenu.object3D.updateWorldMatrix(true, true);
+  const hit = vrItems.find((item) => {
+    const mesh = item.getObject3D('mesh');
+    return mesh && vrMenuRay.intersectObject(mesh, false).length;
   });
-  if (hover !== vrMenuDwell.id) vrMenuDwell = { id: hover, held: 0 };
-  if (hover) vrMenuDwell.held += delta;
-  const progress = hover ? Math.min(1, vrMenuDwell.held / VR_DWELL_MS) : 0;
-  if (vrDwellBar) {
-    vrDwellBar.setAttribute('scale', `${Math.max(0.001, progress)} 1 1`);
-    vrDwellBar.setAttribute('position', `${-0.35 + 0.35 * progress} -0.44 0.02`);
-  }
-  if (hover && progress >= 1) {
-    vrMenuAction(hover);
-    vrMenuDwell = { id: null, held: 0 };
-  }
+  const hover = hit?.dataset.action;
+  const { progress, fired } = GlidePyramidAim.stepDwell(vrMenuDwell, hover, Math.min(delta, 100), true);
+  vrDwellBar.object3D.scale.x = progress;
+  vrDwellBar.object3D.position.x = -0.35 + 0.35 * progress;
+  if (fired) vrMenuAction(hover);
 }
