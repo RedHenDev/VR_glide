@@ -51,22 +51,21 @@ function vegetationScatter(origin, size, cells, field, samples) {
     const y = edge(i, a, b);
     if (Math.abs(y - ground) > 1) return;
 
-    // World-space noise joins groves across chunk boundaries, leaving clearings
-    // and a lighter scattering of undergrowth outside the forest.
+    // World-space noise joins groves across chunk boundaries and leaves clearings.
     const forest = noise(x / 85 + 17, z / 85 + 9) + 0.35 * noise(x / 31, z / 31);
-    if (random > 0.055 + 0.105 * forest) return;
-    const tree = forest > 0.18 && random < Math.min(0.046, forest * 0.07);
+    if (forest < 0.24 || random >= Math.min(0.02, forest * 0.032)) return;
     const dx = surfaceHeight(x + 3, z) - surfaceHeight(x - 3, z);
     const dz = surfaceHeight(x, z + 3) - surfaceHeight(x, z - 3);
-    if (Math.hypot(dx, dz) > (tree ? 4.8 : 8)) return;
-    const height = tree ? 28 + scale * 22 : 3.4 + scale * 5.2;
+    if (Math.hypot(dx, dz) > 4.4) return;
+    const height = 58 + scale * 38;
     if (column.landmark || column.natural || column.knot || field.edits.length) {
       for (let d = 2; d < height; d += 4) {
         if (field.sample(x, y + d, z, ground, column) > 0) return;
       }
     }
-    const width = height * (tree ? 0.5 + shade * 0.12 : 1.2);
-    plants.push({ kind: tree ? 'tree' : 'shrub', x, y, z, height, width, rotation, shade });
+    const width = height * (0.92 + shade * 0.22);
+    const variant = Math.floor(hash(x + 911, z - 277) * 6);
+    plants.push({ kind: 'tree', x, y, z, height, width, rotation, shade, variant });
   }
 
   return { plants, scatter };
