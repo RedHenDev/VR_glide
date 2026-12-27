@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { HEAD_ROLL, orientation, leftRollThrust, createRollController } = require('../flight-controls');
+const { HEAD_ROLL, orientation, leftRollThrust, createRollController, canJump, applyJump, groundedAfterProbe } = require('../flight-controls');
 
 function roll(degrees) {
   const angle = degrees * Math.PI / 360;
@@ -156,6 +156,30 @@ test('configured roll sides can swap menu and locomotion', () => {
   assert.equal(controller.takeMenuToggle(), 1);
   controller.update(roll(-16));
   assert.ok(controller.thrustLevel() > 0);
+});
+
+test('non-VR jump is allowed only while gravity is on and the flyer is grounded', () => {
+  assert.equal(canJump({ vr: false, gravityOn: true, grounded: true, harpoonActive: false }), true);
+  assert.equal(canJump({ vr: true, gravityOn: true, grounded: true, harpoonActive: false }), false);
+  assert.equal(canJump({ vr: false, gravityOn: false, grounded: true, harpoonActive: false }), false);
+  assert.equal(canJump({ vr: false, gravityOn: true, grounded: false, harpoonActive: false }), false);
+  assert.equal(canJump({ vr: false, gravityOn: true, grounded: true, harpoonActive: true }), false);
+
+  const jumped = applyJump({ vr: false, gravityOn: true, grounded: true, harpoonActive: false, verticalVelocity: 0, jumpSpeed: 8.5 });
+  assert.equal(jumped.jumped, true);
+  assert.equal(jumped.verticalVelocity, 8.5);
+  assert.equal(jumped.grounded, false);
+
+  const blocked = applyJump({ vr: false, gravityOn: true, grounded: false, harpoonActive: false, verticalVelocity: -4 });
+  assert.equal(blocked.jumped, false);
+  assert.equal(blocked.verticalVelocity, -4);
+  assert.equal(blocked.grounded, false);
+});
+
+test('ground probe treats a blocked downward step as standing on the ground', () => {
+  assert.equal(groundedAfterProbe(10, 10, 0.25, 0.06), true);
+  assert.equal(groundedAfterProbe(10, 9.75, 0.25, 0.06), false);
+  assert.equal(groundedAfterProbe(10, 9.82, 0.25, 0.06), true);
 });
 
 test('near-vertical views ignore roll triggers', () => {
