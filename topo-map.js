@@ -101,5 +101,28 @@
     return `X ${formatAxis(x)}   Y ${formatAxis(y)}   Z ${formatAxis(z)}`;
   }
 
-  return { sampleGrid, contourSegments, contourLevels, formatLocation };
+  function mapRange(baseRange, from, to, pad = 1.28) {
+    if (!from || !to) return baseRange;
+    const span = Math.hypot(to.x - from.x, to.z - from.z) * pad;
+    return Math.max(baseRange, span);
+  }
+
+  function separation(a, b) {
+    return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  }
+
+  function headingTo(from, to) {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    if (Math.hypot(dx, dz) < 1e-6) return 0;
+    return (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  }
+
+  function formatLink(distance, heading) {
+    const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
+    const degrees = String(Math.round(heading) % 360).padStart(3, '0');
+    return `${Math.round(distance)} M   HDG ${compass} ${degrees}°`;
+  }
+
+  return { sampleGrid, contourSegments, contourLevels, formatLocation, mapRange, separation, headingTo, formatLink };
 });

@@ -361,6 +361,10 @@ a-scene {
   letter-spacing: 0.8px;
   color: #c8ec58;
 }
+#minimap-link {
+  letter-spacing: 0.8px;
+  color: #39ff14;
+}
 .minimap-name {
   display: flex;
   flex-direction: column;
