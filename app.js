@@ -128,6 +128,7 @@ const harpoonScratchA = new THREE.Vector3();
 const harpoonScratchB = new THREE.Vector3();
 const harpoonScratchC = new THREE.Vector3();
 const harpoonScratchD = new THREE.Vector3();
+const harpoonDirQuat = new THREE.Quaternion();
 
 function ensureHarpoonVisual() {
   if (harpoonVisual) return harpoonVisual;
@@ -358,10 +359,62 @@ function detachHarpoon() {
   if (harpoonVisual) harpoonVisual.visible = false;
 }
 
+function fireHarpoon(world, sampleTerrain) {
+  const field = sampleTerrain || scene.components['flight-loop']?.sampleTerrain;
+  const chunks = world || document.querySelector('#world').components['cave-world'];
+  if (!field) return;
+  playVrSound('harpoonFire');
+  const eye = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  scene.camera.getWorldPosition(eye);
+  scene.camera.getWorldQuaternion(harpoonDirQuat);
+  dir.set(0, 0, -1).applyQuaternion(harpoonDirQuat);
+  const hit = raycastHarpoon(eye, dir, field, chunks, vrConfig.harpoonRange || 1000);
+  if (hit) {
+    harpoonState.active = true;
+    harpoonState.target.copy(hit.point);
+    harpoonState.stalledTime = 0;
+    harpoonState.lastDistance = hit.distance;
+    verticalVelocity = 0;
+    document.body.classList.add('in-flight');
+    playVrSound('harpoonHit');
+    showVrNotice(`HARPOON LOCKED (${Math.round(hit.distance)}M)`);
+  } else {
+    playVrSound('harpoonMiss');
+    showVrNotice('HARPOON OUT OF RANGE');
+  }
+}
+
+function desktopConstantMode() {
+  return !scene.is('vr-mode') && rollController.mode() === 'constant';
+}
+
 function updateControls() {
+  const constant = desktopConstantMode();
   thrustButton.classList.toggle('active', thrust);
   thrustButton.setAttribute('aria-pressed', String(thrust));
-  thrustButton.querySelector('span').textContent = thrust ? 'THRUST' : 'HOLD TO THRUST';
+  thrustButton.querySelector('span').textContent = constant
+    ? (thrust ? 'THRUST ON' : 'THRUST OFF')
+    : (thrust ? 'THRUST' : 'HOLD TO THRUST');
+  const hint = thrustButton.querySelector('kbd');
+  if (hint) hint.textContent = constant ? 'W' : 'W / ↑';
+  paintDesktopMenu();
+}
+
+function setManualThrust(on) {
+  if (desktopConstantMode()) return;
+  thrust = Boolean(on);
+  if (thrust) document.body.classList.add('in-flight');
+  updateControls();
+}
+
+function toggleConstantThrust() {
+  thrust = !thrust;
+  rollController.setConstant(thrust);
+  if (thrust) document.body.classList.add('in-flight');
+  playVrSound(thrust ? 'thrustOn' : 'thrustOff');
+  notify(thrust ? 'CONSTANT THRUST ON' : 'CONSTANT THRUST OFF');
+  updateControls();
 }
 
 function action(name) {
@@ -374,6 +427,7 @@ function action(name) {
     strafe = 0;
     detachHarpoon();
     rollController.reset();
+    closeDesktopMenu();
     document.body.classList.remove('in-flight');
     notify('FLIGHT RESET');
   }
@@ -385,16 +439,38 @@ function action(name) {
   updateControls();
 }
 
-thrustButton.addEventListener('pointerdown', (e) => { e.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); });
-thrustButton.addEventListener('pointerup', () => { thrust = false; updateControls(); });
-thrustButton.addEventListener('pointerleave', () => { thrust = false; updateControls(); });
+thrustButton.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (desktopConstantMode()) toggleConstantThrust();
+  else setManualThrust(true);
+});
+thrustButton.addEventListener('pointerup', () => { if (!desktopConstantMode()) setManualThrust(false); });
+thrustButton.addEventListener('pointerleave', () => { if (!desktopConstantMode()) setManualThrust(false); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
+document.querySelector('#desktop-menu-open')?.addEventListener('click', () => toggleDesktopMenu());
+document.querySelector('#desktop-menu')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeDesktopMenu();
+  const button = event.target.closest('button[data-action]');
+  if (button) vrMenuAction(button.dataset.action);
+});
 document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (event.code === 'Space' || event.code === 'KeyW') { event.preventDefault(); thrust = true; document.body.classList.add('in-flight'); updateControls(); }
-  if (event.code === 'KeyS') { reverse = true; }
-  if (event.code === 'KeyA') { strafe = -1; }
-  if (event.code === 'KeyD') { strafe = 1; }
+  if (event.code === 'Escape' && desktopMenuOpen()) { closeDesktopMenu(); return; }
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (gravityOn || rollController.mode() === 'harpoon') fireHarpoon();
+    else if (desktopConstantMode()) toggleConstantThrust();
+    else setManualThrust(true);
+    return;
+  }
+  if (event.code === 'KeyW' || event.code === 'ArrowUp') {
+    event.preventDefault();
+    if (desktopConstantMode()) toggleConstantThrust();
+    else setManualThrust(true);
+  }
+  if (event.code === 'KeyS' || event.code === 'ArrowDown') { reverse = true; }
+  if (event.code === 'KeyA' || event.code === 'ArrowLeft') { strafe = -1; }
+  if (event.code === 'KeyD' || event.code === 'ArrowRight') { strafe = 1; }
   if (event.code === 'KeyR') action('reset');
   if (event.code === 'KeyP') action('pyramid');
   if (event.code === 'KeyF') firePyramidRay();
@@ -402,10 +478,11 @@ document.addEventListener('keydown', (event) => {
   if (warps[event.code]) warpTo(warps[event.code]);
 });
 document.addEventListener('keyup', (event) => {
-  if (event.code === 'Space' || event.code === 'KeyW') { thrust = false; updateControls(); }
-  if (event.code === 'KeyS') { reverse = false; }
-  if (event.code === 'KeyA' && strafe < 0) strafe = 0;
-  if (event.code === 'KeyD' && strafe > 0) strafe = 0;
+  if (event.code === 'Space' && !gravityOn && rollController.mode() !== 'harpoon' && !desktopConstantMode()) setManualThrust(false);
+  if ((event.code === 'KeyW' || event.code === 'ArrowUp') && !desktopConstantMode()) setManualThrust(false);
+  if (event.code === 'KeyS' || event.code === 'ArrowDown') reverse = false;
+  if ((event.code === 'KeyA' || event.code === 'ArrowLeft') && strafe < 0) strafe = 0;
+  if ((event.code === 'KeyD' || event.code === 'ArrowRight') && strafe > 0) strafe = 0;
 });
 let pyramidPointer = null;
 document.querySelector('#scene').addEventListener('pointerdown', (event) => {
@@ -610,6 +687,7 @@ scene.addEventListener('enter-vr', () => {
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
+  closeDesktopMenu();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
@@ -884,7 +962,11 @@ AFRAME.registerComponent('flight-loop', {
     const pyramidRoom = pyramid ? GlidePyramidSpace.roomAt(rig.object3D.position) : 'exterior';
     const insidePyramid = pyramidRoom !== 'plaza' && pyramidRoom !== 'exterior';
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
-    let thrustLevel = thrust ? 1 : 0;
+    let thrustLevel = 0;
+    if (!scene.is('vr-mode')) {
+      if (rollController.mode() === 'constant') thrustLevel = thrust ? (vrConfig.constantThrust || 0.5) : 0;
+      else thrustLevel = thrust ? 1 : 0;
+    }
     if (scene.is('vr-mode')) {
       rollController.update(this.quaternion, Math.min(delta, 50), { skipLocomotion: isVrMenuOpen() });
       if (rollController.takeMenuToggle()) toggleVrMenu(this.quaternion);
@@ -894,24 +976,7 @@ AFRAME.registerComponent('flight-loop', {
       const charging = rollController.harpoonCharging();
       if (charging && !wasHarpoonCharging) playVrSound('harpoonCharge');
       wasHarpoonCharging = charging;
-      if (rollController.takeHarpoonFire()) {
-        playVrSound('harpoonFire');
-        scene.camera.getWorldPosition(this.headPosition);
-        const hit = raycastHarpoon(this.headPosition, this.direction, this.sampleTerrain, world, vrConfig.harpoonRange || 1000);
-        if (hit) {
-          harpoonState.active = true;
-          harpoonState.target.copy(hit.point);
-          harpoonState.stalledTime = 0;
-          harpoonState.lastDistance = hit.distance;
-          verticalVelocity = 0;
-          document.body.classList.add('in-flight');
-          playVrSound('harpoonHit');
-          showVrNotice(`HARPOON LOCKED (${Math.round(hit.distance)}M)`);
-        } else {
-          playVrSound('harpoonMiss');
-          showVrNotice('HARPOON OUT OF RANGE');
-        }
-      }
+      if (rollController.takeHarpoonFire()) fireHarpoon(world, this.sampleTerrain);
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
@@ -1670,6 +1735,49 @@ function paintVrMenuButtons() {
   });
 }
 
+function desktopMenuOpen() {
+  const menu = document.querySelector('#desktop-menu');
+  return Boolean(menu && !menu.hidden);
+}
+
+function paintDesktopMenu() {
+  const menu = document.querySelector('#desktop-menu');
+  if (!menu) return;
+  const mode = rollController.mode();
+  const subtitle = document.querySelector('#desktop-menu-subtitle');
+  if (subtitle) subtitle.textContent = `MODE: ${mode.toUpperCase()}  ·  GRAVITY: ${gravityOn ? 'ON' : 'OFF'}`;
+  const following = Boolean(window.glideMap && window.glideMap.following());
+  menu.querySelectorAll('button[data-action]').forEach((button) => {
+    const choice = button.dataset.action;
+    if (choice === 'release') button.hidden = !following;
+    if (choice === 'gravity') button.textContent = gravityOn ? 'GRAVITY: ON' : 'GRAVITY: OFF';
+    if (choice === 'quick-gaze') {
+      const gazeSec = (activeDwellMs() / 1000).toFixed(1).replace(/\.0$/, '');
+      button.textContent = quickGaze ? `GAZE: ${gazeSec}S (QUICK)` : `GAZE: ${gazeSec}S`;
+    }
+    button.classList.toggle('active', isActionActive(choice));
+  });
+}
+
+function closeDesktopMenu() {
+  const menu = document.querySelector('#desktop-menu');
+  if (menu) menu.hidden = true;
+}
+
+function toggleDesktopMenu() {
+  if (scene.is('vr-mode')) return;
+  const menu = document.querySelector('#desktop-menu');
+  if (!menu) return;
+  if (!menu.hidden) {
+    closeDesktopMenu();
+    playVrSound('menuClose');
+    return;
+  }
+  menu.hidden = false;
+  paintDesktopMenu();
+  playVrSound('menuOpen');
+}
+
 function closeVrMenu() {
   window.glideMap?.close();
   vrMenuAnchor.setAttribute('visible', false);
@@ -1718,11 +1826,11 @@ function vrMenuAction(choice) {
     rollController.setMode('constant');
     detachHarpoon();
     playVrSound('modeConstant');
-    showVrNotice('LOCOMOTION: CONSTANT (ROLL LEFT TO TOGGLE)');
+    showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: CONSTANT (ROLL LEFT TO TOGGLE)' : 'LOCOMOTION: CONSTANT (PRESS TO TOGGLE THRUST)');
   } else if (choice === 'mode-harpoon') {
     rollController.setMode('harpoon');
     playVrSound('modeHarpoon');
-    showVrNotice('LOCOMOTION: HARPOON (HOLD LEFT ROLL 1.5S)');
+    showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE FIRES WITH GRAVITY ON)');
   } else if (choice === 'gravity') {
     gravityOn = !gravityOn;
     verticalVelocity = 0;
@@ -1734,6 +1842,7 @@ function vrMenuAction(choice) {
     playVrSound(quickGaze ? 'quickGazeOn' : 'quickGazeOff');
     showVrNotice(quickGaze ? `QUICK GAZE ON (${activeDwellMs()}MS)` : `QUICK GAZE OFF (${activeDwellMs()}MS)`);
   } else if (choice === 'map') {
+    closeDesktopMenu();
     map?.open();
     playVrSound('select');
   } else if (choice === 'menu-back') {
@@ -1750,6 +1859,7 @@ function vrMenuAction(choice) {
   } else if (choice === 'follow') {
     map?.follow();
     closeVrMenu();
+    closeDesktopMenu();
     playVrSound('select');
   } else if (choice === 'release') {
     map?.release();
@@ -1765,9 +1875,16 @@ function vrMenuAction(choice) {
     showVrNotice(`YOU ARE ${localName.toUpperCase()}`);
   } else if (choice === 'close') {
     closeVrMenu();
+    closeDesktopMenu();
     playVrSound('menuClose');
   }
+  if (choice === 'mode-manual' || choice === 'mode-constant' || choice === 'mode-harpoon') {
+    thrust = false;
+    rollController.setConstant(false);
+  }
   paintVrMenuButtons();
+  paintDesktopMenu();
+  updateControls();
 }
 
 function updateVrMap() {

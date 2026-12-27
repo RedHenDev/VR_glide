@@ -32,7 +32,7 @@ test('default roll thresholds match the new manual, constant, harpoon, and menu 
   assert.equal(HEAD_ROLL.manualFullDeg, 30);
   assert.equal(HEAD_ROLL.constantTriggerDeg, 15);
   assert.equal(HEAD_ROLL.harpoonTriggerDeg, 15);
-  assert.equal(HEAD_ROLL.harpoonHoldMs, 1500);
+  assert.equal(HEAD_ROLL.harpoonHoldMs, 600);
   assert.equal(HEAD_ROLL.menuTriggerDeg, 30);
   assert.equal(HEAD_ROLL.menuResetDeg, 15);
 });
@@ -68,12 +68,12 @@ test('manual mode starts gently at 2 degrees and scales linearly to 30 degrees',
 
 test('manual mode charges the harpoon only after rolling past the full-thrust angle', () => {
   const controller = createRollController();
-  controller.update(roll(30), 1500);
+  controller.update(roll(30), 600);
   assert.equal(controller.takeHarpoonFire(), false);
   assert.equal(controller.harpoonProgress(), 0);
   assert.ok(Math.abs(controller.thrustLevel() - 1) < 1e-12);
 
-  controller.update(roll(32), 750);
+  controller.update(roll(32), 300);
   assert.equal(controller.takeHarpoonFire(), false);
   assert.ok(Math.abs(controller.harpoonProgress() - 0.5) < 1e-6);
   assert.equal(controller.thrustLevel(), 1);
@@ -81,12 +81,12 @@ test('manual mode charges the harpoon only after rolling past the full-thrust an
   controller.update(roll(28), 50);
   assert.equal(controller.harpoonProgress(), 0);
 
-  controller.update(roll(32), 1500);
+  controller.update(roll(32), 600);
   assert.equal(controller.takeHarpoonFire(), true);
-  controller.update(roll(32), 1500);
+  controller.update(roll(32), 600);
   assert.equal(controller.takeHarpoonFire(), false);
   controller.update(roll(20), 50);
-  controller.update(roll(32), 1500);
+  controller.update(roll(32), 600);
   assert.equal(controller.takeHarpoonFire(), true);
 });
 
@@ -122,18 +122,18 @@ test('constant mode toggles constant thrust with a 15-degree left roll', () => {
   assert.equal(controller.thrustLevel(), 0);
 });
 
-test('harpoon mode charges during a 15-degree left roll and fires at 1.5s', () => {
+test('harpoon mode charges during a 15-degree left roll and fires at 0.6s', () => {
   const controller = createRollController();
   controller.setMode('harpoon');
-  controller.update(roll(16), 750);
+  controller.update(roll(16), 300);
   assert.equal(controller.takeHarpoonFire(), false);
   assert.ok(Math.abs(controller.harpoonProgress() - 0.5) < 1e-6);
-  controller.update(roll(16), 750);
+  controller.update(roll(16), 300);
   assert.equal(controller.takeHarpoonFire(), true);
-  controller.update(roll(16), 1500);
+  controller.update(roll(16), 600);
   assert.equal(controller.takeHarpoonFire(), false);
   controller.update(roll(5), 50);
-  controller.update(roll(16), 1500);
+  controller.update(roll(16), 600);
   assert.equal(controller.takeHarpoonFire(), true);
 });
 

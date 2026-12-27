@@ -132,6 +132,24 @@
     <div class="aim-hint" id="aim-hint" aria-hidden="true"></div>
     <div class="portal-fade" id="portal-fade" aria-hidden="true"></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
+    <div id="desktop-menu" class="desktop-menu" hidden>
+      <div class="desktop-menu-panel">
+        <div class="desktop-menu-title">MENU</div>
+        <div class="desktop-menu-subtitle" id="desktop-menu-subtitle">MODE: MANUAL  ·  GRAVITY: ON</div>
+        <div class="desktop-menu-grid">
+          <button type="button" data-action="mode-manual">MANUAL</button>
+          <button type="button" data-action="mode-constant">CONSTANT</button>
+          <button type="button" data-action="mode-harpoon">HARPOON</button>
+          <button type="button" data-action="gravity">GRAVITY: ON</button>
+          <button type="button" data-action="quick-gaze">GAZE: 1.5S</button>
+          <button type="button" data-action="map">MAP</button>
+          <button type="button" data-action="rename">NEW NAME</button>
+          <button type="button" data-action="release" hidden>RELEASE</button>
+          <button type="button" data-action="reset">RESET</button>
+          <button type="button" data-action="close">CLOSE</button>
+        </div>
+      </div>
+    </div>
     <div id="world-loading" class="world-loading" role="status">SHAPING THE LANDSCAPE</div>
     <div class="minimap-screen" id="minimap-screen" hidden>
       <canvas id="minimap-canvas" width="640" height="480"></canvas>
@@ -159,8 +177,8 @@
       <div class="telemetry-item"><span>HEADING</span><strong id="heading">N <small>000°</small></strong></div>
     </aside>
     <footer class="flightbar">
-      <div class="flight-controls"><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / SPACE</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
-      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> SPACE TO FLY <b>·</b> CLICK OR F TO TAP <b>·</b> FLY INTO OPEN PORTALS <b>·</b> SEED 123 · TUNNEL GATE</span></div>
+      <div class="flight-controls"><button id="desktop-menu-open" class="secondary-control" type="button" title="Open menu">MENU</button><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / ↑</kbd></button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
+      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>DRAG TO LOOK <b>·</b> WASD / ARROWS TO MOVE <b>·</b> SPACE FIRES HARPOON WITH GRAVITY ON <b>·</b> MENU FOR MODES <b>·</b> SEED 123 · TUNNEL GATE</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
   </main>
@@ -182,7 +200,7 @@
       </div>
     </form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. In VR, roll right to open the menu and roll left for the active locomotion mode. Gravity starts on for walking. In manual mode, roll past 30° and hold to fire the harpoon. Defaults and angles can be customized in vr.config.txt.</p>
+    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. Desktop and mobile use MENU for modes, gravity, and map. Manual holds thrust with W, arrows, or the thrust button; constant toggles thrust with a press; Space fires the harpoon while gravity is on. In VR, roll right to open the menu and roll left for the active locomotion mode. Gravity starts on for walking. In manual mode, roll past 30° and hold to fire the harpoon. Defaults and angles can be customized in vr.config.txt.</p>
   </dialog>
 </body>
 </html>

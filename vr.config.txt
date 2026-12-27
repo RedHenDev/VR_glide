@@ -27,7 +27,7 @@ constantThrust = 0.5
 # Harpoon mode: hold roll past harpoonTriggerDeg for harpoonHoldMs to fire
 harpoonTriggerDeg = 15
 harpoonResetDeg = 8
-harpoonHoldMs = 1500
+harpoonHoldMs = 600
 harpoonRange = 1000
 harpoonSpeed = 68
 harpoonArrivalRadius = 3.5
