@@ -162,11 +162,12 @@
           return;
         }
 
+        const harpoonEnabled = !opts || opts.harpoonEnabled !== false;
         const locoRoll = sideRoll(roll, settings.locomotionRollSide);
         if (mode === 'manual') {
           leftThrust = leftRollThrust(locoRoll, settings);
           // Past the walk/flight cap, keep full thrust and charge the harpoon.
-          if (harpoonArmed && locoRoll > settings.manualFullDeg) {
+          if (harpoonEnabled && harpoonArmed && locoRoll > settings.manualFullDeg) {
             harpoonHoldMs += Math.max(0, dtMs || 0);
             const holdTarget = Math.max(1, settings.harpoonHoldMs);
             harpoonProgress = Math.min(1, harpoonHoldMs / holdTarget);
@@ -196,7 +197,7 @@
           }
         } else if (mode === 'harpoon') {
           leftThrust = 0;
-          if (harpoonArmed && locoRoll >= settings.harpoonTriggerDeg) {
+          if (harpoonEnabled && harpoonArmed && locoRoll >= settings.harpoonTriggerDeg) {
             harpoonHoldMs += Math.max(0, dtMs || 0);
             const holdTarget = Math.max(1, settings.harpoonHoldMs);
             harpoonProgress = Math.min(1, harpoonHoldMs / holdTarget);
