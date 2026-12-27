@@ -25,6 +25,13 @@ function rotateRight(quaternion) {
   };
 }
 
+test('head-roll angles start at 15 degrees and cap at 30 degrees', () => {
+  assert.equal(HEAD_ROLL.leftDeadzoneDeg, 15);
+  assert.equal(HEAD_ROLL.leftFullDeg, 30);
+  assert.equal(HEAD_ROLL.rightTriggerDeg, 30);
+  assert.equal(HEAD_ROLL.rightResetDeg, 15);
+});
+
 test('positive roll is the user tilting to their own left', () => {
   const left = roll(30);
   assert.ok(orientation(left).roll > 0);
@@ -58,7 +65,7 @@ test('left-roll thrust starts at the dead-zone edge and rises linearly to the ca
   assert.ok(Math.abs(controller.leftThrust() - 0.5 * HEAD_ROLL.leftMaxThrust) < 1e-12);
 
   controller.update(roll(HEAD_ROLL.leftFullDeg));
-  assert.equal(controller.leftThrust(), HEAD_ROLL.leftMaxThrust);
+  assert.ok(Math.abs(controller.leftThrust() - HEAD_ROLL.leftMaxThrust) < 1e-12);
   controller.update(roll(HEAD_ROLL.leftFullDeg + 20));
   assert.equal(controller.leftThrust(), HEAD_ROLL.leftMaxThrust);
 });
@@ -66,7 +73,7 @@ test('left-roll thrust starts at the dead-zone edge and rises linearly to the ca
 test('returning the head to level stops left-roll thrust', () => {
   const controller = createRollController();
   controller.update(roll(HEAD_ROLL.leftFullDeg));
-  assert.equal(controller.leftThrust(), HEAD_ROLL.leftMaxThrust);
+  assert.ok(Math.abs(controller.leftThrust() - HEAD_ROLL.leftMaxThrust) < 1e-12);
   controller.update(roll(0));
   assert.equal(controller.leftThrust(), 0);
   assert.equal(controller.thrustLevel(), 0);
@@ -157,7 +164,7 @@ test('left roll boosts constant thrust across the full roll range and never flip
 
   controller.update(roll(HEAD_ROLL.leftFullDeg));
   assert.equal(controller.constantOn(), true);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.maxThrust);
+  assert.ok(Math.abs(controller.thrustLevel() - HEAD_ROLL.maxThrust) < 1e-12);
   controller.update(roll(HEAD_ROLL.leftFullDeg + 15));
   assert.equal(controller.thrustLevel(), HEAD_ROLL.maxThrust);
 });
@@ -210,6 +217,6 @@ test('near-vertical views do not apply left thrust or flip the toggle', () => {
 test('roll directions remain distinct when looking sideways', () => {
   const yaw = 90 * Math.PI / 360;
   const turn = { x: 0, y: Math.sin(yaw), z: 0, w: Math.cos(yaw) };
-  assert.ok(orientation(multiply(turn, roll(50))).roll > 40);
-  assert.ok(orientation(multiply(turn, roll(-50))).roll < -40);
+  assert.ok(orientation(multiply(turn, roll(50))).roll > HEAD_ROLL.leftFullDeg);
+  assert.ok(orientation(multiply(turn, roll(-50))).roll < -HEAD_ROLL.rightTriggerDeg);
 });

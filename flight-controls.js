@@ -5,9 +5,9 @@
   // Positive roll raises the camera's right side, which is the user's own left in a headset.
   const HEAD_ROLL = {
     leftDeadzoneDeg: 15,
-    leftFullDeg: 40,
+    leftFullDeg: 30,
     leftMaxThrust: 1,
-    rightTriggerDeg: 40,
+    rightTriggerDeg: 30,
     rightResetDeg: 15,
     constantThrust: 0.5,
     maxThrust: 1,
