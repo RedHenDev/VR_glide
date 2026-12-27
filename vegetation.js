@@ -20,6 +20,8 @@
     d: [112, 80, 50],
     e: [142, 106, 68],
     f: [168, 128, 84],
+    g: [188, 152, 108],
+    h: [216, 186, 142],
     k: [38, 26, 18],
     m: [70, 78, 52]
   };
@@ -244,68 +246,52 @@
     return [u0, v0, u1, v1];
   }
 
-  function barkTexture(THREE, seed) {
-    const width = 256;
-    const height = 512;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    const image = ctx.createImageData(width, height);
-    const rand = rng(seed + 41);
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const groove = hash(Math.floor(x / 3) + seed, 1.7);
-        const grain = hash(x * 0.35 + seed, y * 0.08);
-        const fleck = hash(x * 1.9, y * 1.4 + seed);
-        let color = groove > 0.78 ? PALETTE.b : grain > 0.72 ? PALETTE.e : grain > 0.38 ? PALETTE.d : PALETTE.c;
-        if (fleck > 0.93) color = PALETTE.f;
-        if (fleck < 0.06) color = PALETTE.b;
-        const i = (x + y * width) * 4;
-        image.data[i] = color[0];
-        image.data[i + 1] = color[1];
-        image.data[i + 2] = color[2];
-        image.data[i + 3] = 255;
-      }
-    }
-    const knots = 7 + Math.floor(rand() * 4);
-    for (let n = 0; n < knots; n++) {
-      const cx = 12 + Math.floor(rand() * (width - 24));
-      const cy = 18 + Math.floor(rand() * (height - 36));
-      const rx = 3 + Math.floor(rand() * 4);
-      const ry = 5 + Math.floor(rand() * 6);
-      for (let y = -ry - 2; y <= ry + 2; y++) {
-        for (let x = -rx - 2; x <= rx + 2; x++) {
-          const nx = x / (rx + 0.4);
-          const ny = y / (ry + 0.4);
-          const d = nx * nx + ny * ny;
-          if (d > 1.35) continue;
-          const px = (cx + x + width) % width;
-          const py = Math.max(0, Math.min(height - 1, cy + y));
-          const i = (px + py * width) * 4;
-          const color = d < 0.55 ? PALETTE.k : d < 1 ? PALETTE.b : PALETTE.f;
-          image.data[i] = color[0];
-          image.data[i + 1] = color[1];
-          image.data[i + 2] = color[2];
-        }
-      }
-    }
-    ctx.putImageData(image, 0, 0);
-    const texture = canvasTexture(THREE, canvas);
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
+  function mixBark(a, b, t) {
+    const u = Math.max(0, Math.min(1, t));
+    return [
+      a[0] + (b[0] - a[0]) * u,
+      a[1] + (b[1] - a[1]) * u,
+      a[2] + (b[2] - a[2]) * u
+    ];
   }
 
-  function faceUv(face, x, y, z, corner) {
-    const px = x + corner[0];
-    const py = y + corner[1];
-    const pz = z + corner[2];
-    if (face.n[1] !== 0) return [px * 0.18, pz * 0.18];
-    if (face.n[0] !== 0) return [pz * 0.18, py * 0.11];
-    return [px * 0.18, py * 0.11];
+  function barkPixel(px, py, pz, knots, seed) {
+    const wander = Math.sin(py * 0.42 + seed * 0.01) * 1.15 + Math.sin(py * 0.17 - px * 0.55) * 0.7;
+    const grain = 0.5 + 0.5 * Math.sin((px + pz) * 2.4 + wander + Math.sin(py * 0.9 + pz) * 0.45);
+    let color = mixBark(PALETTE.c, PALETTE.e, grain);
+    if (grain > 0.62) color = mixBark(color, PALETTE.g, (grain - 0.62) / 0.38);
+    if (grain > 0.86) color = mixBark(color, PALETTE.h, (grain - 0.86) / 0.14);
+    if (grain < 0.3) color = mixBark(PALETTE.b, color, grain / 0.3);
+    for (const knot of knots) {
+      const dx = px - knot.x;
+      const dy = (py - knot.y) * 0.78;
+      const dz = pz - knot.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d > 2.2) continue;
+      const whorl = 0.5 + 0.5 * Math.sin(d * 8.2 - Math.atan2(dz, dx) * 1.6 + knot.y);
+      const fade = 1 - d / 2.2;
+      if (d < 0.42) color = mixBark(color, PALETTE.k, 0.9);
+      else color = mixBark(color, whorl > 0.52 ? PALETTE.h : PALETTE.d, 0.72 * fade);
+    }
+    return color;
+  }
+
+  function facePoint(corners, u, v) {
+    const bottom = [
+      corners[0][0] + (corners[1][0] - corners[0][0]) * u,
+      corners[0][1] + (corners[1][1] - corners[0][1]) * u,
+      corners[0][2] + (corners[1][2] - corners[0][2]) * u
+    ];
+    const top = [
+      corners[3][0] + (corners[2][0] - corners[3][0]) * u,
+      corners[3][1] + (corners[2][1] - corners[3][1]) * u,
+      corners[3][2] + (corners[2][2] - corners[3][2]) * u
+    ];
+    return [
+      bottom[0] + (top[0] - bottom[0]) * v,
+      bottom[1] + (top[1] - bottom[1]) * v,
+      bottom[2] + (top[2] - bottom[2]) * v
+    ];
   }
 
   function occupy(voxels, x, y, z) {
@@ -350,7 +336,19 @@
         if (step < 3) occupy(voxels, x + (Math.abs(x) > Math.abs(z) ? 0 : 1), y, z);
       }
     }
-    return { voxels, height, seed };
+    const knots = [];
+    const knotCount = 4 + Math.floor(rand() * 3);
+    for (let i = 0; i < knotCount; i++) {
+      const angle = (i / knotCount) * Math.PI * 2 + rand() * 0.8;
+      const y = 5 + Math.floor(rand() * (height - 10));
+      const radius = 2.2 + rand() * 0.8;
+      knots.push({
+        x: Math.round(Math.cos(angle) * radius),
+        y,
+        z: Math.round(Math.sin(angle) * radius)
+      });
+    }
+    return { voxels, height, knots, seed };
   }
 
   function trunkGeometry(THREE, seed) {
@@ -358,7 +356,6 @@
     const positions = [];
     const normals = [];
     const colors = [];
-    const uvs = [];
     const indices = [];
     const faces = [
       { n: [1, 0, 0], d: [1, 0, 0], c: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]] },
@@ -369,27 +366,45 @@
       { n: [0, 0, -1], d: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] }
     ];
     const voxel = 0.03;
+    const pixels = 6;
     for (const key of grown.voxels) {
       const [x, y, z] = key.split(',').map(Number);
       for (const face of faces) {
         if (filled(grown.voxels, x + face.d[0], y + face.d[1], z + face.d[2])) continue;
-        const base = positions.length / 3;
-        const shade = face.n[1] < 0 ? 0.78 : face.n[1] > 0 ? 1.04 : 0.94;
-        for (const corner of face.c) {
-          positions.push((x + corner[0] - 0.5) * voxel, (y + corner[1]) * voxel, (z + corner[2] - 0.5) * voxel);
-          normals.push(face.n[0], face.n[1], face.n[2]);
-          colors.push(shade, shade, shade);
-          const uv = faceUv(face, x, y, z, corner);
-          uvs.push(uv[0], uv[1]);
+        const shade = face.n[1] < 0 ? 0.74 : face.n[1] > 0 ? 1.06 : 0.94;
+        for (let iv = 0; iv < pixels; iv++) {
+          for (let iu = 0; iu < pixels; iu++) {
+            const u0 = iu / pixels;
+            const v0 = iv / pixels;
+            const u1 = (iu + 1) / pixels;
+            const v1 = (iv + 1) / pixels;
+            const corners = [
+              facePoint(face.c, u0, v0),
+              facePoint(face.c, u1, v0),
+              facePoint(face.c, u1, v1),
+              facePoint(face.c, u0, v1)
+            ];
+            const mid = facePoint(face.c, (u0 + u1) * 0.5, (v0 + v1) * 0.5);
+            const color = barkPixel(x + mid[0], y + mid[1], z + mid[2], grown.knots, grown.seed);
+            const base = positions.length / 3;
+            for (const corner of corners) {
+              positions.push((x + corner[0] - 0.5) * voxel, (y + corner[1]) * voxel, (z + corner[2] - 0.5) * voxel);
+              normals.push(face.n[0], face.n[1], face.n[2]);
+              colors.push(
+                Math.min(1, color[0] / 255 * shade),
+                Math.min(1, color[1] / 255 * shade),
+                Math.min(1, color[2] / 255 * shade)
+              );
+            }
+            indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          }
         }
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     geometry.userData.trunkTop = (grown.height + 1) * voxel;
     return geometry;
@@ -432,31 +447,30 @@
       const yaw = (i / branches) * Math.PI * 2 + rand() * 0.35;
       const rise = 0.16 + rand() * 0.18;
       const length = 0.34 + rand() * 0.12;
-      const branchLength = length * 0.72;
       const startY = crownY - 0.04 + rand() * 0.04;
       const dirX = Math.cos(yaw);
       const dirZ = Math.sin(yaw);
-      const mid = branchLength * 0.5;
+      const mid = length * 0.5;
       addCard(
         buffers,
         dirX * mid,
         startY + rise * mid,
         dirZ * mid,
-        0.13 + rand() * 0.03,
-        branchLength,
+        0.11 + rand() * 0.03,
+        length,
         Math.PI * 0.5 - yaw,
         Math.PI * 0.5 - rise,
         atlasUv(atlas, 4 + (i % 4))
       );
       for (let step = 1; step <= 3; step++) {
         const t = step / 3;
-        const size = (step === 3 ? 0.3 : 0.22) + rand() * 0.08;
+        const size = 0.22 + rand() * 0.08 + t * 0.04;
         addCluster(
           buffers,
           atlas,
           rand,
           dirX * length * t,
-          Math.min(0.95, startY + rise * length * t + 0.05),
+          Math.min(0.95, startY + rise * length * t + 0.04),
           dirZ * length * t,
           size,
           i + step
@@ -519,21 +533,14 @@
     const vineMap = pixelTexture(THREE, VINE);
     const canopyMat = foliageMaterial(THREE, atlas.texture, { speed: 0.72, amount: 0.03 });
     const vineMat = foliageMaterial(THREE, vineMap, { speed: 0.64, amount: 0.07 });
+    const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const trees = [];
     for (let i = 0; i < TREE_VARIANTS; i++) {
       const seed = 1200 + i * 97;
       const trunk = trunkGeometry(THREE, seed);
-      const trunkMat = new THREE.MeshLambertMaterial({
-        map: barkTexture(THREE, seed),
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        emissive: 0x3a2416,
-        emissiveIntensity: 0.2
-      });
       trees.push({
         trunk: createLayer(THREE, scene, trunk, trunkMat, CAPS.tree),
-        canopy: createLayer(THREE, scene, canopyGeometry(THREE, atlas, seed, trunk.userData.trunkTop), canopyMat, CAPS.tree),
-        trunkMat
+        canopy: createLayer(THREE, scene, canopyGeometry(THREE, atlas, seed, trunk.userData.trunkTop), canopyMat, CAPS.tree)
       });
     }
     const vine = createLayer(THREE, scene, hangingPlane(THREE), vineMat, CAPS.vine);
@@ -564,7 +571,7 @@
         const variant = ((plant.variant == null ? Math.floor(hash(plant.x, plant.z) * TREE_VARIANTS) : plant.variant) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
         const count = treeCounts[variant];
         if (count >= CAPS.tree) continue;
-        place(trees[variant].trunk, count, plant, tint.setRGB(0.98, 0.94, 0.88));
+        place(trees[variant].trunk, count, plant, tint.setRGB(0.9 + plant.shade * 0.1, 0.84 + plant.shade * 0.1, 0.72 + plant.shade * 0.1));
         place(trees[variant].canopy, count, plant, tint.setRGB(shade * 0.96, shade, shade * 0.92));
         treeCounts[variant]++;
       }
@@ -593,8 +600,6 @@
           scene.remove(mesh);
           mesh.geometry.dispose();
         }
-        tree.trunkMat.map.dispose();
-        tree.trunkMat.dispose();
       }
       scene.remove(vine);
       vine.geometry.dispose();
@@ -602,6 +607,7 @@
       vine.material.dispose();
       canopyMat.map.dispose();
       canopyMat.dispose();
+      trunkMat.dispose();
     }
 
     return { setPlants, update, dispose };
