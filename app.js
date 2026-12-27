@@ -449,15 +449,24 @@ document.addEventListener('keyup', (event) => {
   if ((event.code === 'KeyA' || event.code === 'ArrowLeft') && strafe < 0) strafe = 0;
   if ((event.code === 'KeyD' || event.code === 'ArrowRight') && strafe > 0) strafe = 0;
 });
+function releaseMouseLook() {
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
 let pyramidPointer = null;
 document.querySelector('#scene').addEventListener('pointerdown', (event) => {
-  pyramidPointer = { x: event.clientX, y: event.clientY };
+  pyramidPointer = {
+    x: event.clientX,
+    y: event.clientY,
+    captureLook: event.pointerType === 'mouse' && !document.pointerLockElement
+  };
 });
 document.querySelector('#scene').addEventListener('pointerup', (event) => {
   if (!pyramidPointer) return;
+  const captureLook = pyramidPointer.captureLook;
   const allowed = !window.GlidePyramidAim || GlidePyramidAim.clickAllowed(event.clientX - pyramidPointer.x, event.clientY - pyramidPointer.y);
   pyramidPointer = null;
-  if (allowed) firePyramidRay();
+  if (!captureLook && allowed) firePyramidRay();
 });
 ['#left-hand', '#right-hand'].forEach((selector) => {
   const hand = document.querySelector(selector);
@@ -635,7 +644,10 @@ function paintAimHud(pyramid) {
     if (ring.radiusOuter !== outer) gaze.setAttribute('geometry', 'radiusOuter', outer);
   }
 }
-document.querySelector('#settings-button').addEventListener('click', () => dialog.showModal());
+document.querySelector('#settings-button').addEventListener('click', () => {
+  releaseMouseLook();
+  dialog.showModal();
+});
 document.querySelector('#vr-button').addEventListener('click', async () => {
   if (window.GlideVrAudio) GlideVrAudio.unlock();
   try {
@@ -653,6 +665,7 @@ scene.addEventListener('enter-vr', () => {
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
   closeDesktopMenu();
+  releaseMouseLook();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
@@ -1313,6 +1326,7 @@ function createBoidSchool() {
 
   function openMap() {
     if (!screen) return;
+    releaseMouseLook();
     if (nameInput) nameInput.value = localName;
     screen.hidden = false;
     const plane = document.querySelector('#vr-map-plane');
@@ -1718,6 +1732,7 @@ function toggleDesktopMenu() {
     playVrSound('menuClose');
     return;
   }
+  releaseMouseLook();
   menu.hidden = false;
   paintDesktopMenu();
   playVrSound('menuOpen');
