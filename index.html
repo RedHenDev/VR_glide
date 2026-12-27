@@ -18,6 +18,8 @@
   <script defer src="world-lighting.js"></script>
   <script defer src="cave-field.js"></script>
   <script defer src="streaming-plan.js"></script>
+  <script defer src="vr-config.js"></script>
+  <script defer src="vr-audio.js"></script>
   <script defer src="flight-controls.js"></script>
   <script defer src="flight-collision.js"></script>
   <script defer src="vegetation.js"></script>
@@ -44,29 +46,73 @@
       <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
       <a-entity id="camera" camera="near: 0.1; far: 6000" look-controls="touchEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
-        <a-cursor id="gaze" visible="false" raycaster="enabled: false" color="#d7f45b" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
+        <a-cursor id="gaze" visible="false" raycaster="enabled: false" color="#c8ec58" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
+        <a-entity id="vr-dwell-hud" visible="false" position="0 0.34 -0.82">
+          <a-plane id="vr-dwell-bg" width="0.62" height="0.056" color="#1b2428" material="shader: flat; transparent: true; opacity: 0.88"></a-plane>
+          <a-plane id="vr-dwell-track" width="0.56" height="0.022" color="#334348" position="0 0 0.005" material="shader: flat"></a-plane>
+          <a-plane id="vr-dwell-bar" width="0.56" height="0.022" color="#c8ec58" position="-0.28 0 0.01" scale="0.001 1 1" material="shader: flat"></a-plane>
+        </a-entity>
         <a-entity id="vr-thrust-notice" visible="false" position="0 -0.16 -0.85">
-          <a-plane width="1.15" height="0.16" color="#2b2b2b" material="shader: flat; transparent: true; opacity: 0.92"></a-plane>
-          <a-text value="" align="center" width="1.6" color="#ffffff" position="0 0 0.01"></a-text>
+          <a-plane id="vr-notice-bg" width="1.15" height="0.16" color="#1b2428" material="shader: flat; transparent: true; opacity: 0.92"></a-plane>
+          <a-text value="" align="center" width="1.6" color="#f4faf8" position="0 0 0.01"></a-text>
         </a-entity>
       </a-entity>
       <a-entity id="vr-menu-anchor" visible="false">
-        <a-plane id="vr-map-plane" visible="false" width="0.92" height="0.69" position="0 0.28 -1.12" material="shader: flat; src: #minimap-canvas; npot: true"></a-plane>
-        <a-entity id="vr-menu" position="0 -0.1 -0.95">
-          <a-plane width="0.92" height="0.78" color="#2b2b2b" material="shader: flat; transparent: true; opacity: 0.94"></a-plane>
-          <a-text id="vr-menu-title" value="MENU" align="center" width="1.3" color="#ffffff" position="0 0.3 0.01"></a-text>
-          <a-plane class="vr-menu-item" data-action="map" width="0.78" height="0.1" color="#3a3a3a" position="0 0.16 0.01"></a-plane>
-          <a-text class="vr-menu-label" value="MAP" align="center" width="1.2" color="#ffffff" position="0 0.16 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-action="thrust" width="0.78" height="0.1" color="#3a3a3a" position="0 0.04 0.01"></a-plane>
-          <a-text class="vr-menu-label" value="THRUST ON" align="center" width="1.2" color="#ffffff" position="0 0.04 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-action="reset" width="0.78" height="0.1" color="#3a3a3a" position="0 -0.08 0.01"></a-plane>
-          <a-text class="vr-menu-label" value="RESET" align="center" width="1.2" color="#ffffff" position="0 -0.08 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-action="rename" width="0.78" height="0.1" color="#3a3a3a" position="0 -0.2 0.01"></a-plane>
-          <a-text class="vr-menu-label" value="NEW NAME" align="center" width="1.2" color="#ffffff" position="0 -0.2 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-action="close" width="0.78" height="0.1" color="#3a3a3a" position="0 -0.32 0.01"></a-plane>
-          <a-text class="vr-menu-label" value="CLOSE" align="center" width="1.2" color="#ffffff" position="0 -0.32 0.02"></a-text>
-          <a-plane id="vr-dwell-track" width="0.7" height="0.025" color="#555555" position="0 -0.44 0.01"></a-plane>
-          <a-plane id="vr-dwell-bar" width="0.7" height="0.025" color="#ffffff" position="0 -0.44 0.02" scale="0.001 1 1"></a-plane>
+        <a-entity id="vr-menu" position="0 0.025 -0.95">
+          <a-plane id="vr-menu-border" width="1.19" height="0.88" color="#35494e" position="0 0.01 -0.006" material="shader: flat; transparent: true; opacity: 0.9"></a-plane>
+          <a-plane id="vr-menu-panel" width="1.16" height="0.85" color="#1b2428" position="0 0.01 0" material="shader: flat; transparent: true; opacity: 0.95"></a-plane>
+          <a-text id="vr-menu-title" value="VR GLIDE  ·  MENU" align="center" width="1.35" color="#f4faf8" position="0 0.36 0.01"></a-text>
+          <a-text id="vr-menu-subtitle" value="MODE: MANUAL  ·  GRAVITY: OFF" align="center" width="0.92" color="#8be6d6" position="0 0.3 0.01"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="main" data-action="mode-manual" width="0.33" height="0.11" color="#2f6b5f" position="-0.36 0.19 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="mode-manual" value="MANUAL" align="center" width="1.05" color="#f4faf8" position="-0.36 0.19 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="mode-constant" width="0.33" height="0.11" color="#27373c" position="0 0.19 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="mode-constant" value="CONSTANT" align="center" width="1.05" color="#f4faf8" position="0 0.19 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="mode-harpoon" width="0.33" height="0.11" color="#27373c" position="0.36 0.19 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="mode-harpoon" value="HARPOON" align="center" width="1.05" color="#f4faf8" position="0.36 0.19 0.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="main" data-action="gravity" width="0.51" height="0.11" color="#27373c" position="-0.27 0.05 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="gravity" value="GRAVITY: OFF" align="center" width="1.12" color="#f4faf8" position="-0.27 0.05 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="quick-gaze" width="0.51" height="0.11" color="#27373c" position="0.27 0.05 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="quick-gaze" value="GAZE: 1.5S" align="center" width="1.12" color="#f4faf8" position="0.27 0.05 0.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="main" data-action="map" width="0.51" height="0.11" color="#27373c" position="-0.27 -0.1 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map" value="MAP" align="center" width="1.15" color="#f4faf8" position="-0.27 -0.1 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="rename" width="0.51" height="0.11" color="#27373c" position="0.27 -0.1 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="rename" value="NEW NAME" align="center" width="1.15" color="#f4faf8" position="0.27 -0.1 0.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="main" data-action="release" visible="false" width="0.33" height="0.11" color="#2f6b5f" position="-0.36 -0.25 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="release" visible="false" value="RELEASE" align="center" width="1.05" color="#f4faf8" position="-0.36 -0.25 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="reset" width="0.51" height="0.11" color="#27373c" position="-0.27 -0.25 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="reset" value="RESET" align="center" width="1.15" color="#f4faf8" position="-0.27 -0.25 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-action="close" width="0.51" height="0.11" color="#27373c" position="0.27 -0.25 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="close" value="CLOSE" align="center" width="1.15" color="#f4faf8" position="0.27 -0.25 0.02"></a-text>
+        </a-entity>
+
+        <a-entity id="vr-map-ui" visible="false">
+          <a-plane id="vr-map-border" width="0.93" height="0.71" color="#35494e" position="0 0 -1.07" material="shader: flat; transparent: true; opacity: 0.94"></a-plane>
+          <a-plane id="vr-map-plane" visible="false" width="0.88" height="0.66" position="0 0 -1.06" material="shader: flat; src: #minimap-canvas; npot: true"></a-plane>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="prev" width="0.28" height="0.24" color="#27373c" position="-0.64 0 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-prev" value="< PREV" align="center" width="1.1" color="#f4faf8" position="-0.64 0 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="next" width="0.28" height="0.24" color="#27373c" position="0.64 0 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-next" value="NEXT >" align="center" width="1.1" color="#f4faf8" position="0.64 0 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="rename" width="0.41" height="0.11" color="#27373c" position="-0.23 0.44 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-rename" value="NEW NAME" align="center" width="1.12" color="#f4faf8" position="-0.23 0.44 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="menu-back" width="0.41" height="0.11" color="#27373c" position="0.23 0.44 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-back" value="MENU" align="center" width="1.12" color="#f4faf8" position="0.23 0.44 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="follow" width="0.41" height="0.11" color="#2f6b5f" position="-0.23 -0.44 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-follow" value="FOLLOW" align="center" width="1.12" color="#f4faf8" position="-0.23 -0.44 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="release" visible="false" width="0.28" height="0.11" color="#2f6b5f" position="0 -0.44 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-release" visible="false" value="RELEASE" align="center" width="1.0" color="#f4faf8" position="0 -0.44 -1.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="map" data-action="close" width="0.41" height="0.11" color="#27373c" position="0.23 -0.44 -1.03" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="map-close" value="CLOSE" align="center" width="1.12" color="#f4faf8" position="0.23 -0.44 -1.02"></a-text>
         </a-entity>
       </a-entity>
     </a-entity>
@@ -136,7 +182,7 @@
       </div>
     </form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. In VR, roll left for analogue thrust and roll right to open the gaze menu. Hold gaze for 1.5 seconds to choose an item.</p>
+    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. In VR, roll right to open the menu and roll left for the active locomotion mode (manual, constant, or harpoon). Defaults and angles can be customized in vr.config.txt.</p>
   </dialog>
 </body>
 </html>

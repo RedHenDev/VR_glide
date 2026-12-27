@@ -4,16 +4,31 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   // Positive roll raises the camera's right side, which is the user's own left in a headset.
   const HEAD_ROLL = {
-    leftDeadzoneDeg: 15,
-    leftFullDeg: 30,
-    leftMaxThrust: 1,
+    menuRollSide: 'right',
+    locomotionRollSide: 'left',
+    menuTriggerDeg: 30,
+    menuResetDeg: 15,
+    // Legacy aliases kept in sync for callers expecting the original keys.
     rightTriggerDeg: 30,
     rightResetDeg: 15,
+    leftDeadzoneDeg: 2,
+    leftFullDeg: 30,
+    leftMaxThrust: 1,
+    manualDeadzoneDeg: 2,
+    manualFullDeg: 30,
+    manualMaxThrust: 1,
+    constantTriggerDeg: 15,
+    constantResetDeg: 8,
     constantThrust: 0.5,
+    harpoonTriggerDeg: 15,
+    harpoonResetDeg: 8,
+    harpoonHoldMs: 1500,
     maxThrust: 1,
-    verticalLookLimit: 0.85
+    verticalLookLimit: 0.85,
+    defaultMode: 'manual'
   };
 
+  const VALID_MODES = new Set(['manual', 'constant', 'harpoon']);
   const orientationSample = { roll: 0, forwardY: 0 };
 
   function orientation(quaternion, out) {
@@ -27,65 +42,191 @@
     return sample;
   }
 
+  function sideRoll(roll, side) {
+    return side === 'right' ? -roll : roll;
+  }
+
   function leftRollThrust(roll, settings) {
-    if (roll <= settings.leftDeadzoneDeg) return 0;
-    const span = settings.leftFullDeg - settings.leftDeadzoneDeg;
-    if (span <= 0) return settings.leftMaxThrust;
-    const t = (roll - settings.leftDeadzoneDeg) / span;
-    return (t >= 1 ? 1 : t) * settings.leftMaxThrust;
+    const deadzone = settings.manualDeadzoneDeg !== undefined ? settings.manualDeadzoneDeg : settings.leftDeadzoneDeg;
+    const full = settings.manualFullDeg !== undefined ? settings.manualFullDeg : settings.leftFullDeg;
+    const max = settings.manualMaxThrust !== undefined ? settings.manualMaxThrust : settings.leftMaxThrust;
+    if (roll <= deadzone) return 0;
+    const span = full - deadzone;
+    if (span <= 0) return max;
+    const t = (roll - deadzone) / span;
+    return (t >= 1 ? 1 : t) * max;
+  }
+
+  function mergeSettings(target, options) {
+    if (!options) return target;
+    if (options.menuRollSide === 'left' || options.menuRollSide === 'right') target.menuRollSide = options.menuRollSide;
+    if (options.locomotionRollSide === 'left' || options.locomotionRollSide === 'right') target.locomotionRollSide = options.locomotionRollSide;
+
+    const menuTrigger = options.menuTriggerDeg !== undefined ? options.menuTriggerDeg : options.rightTriggerDeg;
+    const menuReset = options.menuResetDeg !== undefined ? options.menuResetDeg : options.rightResetDeg;
+    if (Number.isFinite(menuTrigger)) target.menuTriggerDeg = target.rightTriggerDeg = menuTrigger;
+    if (Number.isFinite(menuReset)) target.menuResetDeg = target.rightResetDeg = menuReset;
+
+    const deadzone = options.manualDeadzoneDeg !== undefined ? options.manualDeadzoneDeg : options.leftDeadzoneDeg;
+    const full = options.manualFullDeg !== undefined ? options.manualFullDeg : options.leftFullDeg;
+    const maxManual = options.manualMaxThrust !== undefined ? options.manualMaxThrust : options.leftMaxThrust;
+    if (Number.isFinite(deadzone)) target.manualDeadzoneDeg = target.leftDeadzoneDeg = deadzone;
+    if (Number.isFinite(full)) target.manualFullDeg = target.leftFullDeg = full;
+    if (Number.isFinite(maxManual)) target.manualMaxThrust = target.leftMaxThrust = maxManual;
+
+    if (Number.isFinite(options.constantTriggerDeg)) target.constantTriggerDeg = options.constantTriggerDeg;
+    if (Number.isFinite(options.constantResetDeg)) target.constantResetDeg = options.constantResetDeg;
+    if (Number.isFinite(options.constantThrust)) target.constantThrust = options.constantThrust;
+    if (Number.isFinite(options.harpoonTriggerDeg)) target.harpoonTriggerDeg = options.harpoonTriggerDeg;
+    if (Number.isFinite(options.harpoonResetDeg)) target.harpoonResetDeg = options.harpoonResetDeg;
+    if (Number.isFinite(options.harpoonHoldMs)) target.harpoonHoldMs = options.harpoonHoldMs;
+    if (Number.isFinite(options.maxThrust)) target.maxThrust = options.maxThrust;
+    if (Number.isFinite(options.verticalLookLimit)) target.verticalLookLimit = options.verticalLookLimit;
+    if (VALID_MODES.has(options.defaultMode)) target.defaultMode = options.defaultMode;
+    return target;
   }
 
   function createRollController(options = {}) {
-    const settings = {
-      leftDeadzoneDeg: options.leftDeadzoneDeg === undefined ? HEAD_ROLL.leftDeadzoneDeg : options.leftDeadzoneDeg,
-      leftFullDeg: options.leftFullDeg === undefined ? HEAD_ROLL.leftFullDeg : options.leftFullDeg,
-      leftMaxThrust: options.leftMaxThrust === undefined ? HEAD_ROLL.leftMaxThrust : options.leftMaxThrust,
-      rightTriggerDeg: options.rightTriggerDeg === undefined ? HEAD_ROLL.rightTriggerDeg : options.rightTriggerDeg,
-      rightResetDeg: options.rightResetDeg === undefined ? HEAD_ROLL.rightResetDeg : options.rightResetDeg,
-      constantThrust: options.constantThrust === undefined ? HEAD_ROLL.constantThrust : options.constantThrust,
-      maxThrust: options.maxThrust === undefined ? HEAD_ROLL.maxThrust : options.maxThrust,
-      verticalLookLimit: options.verticalLookLimit === undefined ? HEAD_ROLL.verticalLookLimit : options.verticalLookLimit
-    };
+    const settings = mergeSettings({ ...HEAD_ROLL }, options);
+    let mode = VALID_MODES.has(options.mode) ? options.mode : settings.defaultMode;
     let constantOn = false;
-    let rightArmed = true;
+    let menuArmed = true;
+    let constantArmed = true;
+    let harpoonArmed = true;
     let leftThrust = 0;
-    let toggleChange = 0;
+    let menuToggle = 0;
+    let constantChange = 0;
+    let harpoonHoldMs = 0;
+    let harpoonProgress = 0;
+    let harpoonFired = false;
+
+    function clearTransients() {
+      menuArmed = true;
+      constantArmed = true;
+      harpoonArmed = true;
+      leftThrust = 0;
+      menuToggle = 0;
+      constantChange = 0;
+      harpoonHoldMs = 0;
+      harpoonProgress = 0;
+      harpoonFired = false;
+    }
+
     return {
       settings,
+      applyConfig(cfg) {
+        mergeSettings(settings, cfg);
+      },
+      mode() { return mode; },
+      setMode(nextMode) {
+        if (!VALID_MODES.has(nextMode) || nextMode === mode) return mode;
+        mode = nextMode;
+        if (mode !== 'constant') constantOn = false;
+        leftThrust = 0;
+        constantArmed = true;
+        harpoonArmed = true;
+        harpoonHoldMs = 0;
+        harpoonProgress = 0;
+        harpoonFired = false;
+        constantChange = 0;
+        return mode;
+      },
       reset() {
         constantOn = false;
-        rightArmed = true;
-        leftThrust = 0;
-        toggleChange = 0;
+        clearTransients();
       },
-      update(quaternion) {
-        toggleChange = 0;
+      update(quaternion, dtMs = 16, opts = {}) {
+        menuToggle = 0;
+        constantChange = 0;
+        harpoonFired = false;
         const { roll, forwardY } = orientation(quaternion, orientationSample);
         if (Math.abs(forwardY) >= settings.verticalLookLimit) {
           leftThrust = 0;
+          harpoonHoldMs = 0;
+          harpoonProgress = 0;
           return;
         }
-        leftThrust = leftRollThrust(roll, settings);
-        const rightRoll = -roll;
-        if (rightArmed && rightRoll > settings.rightTriggerDeg) {
-          rightArmed = false;
-          toggleChange = 1;
-        } else if (!rightArmed && rightRoll < settings.rightResetDeg) {
-          rightArmed = true;
+
+        const menuRoll = sideRoll(roll, settings.menuRollSide);
+        if (menuArmed && menuRoll > settings.menuTriggerDeg) {
+          menuArmed = false;
+          menuToggle = 1;
+        } else if (!menuArmed && menuRoll < settings.menuResetDeg) {
+          menuArmed = true;
+        }
+
+        if (opts && opts.skipLocomotion) {
+          leftThrust = 0;
+          harpoonHoldMs = 0;
+          harpoonProgress = 0;
+          return;
+        }
+
+        const locoRoll = sideRoll(roll, settings.locomotionRollSide);
+        if (mode === 'manual') {
+          leftThrust = leftRollThrust(locoRoll, settings);
+          harpoonHoldMs = 0;
+          harpoonProgress = 0;
+        } else if (mode === 'constant') {
+          leftThrust = 0;
+          harpoonHoldMs = 0;
+          harpoonProgress = 0;
+          if (constantArmed && locoRoll > settings.constantTriggerDeg) {
+            constantArmed = false;
+            constantOn = !constantOn;
+            constantChange = constantOn ? 1 : -1;
+          } else if (!constantArmed && locoRoll < settings.constantResetDeg) {
+            constantArmed = true;
+          }
+        } else if (mode === 'harpoon') {
+          leftThrust = 0;
+          if (harpoonArmed && locoRoll >= settings.harpoonTriggerDeg) {
+            harpoonHoldMs += Math.max(0, dtMs || 0);
+            const holdTarget = Math.max(1, settings.harpoonHoldMs);
+            harpoonProgress = Math.min(1, harpoonHoldMs / holdTarget);
+            if (harpoonHoldMs >= holdTarget) {
+              harpoonFired = true;
+              harpoonArmed = false;
+              harpoonHoldMs = 0;
+              harpoonProgress = 1;
+            }
+          } else {
+            harpoonHoldMs = 0;
+            harpoonProgress = 0;
+            if (!harpoonArmed && locoRoll < settings.harpoonResetDeg) {
+              harpoonArmed = true;
+            }
+          }
         }
       },
       leftThrust() { return leftThrust; },
       constantOn() { return constantOn; },
       thrustLevel() {
-        if (!constantOn) return leftThrust;
-        const span = settings.leftMaxThrust <= 0 ? 0 : leftThrust / settings.leftMaxThrust;
-        const boosted = settings.constantThrust + span * (settings.maxThrust - settings.constantThrust);
-        return boosted > settings.maxThrust ? settings.maxThrust : boosted;
+        if (mode === 'constant') return constantOn ? settings.constantThrust : 0;
+        if (mode === 'manual') return leftThrust;
+        return 0;
+      },
+      harpoonProgress() { return harpoonProgress; },
+      harpoonCharging() { return mode === 'harpoon' && harpoonHoldMs > 0 && harpoonProgress < 1; },
+      takeMenuToggle() {
+        const change = menuToggle;
+        menuToggle = 0;
+        return change;
       },
       takeToggleChange() {
-        const change = toggleChange;
-        toggleChange = 0;
+        const change = menuToggle;
+        menuToggle = 0;
         return change;
+      },
+      takeConstantChange() {
+        const change = constantChange;
+        constantChange = 0;
+        return change;
+      },
+      takeHarpoonFire() {
+        const fired = harpoonFired;
+        harpoonFired = false;
+        return fired;
       },
       setConstant(on) {
         constantOn = Boolean(on);
@@ -93,5 +234,5 @@
     };
   }
 
-  return { HEAD_ROLL, orientation, leftRollThrust, createRollController };
+  return { HEAD_ROLL, orientation, sideRoll, leftRollThrust, createRollController };
 });

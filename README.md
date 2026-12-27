@@ -23,7 +23,14 @@ Settings → **Public sky** uses the world seed to pick the room. The default is
 - Drag to look; engage thrust with the on-screen button or Space. Flight follows your view.
 - Open **MAP** to cycle through other pilots and local boids, then **FOLLOW** to ride behind the selected flyer. Press Escape to release. Each client and boid gets a generated adjective-noun name; change yours from the map.
 - Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
-- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Roll your head to your own left for analogue thrust: nothing happens inside a 15° dead zone, then thrust rises linearly until it reaches full cruise at 30°, and levelling the head stops that thrust. Roll right past 30° to open or close the hands-free menu. The menu and map stay facing the direction you opened them in, even as you fly. Level your head and aim the cursor at an item for 1.5 seconds; a white bar fills while you look. Look away and back to select the same item again. Close and reopen the menu to recenter it. The menu can open the map in the headset, cycle and follow flyers, release a follow, reset flight, rename, toggle constant thrust, and close. Desktop hold-to-thrust, keyboard, and controller flight stay the same.
+- On a compatible mobile VR device, enter VR and grant motion permissions when prompted. By default, rolling your head **right** past 30° opens or closes the hands-free VR menu, and rolling **left** drives the active locomotive mode. The menu and map stay anchored in the direction you opened them in while travelling with you in flight; close and reopen to recenter. Aim the gaze cursor at any button to select it—a head-mounted progress bar at the top of your view fills during the dwell (default **1.5 s**, or **600 ms** when **Quick Gaze** is toggled on in the menu). Subtle synthesized sounds confirm menu interactions, mode switches, toggles, and harpoon shots.
+  - **Locomotive modes** (select one active mode in the VR menu):
+    - **Manual** *(default)*: scaled left-roll thrust starting gently at **2°** and rising linearly to full cruise at **30°**; levelling your head stops thrust.
+    - **Constant**: roll left past **15°** to toggle constant cruise on or off (resets below **8°**).
+    - **Harpoon**: roll left past **15°** and hold for **1.5 s** to fire a harpoon up to **1000** units into collidable terrain, rocks, or the pyramid. On hit, a visible tether pulls you smoothly to the anchor point.
+  - **Gravity toggle**: starts **off** (free flight). Turning **Gravity** on pulls you down onto terrain and floors so movement hugs the ground like walking rather than flying.
+  - **VR Map**: opening **MAP** places the live 2D topo map in the center with `< PREV`, `NEXT >`, `NEW NAME`, `MENU`, `FOLLOW`, `RELEASE` (when following), and `CLOSE` arranged around it.
+  - Desktop hold-to-thrust, keyboard, and controller flight stay the same.
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 
@@ -48,6 +55,17 @@ The field, formation geometry, mesher, worker, materials, atmosphere, lighting, 
 The legacy `sky-clouds.jpg` panorama is a resized conversion of [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) by Greg Zaal and Jarod Guest, provided by Poly Haven under CC0. The current `sky-painted.jpg` is generated from the procedural sky in `world-atmosphere.js`; run `npm run build:sky` after changing it.
 The stone-detail texture is a resized version of [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) by Amal Kumar, also provided under CC0.
 The moss-detail texture is a resized version of [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel, provided under CC0.
+
+### VR Menu & Locomotion Settings (`vr.config.txt`)
+
+Edit `vr.config.txt` in the repository root and reload the client to customize VR head-roll sides, activation angles, locomotive modes, gravity, gaze timing, audio, and palette. If the file is missing or any key is omitted/invalid, the built-in defaults below are used as fallbacks:
+
+- **`[roll]`**: `menuRollSide = right`, `locomotionRollSide = left` (`left` or `right`), `menuTriggerDeg = 30`, `menuResetDeg = 15`, `verticalLookLimit = 0.85`.
+- **`[locomotion]`**: `defaultMode = manual` (`manual`, `constant`, or `harpoon`), `manualDeadzoneDeg = 2`, `manualFullDeg = 30`, `manualMaxThrust = 1`, `constantTriggerDeg = 15`, `constantResetDeg = 8`, `constantThrust = 0.5`, `harpoonTriggerDeg = 15`, `harpoonResetDeg = 8`, `harpoonHoldMs = 1500`, `harpoonRange = 1000`, `harpoonSpeed = 68`, `harpoonArrivalRadius = 3.5`.
+- **`[gravity]`**: `defaultGravity = off` (`off` or `on`), `gravityAccel = 18`, `maxFallSpeed = 36`, `gravityMoveSpeed = 16`.
+- **`[gaze]`**: `defaultQuickGaze = off` (`off` or `on`), `normalDwellMs = 1500`, `quickDwellMs = 600`.
+- **`[audio]`**: `soundsEnabled = on` (`on` or `off`), `soundVolume = 0.25`.
+- **`[palette]`**: `panelBg = #1b2428`, `panelBorder = #35494e`, `buttonBg = #27373c`, `buttonHover = #3a5c5c`, `buttonActive = #2f6b5f`, `buttonActiveHover = #3f8476`, `textColor = #f4faf8`, `accentColor = #c8ec58`, `dwellTrack = #334348`, `dwellFill = #c8ec58`, `harpoonLine = #8be6d6`, `noticeBg = #1b2428`.
 
 ### World Settings
 

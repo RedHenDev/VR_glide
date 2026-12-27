@@ -1,0 +1,43 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { DEFAULTS, parse } = require('../vr-config');
+
+test('vr.config.txt parses cleanly and matches built-in fallback defaults', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'vr.config.txt'), 'utf8');
+  const parsed = parse(text);
+  assert.deepEqual(parsed, DEFAULTS);
+});
+
+test('vr-config overrides valid values and falls back on invalid ones', () => {
+  const parsed = parse(`
+    [roll]
+    menuRollSide = left
+    locomotionRollSide = right
+    menuTriggerDeg = 25
+    [locomotion]
+    defaultMode = harpoon
+    manualDeadzoneDeg = 5
+    harpoonRange = 1500
+    [gravity]
+    defaultGravity = on
+    [gaze]
+    defaultQuickGaze = on
+    quickDwellMs = 500
+    [palette]
+    accentColor = #112233
+    panelBg = not-a-color
+  `);
+  assert.equal(parsed.menuRollSide, 'left');
+  assert.equal(parsed.locomotionRollSide, 'right');
+  assert.equal(parsed.menuTriggerDeg, 25);
+  assert.equal(parsed.defaultMode, 'harpoon');
+  assert.equal(parsed.manualDeadzoneDeg, 5);
+  assert.equal(parsed.harpoonRange, 1500);
+  assert.equal(parsed.defaultGravity, true);
+  assert.equal(parsed.defaultQuickGaze, true);
+  assert.equal(parsed.quickDwellMs, 500);
+  assert.equal(parsed.accentColor, '#112233');
+  assert.equal(parsed.panelBg, DEFAULTS.panelBg);
+});
