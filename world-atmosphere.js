@@ -77,8 +77,8 @@
         yaw,
         pitch,
         glow,
-        size: glow ? 5.5 + hash(i + 1, 11) * 3.5 : 1.15 + hash(i + 2, 7) * 0.7,
-        brightness: glow ? 0.28 + hash(i + 4, 19) * 0.22 : 0.55 + hash(i + 6, 29) * 0.45
+        size: glow ? 6.5 + hash(i + 1, 11) * 3.5 : 2.1 + hash(i + 2, 7) * 0.9,
+        brightness: glow ? 0.42 + hash(i + 4, 19) * 0.28 : 0.78 + hash(i + 6, 29) * 0.22
       });
     }
     return stars;
@@ -108,7 +108,7 @@
       for (let x = 0; x < size; x++) {
         const d = Math.hypot(x - mid, y - mid) / mid;
         const falloff = Math.max(0, 1 - d);
-        const alpha = Math.round(255 * (soft ? falloff * falloff : Math.pow(falloff, 2.6)));
+        const alpha = Math.round(255 * (soft ? falloff * falloff : Math.pow(falloff, 1.7)));
         const index = (x + y * size) * 4;
         pixels[index] = 255;
         pixels[index + 1] = 255;
@@ -123,14 +123,14 @@
 
   function spawnShooter() {
     const fromLeft = Math.random() < 0.5;
-    const yaw = fromLeft ? -0.8 + Math.random() * 0.7 : 0.8 - Math.random() * 0.7;
-    const pitch = 0.22 + Math.random() * 0.5;
+    const yaw = Math.random() * Math.PI * 2;
+    const pitch = 0.28 + Math.random() * 0.55;
     return {
       yaw,
       pitch,
-      yawSpeed: (fromLeft ? 1 : -1) * (0.22 + Math.random() * 0.16),
-      pitchSpeed: -(0.09 + Math.random() * 0.07),
-      life: 1.05 + Math.random() * 0.4,
+      yawSpeed: (fromLeft ? 1 : -1) * (0.28 + Math.random() * 0.18),
+      pitchSpeed: -(0.1 + Math.random() * 0.08),
+      life: 1.35 + Math.random() * 0.45,
       age: 0
     };
   }
@@ -161,7 +161,7 @@
     group.add(dayMesh);
     group.add(nightMesh);
 
-    const stars = createNightStars(720);
+    const stars = createNightStars(1100);
     const pinMap = pinTexture(THREE, false);
     const glowMap = pinTexture(THREE, true);
     const pinStars = stars.filter((star) => !star.glow);
@@ -200,8 +200,8 @@
       return { points, geometry: starGeometry, material };
     }
 
-    const pinField = makeStarPoints(pinStars, pinMap, 0xffffff, 1.7);
-    const glowField = makeStarPoints(glowStars, glowMap, 0x8eb6ff, 7.5);
+    const pinField = makeStarPoints(pinStars, pinMap, 0xffffff, 2.8);
+    const glowField = makeStarPoints(glowStars, glowMap, 0x8eb6ff, 9);
 
     const trailRgb = NIGHT_SKY.shooterTailRgb;
     const trailPixels = new Uint8Array(32 * 4 * 4);
@@ -265,8 +265,9 @@
       const opacity = (1 - underground) * (1 - underground);
       dayMaterial.opacity = opacity;
       nightMaterial.opacity = opacity;
-      pinField.material.opacity = opacity;
-      glowField.material.opacity = opacity * 0.85;
+      const starOpacity = underground < 0.35 ? Math.max(opacity, 0.92) : opacity;
+      pinField.material.opacity = starOpacity;
+      glowField.material.opacity = starOpacity * 0.9;
       dayMesh.visible = !night && opacity > 0.01;
       nightMesh.visible = night && opacity > 0.01;
     }
@@ -283,7 +284,7 @@
       let sy = dz * head[0] - dx * head[2];
       let sz = dx * head[1] - dy * head[0];
       const sideLen = Math.hypot(sx, sy, sz) || 1;
-      const width = 5.5 * fadeOut;
+      const width = 9 * fadeOut;
       sx = sx / sideLen * width;
       sy = sy / sideLen * width;
       sz = sz / sideLen * width;
@@ -299,7 +300,7 @@
         shooter.positions[i * 3 + 2] = corners[i][2];
       }
       shooter.ribbon.geometry.attributes.position.needsUpdate = true;
-      shooter.ribbon.material.opacity = 0.28 + fadeOut * 0.55;
+      shooter.ribbon.material.opacity = 0.45 + fadeOut * 0.55;
       shooter.ribbon.visible = fadeOut > 0.02;
     }
 
@@ -365,5 +366,5 @@
     };
   }
 
-  return { createSkyPixels, createNightSkyPixels, createNightStars, createSky, NIGHT_SKY };
+  return { createSkyPixels, createNightSkyPixels, createNightStars, spawnShooter, shooterPoint, createSky, NIGHT_SKY };
 });
