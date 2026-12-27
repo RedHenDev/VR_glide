@@ -3,6 +3,24 @@
   else root.GlideMultiplayer = factory();
 })(globalThis, function () {
   const DEFAULT_SEED = '0 0 0';
+  const ADJECTIVES = [
+    'Amber', 'Brave', 'Brisk', 'Calm', 'Clear', 'Cool', 'Crisp', 'Dusk',
+    'Early', 'Fair', 'Fleet', 'Fresh', 'Glad', 'Gold', 'Grand', 'Happy',
+    'Keen', 'Kind', 'Light', 'Lucky', 'Merry', 'Mild', 'Neat', 'Noble',
+    'Proud', 'Quick', 'Quiet', 'Rapid', 'Sharp', 'Shy', 'Sleek', 'Smart',
+    'Soft', 'Solar', 'Still', 'Sunny', 'Swift', 'Tidy', 'True', 'Vivid',
+    'Warm', 'Wild', 'Wise', 'Witty', 'Young', 'Zesty', 'Bold', 'Pale'
+  ];
+  const NOUNS = [
+    'Acorn', 'Apple', 'Aspen', 'Basil', 'Birch', 'Brook', 'Cedar', 'Cloud',
+    'Comet', 'Coral', 'Crane', 'Creek', 'Dawn', 'Delta', 'Drift', 'Eagle',
+    'Ember', 'Fern', 'Finch', 'Flame', 'Flint', 'Frost', 'Glade', 'Grove',
+    'Hawk', 'Heron', 'Ivory', 'Kite', 'Lark', 'Leaf', 'Lotus', 'Maple',
+    'Marsh', 'Mist', 'Moon', 'Moss', 'North', 'Olive', 'Pearl', 'Pine',
+    'Quill', 'Rain', 'Raven', 'Reed', 'Ridge', 'River', 'Robin', 'Sage',
+    'Shore', 'Spark', 'Stone', 'Storm', 'Tide', 'Trail', 'Vale', 'Wave',
+    'Wren', 'Wolf'
+  ];
 
   function seedFromInput(raw) {
     const text = raw.trim();
@@ -26,6 +44,42 @@
     return { server, seed: worldSeed === null ? DEFAULT_SEED : seed, worldSeed: worldSeed ?? 0 };
   }
 
+  function pick(list, random) {
+    return list[Math.floor(random() * list.length)];
+  }
+
+  function generateName(random = Math.random) {
+    return `${pick(ADJECTIVES, random)} ${pick(NOUNS, random)}`;
+  }
+
+  function cleanName(raw) {
+    if (typeof raw !== 'string') return null;
+    const name = raw.trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 24) return null;
+    if (!/^[A-Za-z0-9][A-Za-z0-9 '\-]{0,23}$/.test(name)) return null;
+    return name;
+  }
+
+  function loadName(storage) {
+    const saved = cleanName(storage.getItem('glide-name'));
+    if (saved) return saved;
+    const name = generateName();
+    storage.setItem('glide-name', name);
+    return name;
+  }
+
+  function uniqueNames(count, random = Math.random) {
+    const names = [];
+    const used = new Set();
+    while (names.length < count) {
+      const name = generateName(random);
+      if (used.has(name)) continue;
+      used.add(name);
+      names.push(name);
+    }
+    return names;
+  }
+
   // The hosted relay routes arbitrary messages. Keep the same bounds and strip
   // extra properties here as on the optional Socket.IO server.
   function cleanPose(state) {
@@ -36,10 +90,13 @@
     }
     if (!valid(state?.position, Number.MAX_SAFE_INTEGER / 1024) || !valid(state.rotation, 3600)) return null;
     const { position, rotation } = state;
-    return {
+    const pose = {
       position: { x: position.x, y: position.y, z: position.z },
       rotation: { x: rotation.x, y: rotation.y, z: rotation.z }
     };
+    const name = cleanName(state.name);
+    if (name) pose.name = name;
+    return pose;
   }
 
   // Open Rooms v1: https://open-rooms.dev/docs#websocket-protocol
@@ -112,5 +169,5 @@
     };
   }
 
-  return { settings, seedFromInput, cleanPose, joinPublicSky };
+  return { settings, seedFromInput, cleanPose, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS };
 });

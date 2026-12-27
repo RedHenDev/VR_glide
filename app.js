@@ -12,6 +12,7 @@ const dialog = document.querySelector('#settings-dialog');
 const seedInput = document.querySelector('#world-seed');
 
 const { server: configuredServer, seed: initialSeed, worldSeed } = GlideMultiplayer.settings(location.search, localStorage);
+let localName = GlideMultiplayer.loadName(localStorage);
 if (window.GlideCaveField && window.GlideCaveField.setSeed) window.GlideCaveField.setSeed(worldSeed);
 window.glideSeed = worldSeed;
 
@@ -473,6 +474,7 @@ function updatePilot(id, state) {
   }
   pilot.setAttribute('position', state.position);
   pilot.setAttribute('rotation', state.rotation);
+  pilot.glideName = state.name || pilot.glideName || 'Pilot';
 }
 
 function removePilot(id) {
@@ -505,8 +507,18 @@ function broadcastPose(rotation) {
   const { radToDeg } = THREE.MathUtils;
   relay.move({
     position: { x, y, z },
-    rotation: { x: radToDeg(rotation.x), y: radToDeg(rotation.y), z: radToDeg(rotation.z) }
+    rotation: { x: radToDeg(rotation.x), y: radToDeg(rotation.y), z: radToDeg(rotation.z) },
+    name: localName
   });
+}
+
+function setLocalName(raw) {
+  const name = GlideMultiplayer.cleanName(raw);
+  if (!name) return false;
+  localName = name;
+  localStorage.setItem('glide-name', name);
+  if (relay) broadcastPose(camera.object3D.rotation);
+  return true;
 }
 
 function connect(server) {
@@ -721,7 +733,7 @@ if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
 // Local boid school of Falcons for solo testing
 function createBoidSchool() {
   const COUNT = 12;
-  const NAMES = ['Nova', 'Kite', 'Drift', 'Echo', 'Vesper', 'Lumen', 'Pebble', 'Quill', 'Sable', 'Wisp', 'Nimbus', 'Halo'];
+  const NAMES = GlideMultiplayer.uniqueNames(COUNT);
   const COLORS = ['#e85d4c', '#f4a261', '#e9c46a', '#2a9d8f', '#4cc9f0', '#7209b7', '#f72585', '#90be6d', '#43aa8b', '#577590', '#f94144', '#f3722c'];
   const boids = [];
   const separationDist = 8;
@@ -750,8 +762,9 @@ function createBoidSchool() {
     });
     pilots.appendChild(entity);
     boids.push({
+      kind: 'boid',
       entity,
-      name: NAMES[i % NAMES.length],
+      name: NAMES[i],
       color,
       position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
       velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
@@ -765,6 +778,31 @@ function createBoidSchool() {
   const countEl = document.querySelector('#minimap-count');
   const selectedEl = document.querySelector('#minimap-selected');
   const openBtn = document.querySelector('#minimap-open');
+  const nameInput = document.querySelector('#minimap-name');
+  if (nameInput) nameInput.value = localName;
+
+  function mapTargets() {
+    const targets = [];
+    remotePilots.forEach((entity, id) => {
+      targets.push({
+        kind: 'pilot',
+        id,
+        name: entity.glideName || 'Pilot',
+        color: '#f4f0c8',
+        position: entity.object3D.position,
+        entity
+      });
+    });
+    boids.forEach((boid) => targets.push(boid));
+    return targets;
+  }
+
+  function selectedTarget() {
+    const targets = mapTargets();
+    if (!targets.length) return null;
+    selected = ((selected % targets.length) + targets.length) % targets.length;
+    return targets[selected];
+  }
 
   function drawTopo() {
     if (!ctx || !screen || screen.hidden) return;
@@ -849,42 +887,89 @@ function createBoidSchool() {
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(me.x, me.y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#173b38'; ctx.lineWidth = 2; ctx.stroke();
-    // Boids
-    boids.forEach((boid, i) => {
-      const p = toMap(boid.position.x, boid.position.z);
-      ctx.fillStyle = boid.color;
+    const current = selectedTarget();
+    const targets = mapTargets();
+    targets.forEach((target, i) => {
+      const p = toMap(target.position.x, target.position.z);
+      ctx.fillStyle = target.color;
       ctx.beginPath(); ctx.arc(p.x, p.y, i === selected ? 7 : 4, 0, Math.PI * 2); ctx.fill();
       if (i === selected) {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
         ctx.fillStyle = '#fff';
         ctx.font = '11px DM Sans, sans-serif';
-        ctx.fillText(boid.name, p.x + 10, p.y + 4);
+        ctx.fillText(target.name, p.x + 10, p.y + 4);
       }
     });
-    if (countEl) countEl.textContent = String(boids.length);
-    if (selectedEl && boids[selected]) selectedEl.textContent = boids[selected].name;
+    if (countEl) countEl.textContent = String(targets.length);
+    if (selectedEl) selectedEl.textContent = current ? current.name : '—';
   }
 
-  function openMap() { if (screen) { screen.hidden = false; drawTopo(); } }
+  function openMap() {
+    if (!screen) return;
+    if (nameInput) nameInput.value = localName;
+    screen.hidden = false;
+    drawTopo();
+  }
   function closeMap() { if (screen) screen.hidden = true; }
   openBtn?.addEventListener('click', openMap);
   document.querySelector('#minimap-close')?.addEventListener('click', closeMap);
-  document.querySelector('#minimap-prev')?.addEventListener('click', () => { selected = (selected - 1 + boids.length) % boids.length; drawTopo(); });
-  document.querySelector('#minimap-next')?.addEventListener('click', () => { selected = (selected + 1) % boids.length; drawTopo(); });
+  document.querySelector('#minimap-prev')?.addEventListener('click', () => {
+    const count = mapTargets().length;
+    if (!count) return;
+    selected = (selected - 1 + count) % count;
+    drawTopo();
+  });
+  document.querySelector('#minimap-next')?.addEventListener('click', () => {
+    const count = mapTargets().length;
+    if (!count) return;
+    selected = (selected + 1) % count;
+    drawTopo();
+  });
+  document.querySelector('#minimap-name-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!setLocalName(nameInput.value)) {
+      nameInput.setCustomValidity('Use letters, numbers, spaces, apostrophes or hyphens.');
+      nameInput.reportValidity();
+      return;
+    }
+    nameInput.setCustomValidity('');
+    nameInput.value = localName;
+    notify(`YOU ARE ${localName.toUpperCase()}`);
+  });
+  nameInput?.addEventListener('input', () => nameInput.setCustomValidity(''));
+  document.querySelector('#minimap-rename')?.addEventListener('click', () => {
+    setLocalName(GlideMultiplayer.generateName());
+    if (nameInput) nameInput.value = localName;
+    notify(`YOU ARE ${localName.toUpperCase()}`);
+  });
   let followTarget = null;
 
   function applyFollow() {
     if (!followTarget) return;
-    const boid = followTarget;
+    if (followTarget.kind === 'pilot' && !remotePilots.has(followTarget.id)) {
+      followTarget = null;
+      notify('FOLLOW RELEASED');
+      return;
+    }
+    const target = followTarget;
+    const back = new THREE.Vector3();
+    let pitch, yaw;
+    if (target.kind === 'boid') {
+      back.copy(target.velocity);
+      if (back.lengthSq() < 0.01) back.set(0, 0, 1);
+      const dx = target.velocity.x || 0.01, dy = target.velocity.y, dz = target.velocity.z || 0.01;
+      pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      yaw = Math.atan2(-dx, -dz);
+    } else {
+      const rotation = target.entity.object3D.rotation;
+      back.set(0, 0, -1).applyEuler(rotation);
+      pitch = rotation.x;
+      yaw = rotation.y;
+    }
     // Sit behind and slightly above so we are not inside the avatar
-    const back = boid.velocity.clone();
-    if (back.lengthSq() < 0.01) back.set(0, 0, 1);
     back.normalize().multiplyScalar(-6);
     back.y += 2.2;
-    rig.object3D.position.copy(boid.position).add(back);
-    const dx = boid.velocity.x || 0.01, dy = boid.velocity.y, dz = boid.velocity.z || 0.01;
-    const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-    const yaw = Math.atan2(-dx, -dz);
+    rig.object3D.position.copy(target.position).add(back);
     const cameraEl = document.querySelector('#camera');
     cameraEl.object3D.rotation.set(pitch, yaw, 0);
     const lookControls = cameraEl.components['look-controls'];
@@ -895,12 +980,12 @@ function createBoidSchool() {
   }
 
   document.querySelector('#minimap-clone')?.addEventListener('click', () => {
-    const boid = boids[selected];
-    if (!boid) return;
-    followTarget = boid;
+    const target = selectedTarget();
+    if (!target) return;
+    followTarget = target;
     applyFollow();
     closeMap();
-    notify(`FOLLOWING ${boid.name.toUpperCase()} — PRESS ESC TO RELEASE`);
+    notify(`FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
   });
   document.addEventListener('keydown', (event) => {
     if (event.code === 'Escape' && followTarget) {
