@@ -25,10 +25,10 @@ Settings → **Public sky** uses the world seed to pick the room. The default is
 - Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
 - On a compatible mobile VR device, enter VR and grant motion permissions when prompted. By default, rolling your head **right** past 30° opens or closes the hands-free VR menu, and rolling **left** drives the active locomotive mode. The menu and map stay anchored in the direction you opened them in while travelling with you in flight; close and reopen to recenter. Aim the gaze cursor at any button to select it—a head-mounted progress bar at the top of your view fills during the dwell (default **1.5 s**, or **600 ms** when **Quick Gaze** is toggled on in the menu). Subtle synthesized sounds confirm menu interactions, mode switches, toggles, and harpoon shots.
   - **Locomotive modes** (select one active mode in the VR menu):
-    - **Manual** *(default)*: scaled left-roll thrust starting gently at **2°** and rising linearly to full cruise at **30°**; levelling your head stops thrust.
+    - **Manual** *(default)*: scaled left-roll thrust starting gently at **2°** and rising linearly to full cruise at **30°**; levelling your head stops thrust. Rolling **past 30°** and holding for **1.5 s** fires the harpoon while you keep full thrust, so walking and harpoon share the same mode.
     - **Constant**: roll left past **15°** to toggle constant cruise on or off (resets below **8°**).
-    - **Harpoon**: roll left past **15°** and hold for **1.5 s** to fire a harpoon up to **1000** units into collidable terrain, rocks, or the pyramid. On hit, a visible tether pulls you smoothly to the anchor point.
-  - **Gravity toggle**: starts **off** (free flight). Turning **Gravity** on pulls you down onto terrain and floors so movement hugs the ground like walking rather than flying.
+    - **Harpoon**: dedicated harpoon mode. Roll left past **15°** and hold for **1.5 s** to fire a harpoon up to **1000** units into collidable terrain, rocks, or the pyramid. On hit, a visible tether pulls you smoothly to the anchor point.
+  - **Gravity toggle**: starts **on** (walk mode). Gravity pulls you down onto terrain and floors so movement hugs the ground like walking. Turning **Gravity** off returns free flight.
   - **VR Map**: opening **MAP** places the live 2D topo map in the center with `< PREV`, `NEXT >`, `NEW NAME`, `MENU`, `FOLLOW`, `RELEASE` (when following), and `CLOSE` arranged around it.
   - Desktop hold-to-thrust, keyboard, and controller flight stay the same.
 
@@ -62,7 +62,7 @@ Edit `vr.config.txt` in the repository root and reload the client to customize V
 
 - **`[roll]`**: `menuRollSide = right`, `locomotionRollSide = left` (`left` or `right`), `menuTriggerDeg = 30`, `menuResetDeg = 15`, `verticalLookLimit = 0.85`.
 - **`[locomotion]`**: `defaultMode = manual` (`manual`, `constant`, or `harpoon`), `manualDeadzoneDeg = 2`, `manualFullDeg = 30`, `manualMaxThrust = 1`, `constantTriggerDeg = 15`, `constantResetDeg = 8`, `constantThrust = 0.5`, `harpoonTriggerDeg = 15`, `harpoonResetDeg = 8`, `harpoonHoldMs = 1500`, `harpoonRange = 1000`, `harpoonSpeed = 68`, `harpoonArrivalRadius = 3.5`.
-- **`[gravity]`**: `defaultGravity = off` (`off` or `on`), `gravityAccel = 18`, `maxFallSpeed = 36`, `gravityMoveSpeed = 16`.
+- **`[gravity]`**: `defaultGravity = on` (`on` or `off`), `gravityAccel = 18`, `maxFallSpeed = 36`, `gravityMoveSpeed = 16`.
 - **`[gaze]`**: `defaultQuickGaze = off` (`off` or `on`), `normalDwellMs = 1500`, `quickDwellMs = 600`.
 - **`[audio]`**: `soundsEnabled = on` (`on` or `off`), `soundVolume = 0.25`.
 - **`[palette]`**: `panelBg = #1b2428`, `panelBorder = #35494e`, `buttonBg = #27373c`, `buttonHover = #3a5c5c`, `buttonActive = #2f6b5f`, `buttonActiveHover = #3f8476`, `textColor = #f4faf8`, `accentColor = #c8ec58`, `dwellTrack = #334348`, `dwellFill = #c8ec58`, `harpoonLine = #8be6d6`, `noticeBg = #1b2428`.

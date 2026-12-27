@@ -36,6 +36,7 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
   assert.equal(parsed.manualDeadzoneDeg, 5);
   assert.equal(parsed.harpoonRange, 1500);
   assert.equal(parsed.defaultGravity, true);
+  assert.equal(DEFAULTS.defaultGravity, true);
   assert.equal(parsed.defaultQuickGaze, true);
   assert.equal(parsed.quickDwellMs, 500);
   assert.equal(parsed.accentColor, '#112233');

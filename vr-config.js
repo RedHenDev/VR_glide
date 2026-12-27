@@ -27,7 +27,7 @@
     harpoonSpeed: 68,
     harpoonArrivalRadius: 3.5,
 
-    defaultGravity: false,
+    defaultGravity: true,
     gravityAccel: 18,
     maxFallSpeed: 36,
     gravityMoveSpeed: 16,

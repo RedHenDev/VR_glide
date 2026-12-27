@@ -66,6 +66,30 @@ test('manual mode starts gently at 2 degrees and scales linearly to 30 degrees',
   assert.equal(controller.thrustLevel(), 0);
 });
 
+test('manual mode charges the harpoon only after rolling past the full-thrust angle', () => {
+  const controller = createRollController();
+  controller.update(roll(30), 1500);
+  assert.equal(controller.takeHarpoonFire(), false);
+  assert.equal(controller.harpoonProgress(), 0);
+  assert.ok(Math.abs(controller.thrustLevel() - 1) < 1e-12);
+
+  controller.update(roll(32), 750);
+  assert.equal(controller.takeHarpoonFire(), false);
+  assert.ok(Math.abs(controller.harpoonProgress() - 0.5) < 1e-6);
+  assert.equal(controller.thrustLevel(), 1);
+
+  controller.update(roll(28), 50);
+  assert.equal(controller.harpoonProgress(), 0);
+
+  controller.update(roll(32), 1500);
+  assert.equal(controller.takeHarpoonFire(), true);
+  controller.update(roll(32), 1500);
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(20), 50);
+  controller.update(roll(32), 1500);
+  assert.equal(controller.takeHarpoonFire(), true);
+});
+
 test('right roll toggles menu once per roll with hysteresis', () => {
   const controller = createRollController();
   controller.update(roll(-31));
