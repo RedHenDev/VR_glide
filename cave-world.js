@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, GlideCaveField, GlideStreaming, GlideMaterials, GlideAtmosphere, GlideLighting, GlideRockCollision */
+/* global AFRAME, THREE, GlideCaveField, GlideStreaming, GlideMaterials, GlideAtmosphere, GlideLighting, GlideRockCollision, GlideLoadingGraphic */
 AFRAME.registerComponent('cave-world', {
   init() {
     this.config = GlideCaveField.config;
@@ -23,6 +23,10 @@ AFRAME.registerComponent('cave-world', {
     this.lastCheck = 0;
     this.ready = false;
     this.loading = document.querySelector('#world-loading');
+    this.setLoadingMessage = (text) => {
+      if (window.GlideLoadingGraphic && window.GlideLoadingGraphic.setMessage) window.GlideLoadingGraphic.setMessage(text);
+      else if (this.loading) this.loading.textContent = text;
+    };
     this.rig = document.querySelector('#rig');
     this.sky = GlideAtmosphere.createSky(THREE);
     this.rig.object3D.add(this.sky.mesh);
@@ -129,7 +133,7 @@ AFRAME.registerComponent('cave-world', {
     this.rockFadesDirty = false;
     this.worker = new Worker(new URL('cave-worker.bundle.js', document.baseURI));
     this.worker.onmessage = (event) => this.receiveChunk(event.data);
-    this.worker.onerror = () => { this.failed = true; this.loading.hidden = false; this.loading.textContent = 'WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.'; };
+    this.worker.onerror = () => { this.failed = true; this.loading.hidden = false; this.setLoadingMessage('WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.'); };
     this.plantsDirty = false;
     if (window.GlideVegetation) {
       this.vegetation = GlideVegetation.createVegetation(THREE, this.el.object3D);
@@ -270,7 +274,7 @@ AFRAME.registerComponent('cave-world', {
     if (data.error) {
       this.failed = true;
       this.loading.hidden = false;
-      this.loading.textContent = 'WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.';
+      this.setLoadingMessage('WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.');
       return;
     }
     if (data.type === 'horizon') {
