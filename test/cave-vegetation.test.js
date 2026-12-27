@@ -7,7 +7,7 @@ function plantsIn(origin, size = 96, cells = 28) {
   return buildChunk(origin, size, cells).plants;
 }
 
-test('streamed chunks grow shrubs, forest trees and hanging vines', () => {
+test('streamed chunks grow forest trees and hanging vines', () => {
   setSeed(0);
   const plants = [];
   for (let x = -2; x <= 2; x++) {
@@ -15,17 +15,28 @@ test('streamed chunks grow shrubs, forest trees and hanging vines', () => {
       for (let y = -1; y <= 2; y++) plants.push(...plantsIn([x * 96, y * 96, z * 96]));
     }
   }
-  const kinds = { shrub: 0, tree: 0, vine: 0 };
-  for (const plant of plants) kinds[plant.kind]++;
-  assert.ok(kinds.shrub > 20);
+  const kinds = { tree: 0, vine: 0 };
+  for (const plant of plants) {
+    assert.notEqual(plant.kind, 'shrub');
+    kinds[plant.kind]++;
+  }
   assert.ok(kinds.tree > 5);
   assert.ok(kinds.vine > 3);
 });
 
 test('ground plants sit on the terrain and stay inside their chunk', () => {
-  const origin = [0, 0, 96];
-  const plants = plantsIn(origin);
-  assert.ok(plants.some((plant) => plant.kind !== 'vine'));
+  let origin = null;
+  let plants = [];
+  for (let x = -3; x <= 3 && !origin; x++) {
+    for (let z = -3; z <= 4 && !origin; z++) {
+      const sample = plantsIn([x * 96, 0, z * 96]);
+      if (sample.some((plant) => plant.kind === 'tree')) {
+        origin = [x * 96, 0, z * 96];
+        plants = sample;
+      }
+    }
+  }
+  assert.ok(origin);
   for (const plant of plants) {
     assert.ok(plant.x >= origin[0] && plant.x < origin[0] + 96);
     assert.ok(plant.z >= origin[2] && plant.z < origin[2] + 96);
@@ -34,8 +45,11 @@ test('ground plants sit on the terrain and stay inside their chunk', () => {
       assert.ok(plant.y - surfaceHeight(plant.x, plant.z) > 12);
       assert.ok(plant.height >= 9);
     } else {
+      assert.equal(plant.kind, 'tree');
       assert.ok(Math.abs(plant.y - surfaceHeight(plant.x, plant.z)) < 1.2);
-      if (plant.kind === 'tree') assert.ok(plant.height >= 28);
+      assert.ok(plant.height >= 58);
+      assert.ok(plant.width >= plant.height * 0.9);
+      assert.ok(plant.variant >= 0 && plant.variant < 6);
     }
   }
 });

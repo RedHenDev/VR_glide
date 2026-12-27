@@ -2,7 +2,8 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.GlideVegetation = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const CAPS = { shrub: 1800, tree: 520, vine: 280 };
+  const CAPS = { tree: 520, vine: 280 };
+  const TREE_VARIANTS = 6;
 
   // Olive, sage and warm bark sampled to sit with the moss and stone terrain.
   const PALETTE = {
@@ -13,15 +14,29 @@
     '3': [82, 98, 58],
     '4': [104, 116, 70],
     '5': [126, 132, 84],
-    b: [58, 46, 34],
-    c: [84, 66, 46],
-    d: [112, 90, 62],
+    '6': [148, 150, 96],
+    b: [62, 42, 28],
+    c: [86, 60, 38],
+    d: [112, 80, 50],
+    e: [142, 106, 68],
+    f: [168, 128, 84],
+    k: [38, 26, 18],
     m: [70, 78, 52]
   };
 
   function hash(x, y) {
     const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
     return n - Math.floor(n);
+  }
+
+  function rng(seed) {
+    let state = seed | 0;
+    return function () {
+      state = state + 0x6D2B79F5 | 0;
+      let t = Math.imul(state ^ state >>> 15, 1 | state);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
   }
 
   function paintSprite(data, width, rows) {
@@ -41,6 +56,14 @@
     }
   }
 
+  function canvasTexture(THREE, canvas) {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
   function pixelTexture(THREE, rows) {
     const width = rows[0].length;
     const height = rows.length;
@@ -52,114 +75,8 @@
     const image = ctx.createImageData(width, height);
     paintSprite(image.data, width, rows);
     ctx.putImageData(image, 0, 0);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.needsUpdate = true;
-    return texture;
+    return canvasTexture(THREE, canvas);
   }
-
-  const SHRUB = [
-    '................................',
-    '................................',
-    '..........33......333...........',
-    '........33443...334443..........',
-    '.......3345433.33445433.........',
-    '......23344543334445532.........',
-    '.....233344544334454332.........',
-    '....22333444544334443322........',
-    '...1223333444544333433221.......',
-    '...1122333334443333332211.......',
-    '..011222333333333333222110......',
-    '..011122233333333322221110......',
-    '.00111222233333332222211100.....',
-    '.00111122222333222222111100.....',
-    '0001111222222222222211111000....',
-    '0001111122222222222111111000....',
-    '.000111111222222221111111000....',
-    '.0000111111mm1111mm111110000....',
-    '..00011111mmmm11mmmm1111000.....',
-    '..0000111mmmmmmmmmmm111000......',
-    '...000111mmmmmmmmmmm11000.......',
-    '...0000111mmmmmmmmm110000.......',
-    '....0001111mmmmmmm111000........',
-    '.....0001111mmmmm111000.........',
-    '......0001111111111000..........',
-    '.......00001111110000...........',
-    '.........0001110000.............',
-    '...........00000................',
-    '................................',
-    '................................',
-    '................................',
-    '................................'
-  ];
-
-  const TREE = [
-    '..................3333333333....................',
-    '...............333444444444333..................',
-    '.............334445555555444433.................',
-    '............33444555555555544433................',
-    '...........2334445555555555444332...............',
-    '..........23334445555555555444332...............',
-    '.........2233344445555555544443322..............',
-    '........22233334444555555444433322..............',
-    '.......1222333334444555544443333221.............',
-    '......12222333333444455444433332221.............',
-    '.....112222333333344444443333322211.............',
-    '....1112222333333334444333333222211.............',
-    '...11112222233333333333333322222111.............',
-    '..111112222223333333333332222221111.............',
-    '..011112222222333333333322222221110.............',
-    '.0011112222222233333333222222211100.............',
-    '.0011111222222223333332222222211100.............',
-    '000111112222222223332222222221111000............',
-    '000111111222222222222222222211111000............',
-    '.00011111112222222222222222111111000............',
-    '.00001111111222222222222221111110000............',
-    '..000111111112222222222211111111000.............',
-    '..000011111111222222222111111110000.............',
-    '...0001111111112222222111111111000..............',
-    '...000011111111122222111111111000...............',
-    '....0001111111111222111111111000................',
-    '.....00111111111111111111111000.................',
-    '......00111111111cc11111111000..................',
-    '.......011111111cccc111111000...................',
-    '........01111111cccc11111000....................',
-    '.........0111111cccc1111000.....................',
-    '..........011111cccc111000......................',
-    '...........01111bccb11000.......................',
-    '............0111bccb1000........................',
-    '.............01bbccbb10.........................',
-    '.............01bbccbb10.........................',
-    '.............01bbccbb10.........................',
-    '.............01bbccbb10.........................',
-    '.............01bbccbb10.........................',
-    '.............01bbccbb10.........................',
-    '............001bbccbb100........................',
-    '............01bbbccbbb10........................',
-    '............01bbbccbbb10........................',
-    '...........001bbbccbbb100.......................',
-    '...........01bbbbccbbbb10.......................',
-    '...........01bbbbccbbbb10.......................',
-    '..........001bbbbccbbbb100......................',
-    '..........01bbbbccccbbbb10......................',
-    '..........01bbbbccccbbbb10......................',
-    '.........001bbbbccccbbbb100.....................',
-    '.........01bbbbbccccbbbbb10.....................',
-    '.........01bbbbbccccbbbbb10.....................',
-    '........001bbbbbbccbbbbbb100....................',
-    '........01bbbbbbbccbbbbbbb10....................',
-    '........01bbbbbbbccbbbbbbb10....................',
-    '.......001bbbbbbbccbbbbbbb100...................',
-    '.......01bbbbbbbbccbbbbbbbb10...................',
-    '.......0bbbbbbbbbccbbbbbbbbb0...................',
-    '......00bbbbbbbbbccbbbbbbbbb00..................',
-    '......0bbbbbbbbbbccbbbbbbbbbb0..................',
-    '.....00bbbbbbbbbbccbbbbbbbbbb00.................',
-    '.....0bbbbbbbbbbbccbbbbbbbbbbb0.................',
-    '....00bbbbbbbbbbbccbbbbbbbbbbb00................',
-    '....0bbbbbbbbbbbbccbbbbbbbbbbbb0................'
-  ];
 
   const VINE = [
     '......mmmm......',
@@ -228,19 +145,298 @@
     '................'
   ];
 
-  function crossedPlanes(THREE) {
+  function setPixel(data, width, x, y, color, alpha) {
+    if (x < 0 || y < 0 || x >= width) return;
+    const i = (x + y * width) * 4;
+    data[i] = color[0];
+    data[i + 1] = color[1];
+    data[i + 2] = color[2];
+    data[i + 3] = alpha;
+  }
+
+  function leafTone(rand, y, size) {
+    const lift = y < size * 0.38 ? 1 : y > size * 0.72 ? -1 : 0;
+    const pick = rand();
+    if (pick > 0.82) return lift > 0 ? PALETTE['6'] : PALETTE['5'];
+    if (pick > 0.55) return lift >= 0 ? PALETTE['4'] : PALETTE['3'];
+    if (pick > 0.28) return PALETTE['2'];
+    return lift < 0 ? PALETTE['0'] : PALETTE['1'];
+  }
+
+  function paintLeafCluster(data, atlas, ox, oy, size, seed) {
+    const rand = rng(seed);
+    const cx = size * 0.5;
+    const cy = size * 0.52;
+    const rx = size * (0.38 + rand() * 0.08);
+    const ry = size * (0.34 + rand() * 0.08);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const nx = (x + 0.5 - cx) / rx;
+        const ny = (y + 0.5 - cy) / ry;
+        const wobble = (hash(x + seed, y - seed) - 0.5) * 0.28;
+        if (nx * nx + ny * ny > 1 + wobble) continue;
+        if (hash(x * 2.1 + seed, y * 1.7) < 0.08) continue;
+        setPixel(data, atlas, ox + x, oy + y, leafTone(rand, y, size), 255);
+      }
+    }
+    const holes = 4 + Math.floor(rand() * 3);
+    for (let h = 0; h < holes; h++) {
+      const hx = 5 + Math.floor(rand() * (size - 10));
+      const hy = 5 + Math.floor(rand() * (size - 10));
+      const hr = 2 + Math.floor(rand() * 2);
+      for (let y = -hr; y <= hr; y++) {
+        for (let x = -hr; x <= hr; x++) {
+          if (x * x + y * y > hr * hr + 0.2) continue;
+          setPixel(data, atlas, ox + hx + x, oy + hy + y, [0, 0, 0], 0);
+        }
+      }
+    }
+  }
+
+  function paintBranch(data, atlas, ox, oy, size, seed) {
+    const rand = rng(seed);
+    const lean = (rand() - 0.5) * 0.35;
+    for (let y = 1; y < size - 1; y++) {
+      const t = y / (size - 1);
+      const cx = size * 0.5 + lean * (y - size * 0.5);
+      const half = 2.2 + (1 - t) * 2.4;
+      for (let x = 0; x < size; x++) {
+        const dx = Math.abs(x + 0.5 - cx);
+        if (dx > half) continue;
+        const grain = hash(x + seed, y * 0.7);
+        let color = dx < half * 0.35 ? PALETTE.e : grain > 0.7 ? PALETTE.f : grain < 0.25 ? PALETTE.b : PALETTE.d;
+        if (hash(x * 3.1, y + seed) > 0.93) color = PALETTE.k;
+        setPixel(data, atlas, ox + x, oy + y, color, 255);
+      }
+      if (y > size * 0.18 && y < size * 0.82 && rand() > 0.62) {
+        const side = rand() > 0.5 ? 1 : -1;
+        const lx = Math.round(cx + side * (half + 1 + rand() * 3));
+        const ly = y + Math.floor((rand() - 0.5) * 2);
+        setPixel(data, atlas, ox + lx, oy + ly, leafTone(rand, ly, size), 255);
+        setPixel(data, atlas, ox + lx + side, oy + ly, PALETTE['3'], 255);
+      }
+    }
+  }
+
+  function canopyAtlas(THREE) {
+    const cell = 32;
+    const cols = 4;
+    const rows = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = cell * cols;
+    canvas.height = cell * rows;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    for (let i = 0; i < 4; i++) paintLeafCluster(image.data, canvas.width, i * cell, 0, cell, 40 + i * 17);
+    for (let i = 0; i < 4; i++) paintBranch(image.data, canvas.width, i * cell, cell, cell, 90 + i * 13);
+    ctx.putImageData(image, 0, 0);
+    return { texture: canvasTexture(THREE, canvas), cell, cols, rows };
+  }
+
+  function atlasUv(atlas, index) {
+    const col = index % atlas.cols;
+    const row = Math.floor(index / atlas.cols);
+    const u0 = col / atlas.cols;
+    const v0 = 1 - (row + 1) / atlas.rows;
+    const u1 = (col + 1) / atlas.cols;
+    const v1 = 1 - row / atlas.rows;
+    return [u0, v0, u1, v1];
+  }
+
+  function barkColor(x, y, z, knots, seed) {
+    const groove = hash(Math.round(x * 1.4 + z * 0.8) + seed, 2.2);
+    const grain = hash(x * 0.4 + seed, Math.floor(y / 2) + z * 0.2);
+    let color = groove > 0.72 ? PALETTE.b : grain > 0.78 ? PALETTE.e : grain > 0.4 ? PALETTE.d : PALETTE.c;
+    if (grain > 0.9) color = PALETTE.f;
+    for (const knot of knots) {
+      const dx = x - knot.x;
+      const dy = (y - knot.y) * 0.65;
+      const dz = z - knot.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d < 1.15) color = PALETTE.k;
+      else if (d < 2.15) color = PALETTE.f;
+    }
+    return color;
+  }
+
+  function occupy(voxels, x, y, z) {
+    voxels.add(x + ',' + y + ',' + z);
+  }
+
+  function filled(voxels, x, y, z) {
+    return voxels.has(x + ',' + y + ',' + z);
+  }
+
+  function growTrunk(seed) {
+    const rand = rng(seed);
+    const voxels = new Set();
+    const height = 22 + Math.floor(rand() * 5);
+    const base = 3.3 + rand() * 0.7;
+    const leanX = (rand() - 0.5) * 0.18;
+    const leanZ = (rand() - 0.5) * 0.18;
+    for (let y = 0; y <= height; y++) {
+      const t = y / height;
+      const radius = Math.max(1.6, base * (1 - t * 0.38) + (y < 4 ? 0.9 : 0));
+      const cx = leanX * y;
+      const cz = leanZ * y;
+      const reach = Math.ceil(radius);
+      for (let z = -reach; z <= reach; z++) {
+        for (let x = -reach; x <= reach; x++) {
+          const dx = x - cx;
+          const dz = z - cz;
+          if (dx * dx + dz * dz <= radius * radius + 0.15) occupy(voxels, x, y, z);
+        }
+      }
+    }
+    const roots = 5 + Math.floor(rand() * 3);
+    for (let i = 0; i < roots; i++) {
+      const angle = (i / roots) * Math.PI * 2 + rand() * 0.4;
+      const length = 4 + Math.floor(rand() * 3);
+      for (let step = 1; step <= length; step++) {
+        const x = Math.round(Math.cos(angle) * step);
+        const z = Math.round(Math.sin(angle) * step);
+        const y = step < 2 ? 0 : -Math.floor((step - 1) * 0.35);
+        occupy(voxels, x, y, z);
+        occupy(voxels, x, y + 1, z);
+        if (step < 3) occupy(voxels, x + (Math.abs(x) > Math.abs(z) ? 0 : 1), y, z);
+      }
+    }
+    const knots = [];
+    const knotCount = 3 + Math.floor(rand() * 2);
+    for (let i = 0; i < knotCount; i++) {
+      const angle = (i / knotCount) * Math.PI * 2 + rand() * 0.8;
+      const y = 5 + Math.floor(rand() * (height - 10));
+      const radius = 2.2 + rand() * 0.8;
+      knots.push({
+        x: Math.round(Math.cos(angle) * radius),
+        y,
+        z: Math.round(Math.sin(angle) * radius)
+      });
+    }
+    return { voxels, height, knots, seed };
+  }
+
+  function trunkGeometry(THREE, seed) {
+    const grown = growTrunk(seed);
+    const positions = [];
+    const normals = [];
+    const colors = [];
+    const indices = [];
+    const faces = [
+      { n: [1, 0, 0], d: [1, 0, 0], c: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]] },
+      { n: [-1, 0, 0], d: [-1, 0, 0], c: [[0, 0, 1], [0, 0, 0], [0, 1, 0], [0, 1, 1]] },
+      { n: [0, 1, 0], d: [0, 1, 0], c: [[0, 1, 1], [0, 1, 0], [1, 1, 0], [1, 1, 1]] },
+      { n: [0, -1, 0], d: [0, -1, 0], c: [[0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 0, 0]] },
+      { n: [0, 0, 1], d: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+      { n: [0, 0, -1], d: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] }
+    ];
+    const voxel = 0.03;
+    for (const key of grown.voxels) {
+      const [x, y, z] = key.split(',').map(Number);
+      const color = barkColor(x, y, z, grown.knots, grown.seed);
+      for (const face of faces) {
+        if (filled(grown.voxels, x + face.d[0], y + face.d[1], z + face.d[2])) continue;
+        const base = positions.length / 3;
+        const shade = face.n[1] < 0 ? 0.72 : face.n[1] > 0 ? 1.08 : 0.92;
+        for (const corner of face.c) {
+          positions.push((x + corner[0] - 0.5) * voxel, (y + corner[1]) * voxel, (z + corner[2] - 0.5) * voxel);
+          normals.push(face.n[0], face.n[1], face.n[2]);
+          colors.push(
+            Math.min(1, color[0] / 255 * shade),
+            Math.min(1, color[1] / 255 * shade),
+            Math.min(1, color[2] / 255 * shade)
+          );
+        }
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
     const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array([
-      -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
-      0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5
-    ]);
-    const uvs = new Float32Array([
-      0, 0, 1, 0, 1, 1, 0, 1,
-      0, 0, 1, 0, 1, 1, 0, 1
-    ]);
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.userData.trunkTop = (grown.height + 1) * voxel;
+    return geometry;
+  }
+
+  function addCard(buffers, cx, cy, cz, width, height, yaw, pitch, uv) {
+    const hw = width * 0.5;
+    const hh = height * 0.5;
+    const cyaw = Math.cos(yaw);
+    const syaw = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+    const uvs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
+    const base = buffers.positions.length / 3;
+    for (let i = 0; i < 4; i++) {
+      const lx = corners[i][0];
+      const ly = corners[i][1];
+      const py = ly * cp;
+      const pz = ly * sp;
+      buffers.positions.push(cx + lx * cyaw + pz * syaw, cy + py, cz - lx * syaw + pz * cyaw);
+      buffers.uvs.push(uvs[i][0], uvs[i][1]);
+    }
+    buffers.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  function addCluster(buffers, atlas, rand, x, y, z, size, index) {
+    const cardYaw = rand() * Math.PI;
+    const uv = atlasUv(atlas, index % 4);
+    addCard(buffers, x, y, z, size, size * 0.9, cardYaw, 0.05, uv);
+    addCard(buffers, x, y, z, size * 0.88, size, cardYaw + Math.PI * 0.5, -0.04, uv);
+  }
+
+  function canopyGeometry(THREE, atlas, seed, trunkTop) {
+    const rand = rng(seed + 19);
+    const buffers = { positions: [], uvs: [], indices: [] };
+    const branches = 7 + Math.floor(rand() * 3);
+    const crownY = Math.min(0.78, trunkTop - 0.02);
+    for (let i = 0; i < branches; i++) {
+      const yaw = (i / branches) * Math.PI * 2 + rand() * 0.35;
+      const rise = 0.16 + rand() * 0.18;
+      const length = 0.34 + rand() * 0.12;
+      const startY = crownY - 0.04 + rand() * 0.04;
+      const dirX = Math.cos(yaw);
+      const dirZ = Math.sin(yaw);
+      const mid = length * 0.5;
+      addCard(
+        buffers,
+        dirX * mid,
+        startY + rise * mid,
+        dirZ * mid,
+        0.11 + rand() * 0.03,
+        length,
+        Math.PI * 0.5 - yaw,
+        Math.PI * 0.5 - rise,
+        atlasUv(atlas, 4 + (i % 4))
+      );
+      for (let step = 1; step <= 3; step++) {
+        const t = step / 3;
+        const size = 0.22 + rand() * 0.08 + t * 0.04;
+        addCluster(
+          buffers,
+          atlas,
+          rand,
+          dirX * length * t,
+          Math.min(0.95, startY + rise * length * t + 0.04),
+          dirZ * length * t,
+          size,
+          i + step
+        );
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const yaw = (i / 6) * Math.PI * 2 + rand() * 0.4;
+      const radius = 0.08 + rand() * 0.12;
+      addCluster(buffers, atlas, rand, Math.cos(yaw) * radius, 0.86 + rand() * 0.08, Math.sin(yaw) * radius, 0.26 + rand() * 0.08, i);
+    }
+    addCluster(buffers, atlas, rand, 0, Math.min(0.98, crownY + 0.2), 0, 0.3, 2);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(buffers.positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(buffers.uvs, 2));
+    geometry.setIndex(buffers.indices);
     geometry.computeVertexNormals();
     return geometry;
   }
@@ -283,63 +479,89 @@
   }
 
   function createVegetation(THREE, scene) {
-    const shrubMap = pixelTexture(THREE, SHRUB);
-    const treeMap = pixelTexture(THREE, TREE);
+    const atlas = canopyAtlas(THREE);
     const vineMap = pixelTexture(THREE, VINE);
-    const shrubMat = foliageMaterial(THREE, shrubMap, { speed: 1.05, amount: 0.04 });
-    const treeMat = foliageMaterial(THREE, treeMap, { speed: 0.72, amount: 0.028 });
+    const canopyMat = foliageMaterial(THREE, atlas.texture, { speed: 0.72, amount: 0.03 });
     const vineMat = foliageMaterial(THREE, vineMap, { speed: 0.64, amount: 0.07 });
-    const layers = {
-      shrub: createLayer(THREE, scene, crossedPlanes(THREE), shrubMat, CAPS.shrub),
-      tree: createLayer(THREE, scene, crossedPlanes(THREE), treeMat, CAPS.tree),
-      vine: createLayer(THREE, scene, hangingPlane(THREE), vineMat, CAPS.vine)
-    };
+    const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const trees = [];
+    for (let i = 0; i < TREE_VARIANTS; i++) {
+      const seed = 1200 + i * 97;
+      const trunk = trunkGeometry(THREE, seed);
+      trees.push({
+        trunk: createLayer(THREE, scene, trunk, trunkMat, CAPS.tree),
+        canopy: createLayer(THREE, scene, canopyGeometry(THREE, atlas, seed, trunk.userData.trunkTop), canopyMat, CAPS.tree)
+      });
+    }
+    const vine = createLayer(THREE, scene, hangingPlane(THREE), vineMat, CAPS.vine);
     const dummy = new THREE.Object3D();
     const tint = new THREE.Color();
 
+    function place(mesh, count, plant, color) {
+      dummy.position.set(plant.x, plant.y, plant.z);
+      dummy.rotation.set(0, plant.rotation, 0);
+      dummy.scale.set(plant.width, plant.height, plant.width);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(count, dummy.matrix);
+      mesh.setColorAt(count, color);
+    }
+
     function setPlants(plants) {
-      const counts = { shrub: 0, tree: 0, vine: 0 };
+      const treeCounts = trees.map(() => 0);
+      let vineCount = 0;
       for (const plant of plants) {
-        const mesh = layers[plant.kind];
-        if (!mesh) continue;
-        const count = counts[plant.kind];
-        if (count >= CAPS[plant.kind]) continue;
-        dummy.position.set(plant.x, plant.y, plant.z);
-        dummy.rotation.set(0, plant.rotation, 0);
-        dummy.scale.set(plant.width, plant.height, plant.width);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(count, dummy.matrix);
         const shade = 0.86 + plant.shade * 0.2;
-        tint.setRGB(shade * 0.96, shade, shade * 0.92);
-        mesh.setColorAt(count, tint);
-        counts[plant.kind]++;
+        if (plant.kind === 'vine') {
+          if (vineCount >= CAPS.vine) continue;
+          place(vine, vineCount, plant, tint.setRGB(shade * 0.96, shade, shade * 0.92));
+          vineCount++;
+          continue;
+        }
+        if (plant.kind !== 'tree') continue;
+        const variant = ((plant.variant == null ? Math.floor(hash(plant.x, plant.z) * TREE_VARIANTS) : plant.variant) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
+        const count = treeCounts[variant];
+        if (count >= CAPS.tree) continue;
+        place(trees[variant].trunk, count, plant, tint.setRGB(0.9 + plant.shade * 0.1, 0.84 + plant.shade * 0.1, 0.72 + plant.shade * 0.1));
+        place(trees[variant].canopy, count, plant, tint.setRGB(shade * 0.96, shade, shade * 0.92));
+        treeCounts[variant]++;
       }
-      for (const kind of Object.keys(layers)) {
-        const mesh = layers[kind];
-        mesh.count = counts[kind];
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for (let i = 0; i < trees.length; i++) {
+        for (const mesh of [trees[i].trunk, trees[i].canopy]) {
+          mesh.count = treeCounts[i];
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
       }
+      vine.count = vineCount;
+      vine.instanceMatrix.needsUpdate = true;
+      if (vine.instanceColor) vine.instanceColor.needsUpdate = true;
     }
 
     function update(time) {
       const seconds = time * 0.001;
-      for (const material of [shrubMat, treeMat, vineMat]) {
+      for (const material of [canopyMat, vineMat]) {
         if (material.userData.shader) material.userData.shader.uniforms.time.value = seconds;
       }
     }
 
     function dispose() {
-      for (const mesh of Object.values(layers)) {
-        scene.remove(mesh);
-        mesh.geometry.dispose();
-        mesh.material.map.dispose();
-        mesh.material.dispose();
+      for (const tree of trees) {
+        for (const mesh of [tree.trunk, tree.canopy]) {
+          scene.remove(mesh);
+          mesh.geometry.dispose();
+        }
       }
+      scene.remove(vine);
+      vine.geometry.dispose();
+      vine.material.map.dispose();
+      vine.material.dispose();
+      canopyMat.map.dispose();
+      canopyMat.dispose();
+      trunkMat.dispose();
     }
 
     return { setPlants, update, dispose };
   }
 
-  return { createVegetation, CAPS };
+  return { createVegetation, CAPS, TREE_VARIANTS };
 });
