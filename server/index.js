@@ -1,11 +1,6 @@
 const http = require('node:http');
 const { Server } = require('socket.io');
-
-function validVector(vector, limit) {
-  return vector && ['x', 'y', 'z'].every((axis) =>
-    typeof vector[axis] === 'number' && Number.isFinite(vector[axis]) && Math.abs(vector[axis]) <= limit
-  );
-}
+const { cleanPose } = require('../multiplayer');
 
 function createServer() {
   const server = http.createServer((request, response) => {
@@ -19,11 +14,8 @@ function createServer() {
     socket.emit('players', Object.fromEntries(players));
 
     socket.on('move', (state) => {
-      if (!state || !validVector(state.position, Number.MAX_SAFE_INTEGER / 1024) || !validVector(state.rotation, 3600)) return;
-      const cleanState = {
-        position: { x: state.position.x, y: state.position.y, z: state.position.z },
-        rotation: { x: state.rotation.x, y: state.rotation.y, z: state.rotation.z }
-      };
+      const cleanState = cleanPose(state);
+      if (!cleanState) return;
       players.set(socket.id, cleanState);
       socket.broadcast.emit('player-moved', { id: socket.id, ...cleanState });
     });

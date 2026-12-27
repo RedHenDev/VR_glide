@@ -478,11 +478,19 @@ dialog label {
   display: flex;
   margin-top: 9px;
 }
-.server-input input {
+.server-input[hidden] {
+  display: none;
+}
+#server-form {
+  margin-bottom: 16px;
+}
+.server-input input,
+.server-input select {
   min-width: 0;
   flex: 1;
   border: 1px solid #b8cbc0;
   background: white;
+  color: var(--ink);
   padding: 13px;
   font-size: 13px;
 }

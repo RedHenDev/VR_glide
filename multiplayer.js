@@ -1,0 +1,116 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.GlideMultiplayer = factory();
+})(globalThis, function () {
+  const DEFAULT_SEED = '0 0 0';
+
+  function seedFromInput(raw) {
+    const text = raw.trim();
+    const parts = text.split(/\s+/);
+    if (parts.length === 3 && parts.every((p) => /^-?\d+$/.test(p))) {
+      return (Number(parts[0]) * 73856093 ^ Number(parts[1]) * 19349663 ^ Number(parts[2]) * 83492791) | 0;
+    }
+    const chars = [...text];
+    if (chars.length !== 3) return null;
+    let value = 0;
+    for (const ch of chars) value = Math.imul(value ^ ch.codePointAt(0), 0x5bd1e995);
+    return value | 0;
+  }
+
+  function settings(search, storage) {
+    const params = new URLSearchParams(search);
+    // An explicitly empty server means solo, including previously saved choices.
+    const server = params.get('server') ?? storage.getItem('glide-server') ?? 'public';
+    const seed = params.get('seed') ?? storage.getItem('glide-seed') ?? DEFAULT_SEED;
+    const worldSeed = seedFromInput(seed);
+    return { server, seed: worldSeed === null ? DEFAULT_SEED : seed, worldSeed: worldSeed ?? 0 };
+  }
+
+  // The hosted relay routes arbitrary messages. Keep the same bounds and strip
+  // extra properties here as on the optional Socket.IO server.
+  function cleanPose(state) {
+    function valid(vector, limit) {
+      return vector && ['x', 'y', 'z'].every((axis) =>
+        Number.isFinite(vector[axis]) && Math.abs(vector[axis]) <= limit
+      );
+    }
+    if (!valid(state?.position, Number.MAX_SAFE_INTEGER / 1024) || !valid(state.rotation, 3600)) return null;
+    const { position, rotation } = state;
+    return {
+      position: { x: position.x, y: position.y, z: position.z },
+      rotation: { x: rotation.x, y: rotation.y, z: rotation.z }
+    };
+  }
+
+  // Open Rooms v1: https://open-rooms.dev/docs#websocket-protocol
+  function joinPublicSky(seed, { online, offline, move, leave }) {
+    const url = `wss://relay.open-rooms.dev/rooms/redhendev-vr-glide-v1-${seed >>> 0}`;
+    const peers = new Set();
+    let ws, retry, heartbeat, lastPose;
+    let delay = 1000;
+    let sequence = 0;
+    let connected = false;
+
+    function send(to = '*') {
+      if (!connected || !peers.size || !lastPose || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 4096) return;
+      ws.send(JSON.stringify({
+        v: 1, kind: 'message', id: String(++sequence), to, encrypted: false, payload: lastPose
+      }));
+    }
+
+    function open() {
+      ws = new WebSocket(url);
+      let responsive = false;
+      heartbeat = setInterval(() => {
+        if (!responsive) { ws.close(); return; }
+        responsive = false;
+        if (ws.readyState === WebSocket.OPEN) ws.send('ping');
+      }, 25000);
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'hello' }));
+      ws.onmessage = ({ data }) => {
+        if (data === 'pong') { responsive = true; return; }
+        if (typeof data !== 'string' || data.length > 65536) return;
+        let frame;
+        try { frame = JSON.parse(data); } catch { return; }
+        if (frame?.type === 'welcome') {
+          responsive = connected = true;
+          delay = 1000;
+          for (const peer of frame.peers) if (peer.slug !== frame.self.slug) peers.add(peer.slug);
+          online();
+          send();
+        } else if (frame?.type === 'peer:join') {
+          peers.add(frame.peer.slug);
+          // Late arrivals need a snapshot even if this tab is backgrounded.
+          send([frame.peer.slug]);
+        } else if (frame?.type === 'peer:leave') {
+          peers.delete(frame.peer.slug);
+          leave(frame.peer.slug);
+        } else if (frame?.kind === 'message' && peers.has(frame.from)) {
+          const pose = cleanPose(frame.payload);
+          if (pose) move(frame.from, pose);
+        }
+      };
+      ws.onclose = () => {
+        clearInterval(heartbeat);
+        connected = false;
+        peers.clear();
+        offline();
+        retry = setTimeout(open, delay);
+        delay = Math.min(delay * 2, 30000);
+      };
+    }
+
+    open();
+    return {
+      move(pose) { lastPose = pose; send(); },
+      disconnect() {
+        clearTimeout(retry);
+        clearInterval(heartbeat);
+        ws.onopen = ws.onclose = ws.onmessage = null;
+        ws.close();
+      }
+    };
+  }
+
+  return { settings, seedFromInput, cleanPose, joinPublicSky };
+});
