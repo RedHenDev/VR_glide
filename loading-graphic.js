@@ -88,21 +88,23 @@
   }
 
   function landscapeHeight(x, scroll, seed, amplitude) {
-    return fbm(x * 0.018 + scroll, seed) * amplitude;
+    const n = perlin2(x * 0.009 + scroll, seed) * 0.72 + perlin2(x * 0.018 + scroll, seed + 3.1) * 0.28;
+    return n * amplitude;
   }
 
   function drawLandscape(ctx, cx, cy, radius, scroll) {
     const left = cx - radius;
     const right = cx + radius;
+    const step = 8;
     const layers = [
-      { seed: 2.1, speed: 0.16, amp: radius * 0.15, base: cy - radius * 0.02, fill: '#1d5a96', line: '#8ec4f0' },
-      { seed: 8.4, speed: 0.3, amp: radius * 0.18, base: cy + radius * 0.16, fill: '#4b8fd4', line: '#d4ebff' },
-      { seed: 14.7, speed: 0.48, amp: radius * 0.2, base: cy + radius * 0.34, fill: '#e8f4ff', line: '#ffffff' }
+      { seed: 2.1, speed: 0.14, amp: radius * 0.11, base: cy - radius * 0.02, fill: '#1d5a96', line: '#8ec4f0' },
+      { seed: 8.4, speed: 0.22, amp: radius * 0.13, base: cy + radius * 0.16, fill: '#4b8fd4', line: '#d4ebff' },
+      { seed: 14.7, speed: 0.32, amp: radius * 0.15, base: cy + radius * 0.34, fill: '#e8f4ff', line: '#ffffff' }
     ];
     for (const layer of layers) {
       ctx.beginPath();
       ctx.moveTo(left, cy + radius);
-      for (let x = left; x <= right; x += 2) {
+      for (let x = left; x <= right; x += step) {
         const h = landscapeHeight(x, scroll * layer.speed, layer.seed, layer.amp);
         ctx.lineTo(x, layer.base - h);
       }
@@ -111,7 +113,7 @@
       ctx.fillStyle = layer.fill;
       ctx.fill();
       ctx.beginPath();
-      for (let x = left; x <= right; x += 2) {
+      for (let x = left; x <= right; x += step) {
         const h = landscapeHeight(x, scroll * layer.speed, layer.seed, layer.amp);
         if (x === left) ctx.moveTo(x, layer.base - h);
         else ctx.lineTo(x, layer.base - h);
@@ -261,7 +263,7 @@
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       if (!reduceMotion) {
-        scroll += dt * 28;
+        scroll += dt * 7;
         nextShot -= dt;
         if (nextShot <= 0 && shooters.length < 3) {
           shooters.push(spawnShooter(width, height));
