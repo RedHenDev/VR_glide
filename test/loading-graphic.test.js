@@ -19,6 +19,8 @@ test('fbm landscape samples stay in a usable height range', () => {
     assert.ok(Number.isFinite(height));
     assert.ok(Math.abs(height) <= 40);
     assert.ok(Math.abs(fbm(x * 0.1, 2.2)) <= 1.1);
+    const next = landscapeHeight(x * 6 + 6, 12, 3.2, 40);
+    assert.ok(Math.abs(next - height) < 12);
   }
 });
 
