@@ -69,6 +69,14 @@
       <canvas id="minimap-canvas" width="640" height="480"></canvas>
       <div class="minimap-overlay">
         <div class="minimap-header"><span>THE WILDS</span><span id="minimap-count">0</span></div>
+        <form id="minimap-name-form" class="minimap-name">
+          <label for="minimap-name">YOUR NAME</label>
+          <div class="minimap-name-row">
+            <input id="minimap-name" type="text" maxlength="24" autocomplete="off" spellcheck="false">
+            <button type="submit">SAVE</button>
+            <button id="minimap-rename" type="button">NEW</button>
+          </div>
+        </form>
         <div class="minimap-selected-name" id="minimap-selected">—</div>
         <div class="minimap-controls">
           <button id="minimap-prev" type="button">‹</button>

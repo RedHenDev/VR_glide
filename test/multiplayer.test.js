@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter, once } = require('node:events');
-const { settings, seedFromInput, cleanPose, joinPublicSky } = require('../multiplayer');
+const { settings, seedFromInput, cleanPose, joinPublicSky, generateName, cleanName, loadName, uniqueNames, ADJECTIVES, NOUNS } = require('../multiplayer');
 
 const pose = { position: { x: 10, y: 75, z: 120 }, rotation: { x: 5, y: 90, z: 0 } };
 
@@ -23,6 +23,25 @@ test('fresh clients share a world; links override saved solo, custom relay and s
   assert.equal(settings('?seed=bad-input', storage).worldSeed, 0);
 });
 
+test('generated names use a short adjective and noun, and custom names stay bounded', () => {
+  for (const word of [...ADJECTIVES, ...NOUNS]) {
+    assert.match(word, /^[A-Za-z]{1,5}$/);
+  }
+  const name = generateName(() => 0);
+  assert.equal(name, `${ADJECTIVES[0]} ${NOUNS[0]}`);
+  assert.equal(cleanName('  Swift   Kite '), 'Swift Kite');
+  assert.equal(cleanName(''), null);
+  assert.equal(cleanName('too-long-name-that-exceeds-limit'), null);
+  assert.equal(cleanName('<script>'), null);
+  const storage = { data: {}, getItem(key) { return this.data[key] ?? null; }, setItem(key, value) { this.data[key] = value; } };
+  const first = loadName(storage);
+  assert.equal(loadName(storage), first);
+  storage.setItem('glide-name', 'Custom Name');
+  assert.equal(loadName(storage), 'Custom Name');
+  const names = uniqueNames(12, (() => { let i = 0; return () => ((i++ * 17) % 97) / 97; })());
+  assert.equal(new Set(names).size, 12);
+});
+
 test('only finite, bounded pose coordinates survive forwarding', () => {
   for (const x of [Infinity, NaN, '0', null, Number.MAX_SAFE_INTEGER]) {
     assert.equal(cleanPose({ ...pose, position: { ...pose.position, x } }), null);
@@ -30,6 +49,8 @@ test('only finite, bounded pose coordinates survive forwarding', () => {
   assert.equal(cleanPose({ ...pose, rotation: { ...pose.rotation, z: -3601 } }), null);
   assert.equal(cleanPose(null), null);
   assert.deepEqual(cleanPose({ ...pose, id: 'other', rotation: { ...pose.rotation, extra: 9 } }), pose);
+  assert.deepEqual(cleanPose({ ...pose, name: '  Swift Kite ' }), { ...pose, name: 'Swift Kite' });
+  assert.deepEqual(cleanPose({ ...pose, name: '<bad>' }), pose);
 });
 
 function pilot(t, seed) {

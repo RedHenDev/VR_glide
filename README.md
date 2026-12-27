@@ -21,6 +21,7 @@ Settings → **Public sky** uses the world seed to pick the room. The default is
 ## Controls
 
 - Drag to look; engage thrust with the on-screen button or Space. Flight follows your view.
+- Open **MAP** to cycle through other pilots and local boids, then **FOLLOW** to ride behind the selected flyer. Press Escape to release. Each client and boid gets a generated adjective-noun name; change yours from the map.
 - Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
 - On a compatible mobile VR device, enter VR and grant motion permissions when prompted. Roll your head to your own left for analogue thrust: nothing happens inside a 15° dead zone, then thrust rises linearly until it reaches full cruise at 30°, and levelling the head stops that thrust. Roll right past 30° to toggle a constant thrust of half the existing cruise maximum on or off; the head must come back within 15° of level before the next flip, and the constant thrust stays on after the head levels. With that toggle on, left roll boosts thrust continuously from half at the dead-zone edge to full cruise at 30°, using the whole 15° to 30° range. A short headset notice reports each toggle. Desktop hold-to-thrust, keyboard, and controller flight stay the same.
 
