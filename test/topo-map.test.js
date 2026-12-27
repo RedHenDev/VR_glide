@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { contourSegments, contourLevels, formatLocation, sampleGrid } = require('../topo-map');
+const { contourSegments, contourLevels, formatLocation, sampleGrid, mapRange, separation, headingTo, formatLink } = require('../topo-map');
 
 function maxSegmentLength(segments) {
   return segments.reduce((max, seg) => Math.max(max, Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1])), 0);
@@ -70,4 +70,22 @@ test('bilinear samples stay between neighbouring grid heights', () => {
 test('location text rounds world coordinates', () => {
   assert.equal(formatLocation(0.4, 75.6, -12.2), 'X 0   Y 76   Z -12');
   assert.equal(formatLocation(-0.2, 75, 120), 'X 0   Y 75   Z 120');
+});
+
+test('map range stays close until the selected flyer needs more room', () => {
+  const me = { x: 0, y: 75, z: 0 };
+  assert.equal(mapRange(220, me, null), 220);
+  assert.equal(mapRange(220, me, { x: 40, y: 80, z: 0 }), 220);
+  assert.ok(mapRange(220, me, { x: 400, y: 80, z: 0 }) > 400);
+});
+
+test('link readout uses 3D distance and compass heading', () => {
+  const me = { x: 0, y: 70, z: 0 };
+  const north = { x: 0, y: 80, z: -30 };
+  const east = { x: 40, y: 70, z: 0 };
+  assert.equal(Math.round(separation(me, north)), 32);
+  assert.equal(Math.round(headingTo(me, north)), 0);
+  assert.equal(Math.round(headingTo(me, east)), 90);
+  assert.equal(formatLink(separation(me, north), headingTo(me, north)), '32 M   HDG N 000°');
+  assert.equal(formatLink(separation(me, east), headingTo(me, east)), '40 M   HDG E 090°');
 });

@@ -1626,6 +1626,7 @@ function createBoidSchool() {
   const ctx = canvas ? canvas.getContext('2d') : null;
   const countEl = document.querySelector('#minimap-count');
   const coordsEl = document.querySelector('#minimap-coords');
+  const linkEl = document.querySelector('#minimap-link');
   const selectedEl = document.querySelector('#minimap-selected');
   const openBtn = document.querySelector('#minimap-open');
   const nameInput = document.querySelector('#minimap-name');
@@ -1658,10 +1659,18 @@ function createBoidSchool() {
     if (!ctx || !screen || screen.hidden) return;
     const w = canvas.width, h = canvas.height;
     const user = rig.object3D.position;
-    const range = 220;
+    const current = selectedTarget();
+    const targets = mapTargets();
     const sample = (window.GlideCaveField && window.GlideCaveField.surfaceHeight) || (() => 0);
     const topo = window.GlideTopoMap;
+    const range = topo ? topo.mapRange(220, user, current && current.position) : 220;
     const locationText = topo ? topo.formatLocation(user.x, user.y, user.z) : `X ${Math.round(user.x)}   Y ${Math.round(user.y)}   Z ${Math.round(user.z)}`;
+    const linkText = current
+      ? (topo
+        ? topo.formatLink(topo.separation(user, current.position), topo.headingTo(user, current.position))
+        : `${Math.round(Math.hypot(current.position.x - user.x, current.position.y - user.y, current.position.z - user.z))} M`)
+      : '';
+    const neon = '#39ff14';
     // Height field
     const res = 80;
     const heights = [];
@@ -1715,38 +1724,36 @@ function createBoidSchool() {
     });
     // User
     const me = toMap(user.x, user.z);
+    const selectedPoint = current ? toMap(current.position.x, current.position.z) : null;
+    if (selectedPoint) {
+      ctx.strokeStyle = neon;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(me.x, me.y);
+      ctx.lineTo(selectedPoint.x, selectedPoint.y);
+      ctx.stroke();
+    }
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(me.x, me.y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#173b38'; ctx.lineWidth = 2; ctx.stroke();
-    const current = selectedTarget();
-    const targets = mapTargets();
+    ctx.strokeStyle = neon; ctx.lineWidth = 2.4; ctx.stroke();
     targets.forEach((target, i) => {
       const p = toMap(target.position.x, target.position.z);
       ctx.fillStyle = target.color;
       ctx.beginPath(); ctx.arc(p.x, p.y, i === selected ? 7 : 4, 0, Math.PI * 2); ctx.fill();
       if (i === selected) {
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = neon; ctx.lineWidth = 2.4; ctx.stroke();
         ctx.fillStyle = '#fff';
         ctx.font = '11px DM Sans, sans-serif';
         ctx.fillText(target.name, p.x + 10, p.y + 4);
       }
     });
-    ctx.font = '600 12px DM Sans, sans-serif';
-    ctx.textAlign = 'center';
-    const coordWidth = ctx.measureText(locationText).width;
-    const coordX = me.x;
-    const coordY = me.y + 22;
-    ctx.fillStyle = 'rgba(20, 30, 34, 0.78)';
-    ctx.fillRect(coordX - coordWidth / 2 - 6, coordY - 12, coordWidth + 12, 18);
-    ctx.fillStyle = '#c8ec58';
-    ctx.fillText(locationText, coordX, coordY);
-    ctx.textAlign = 'left';
     if (countEl) countEl.textContent = String(targets.length);
     if (coordsEl) coordsEl.textContent = locationText;
+    if (linkEl) linkEl.textContent = linkText || '—';
     if (selectedEl) selectedEl.textContent = current ? current.name : '—';
-    // Subtle header banner inside the 2D canvas so pilot, target names, and location are legible in VR
+    // Subtle header banner inside the 2D canvas so pilot, target names, location, and link are legible in VR
     ctx.fillStyle = 'rgba(20, 30, 34, 0.82)';
-    ctx.fillRect(0, 0, w, 50);
+    ctx.fillRect(0, 0, w, linkText ? 66 : 50);
     ctx.fillStyle = '#c8ec58';
     ctx.font = '600 14px DM Sans, sans-serif';
     ctx.textAlign = 'left';
@@ -1758,6 +1765,10 @@ function createBoidSchool() {
     ctx.fillStyle = '#c8ec58';
     ctx.font = '600 12px DM Sans, sans-serif';
     ctx.fillText(locationText, 14, 40);
+    if (linkText) {
+      ctx.fillStyle = neon;
+      ctx.fillText(linkText, 14, 58);
+    }
   }
 
   function openMap() {
