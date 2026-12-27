@@ -236,8 +236,9 @@ function updateHarpoonVisual(eyePos, cameraQuat) {
   }
   const group = ensureHarpoonVisual();
   group.visible = true;
-  // Offset tether origin slightly below/left/forward of eye so it sweeps across stereo view cleanly.
-  harpoonScratchA.set(-0.18, -0.34, -0.45).applyQuaternion(cameraQuat).add(eyePos);
+  // Start the tether left and behind the camera so the near end stays out of view
+  // and the visible line runs continuously to the anchor.
+  harpoonScratchA.set(-0.55, -0.22, 0.7).applyQuaternion(cameraQuat).add(eyePos);
   harpoonScratchB.subVectors(harpoonState.target, harpoonScratchA);
   const length = Math.max(0.05, harpoonScratchB.length());
   harpoonTether.position.copy(harpoonScratchA).addScaledVector(harpoonScratchB, 0.5);
@@ -318,6 +319,10 @@ function detachHarpoon() {
 }
 
 function fireHarpoon(world, sampleTerrain) {
+  if (!gravityOn) {
+    showVrNotice('HARPOON NEEDS GRAVITY');
+    return;
+  }
   const loop = scene.components['flight-loop'];
   const chunks = world || document.querySelector('#world').components['cave-world'];
   if (loop && loop.refreshRockColliders) loop.refreshRockColliders(chunks);
@@ -418,7 +423,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && desktopMenuOpen()) { closeDesktopMenu(); return; }
   if (event.code === 'Space') {
     event.preventDefault();
-    if (gravityOn || rollController.mode() === 'harpoon') fireHarpoon();
+    if (gravityOn) fireHarpoon();
     else if (desktopConstantMode()) toggleConstantThrust();
     else setManualThrust(true);
     return;
@@ -438,7 +443,7 @@ document.addEventListener('keydown', (event) => {
   if (warps[event.code]) warpTo(warps[event.code]);
 });
 document.addEventListener('keyup', (event) => {
-  if (event.code === 'Space' && !gravityOn && rollController.mode() !== 'harpoon' && !desktopConstantMode()) setManualThrust(false);
+  if (event.code === 'Space' && !gravityOn && !desktopConstantMode()) setManualThrust(false);
   if ((event.code === 'KeyW' || event.code === 'ArrowUp') && !desktopConstantMode()) setManualThrust(false);
   if (event.code === 'KeyS' || event.code === 'ArrowDown') reverse = false;
   if ((event.code === 'KeyA' || event.code === 'ArrowLeft') && strafe < 0) strafe = 0;
@@ -938,7 +943,7 @@ AFRAME.registerComponent('flight-loop', {
       else thrustLevel = thrust ? 1 : 0;
     }
     if (scene.is('vr-mode')) {
-      rollController.update(this.quaternion, Math.min(delta, 50), { skipLocomotion: isVrMenuOpen() });
+      rollController.update(this.quaternion, Math.min(delta, 50), { skipLocomotion: isVrMenuOpen(), harpoonEnabled: gravityOn });
       if (rollController.takeMenuToggle()) toggleVrMenu(this.quaternion);
       const constDelta = rollController.takeConstantChange();
       if (constDelta === 1) { showVrToggleFeedback(true); playVrSound('thrustOn'); }
@@ -946,7 +951,7 @@ AFRAME.registerComponent('flight-loop', {
       const charging = rollController.harpoonCharging();
       if (charging && !wasHarpoonCharging) playVrSound('harpoonCharge');
       wasHarpoonCharging = charging;
-      if (rollController.takeHarpoonFire()) fireHarpoon(world, this.sampleWorld);
+      if (rollController.takeHarpoonFire() && gravityOn) fireHarpoon(world, this.sampleWorld);
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
@@ -1761,7 +1766,7 @@ function vrMenuAction(choice) {
     rollController.setMode('manual');
     detachHarpoon();
     playVrSound('modeManual');
-    showVrNotice('LOCOMOTION: MANUAL (ROLL PAST 30° TO CHARGE HARPOON)');
+    showVrNotice(gravityOn ? 'LOCOMOTION: MANUAL (ROLL PAST 30° TO CHARGE HARPOON)' : 'LOCOMOTION: MANUAL (HARPOON NEEDS GRAVITY)');
   } else if (choice === 'mode-constant') {
     rollController.setMode('constant');
     detachHarpoon();
@@ -1770,10 +1775,13 @@ function vrMenuAction(choice) {
   } else if (choice === 'mode-harpoon') {
     rollController.setMode('harpoon');
     playVrSound('modeHarpoon');
-    showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE FIRES WITH GRAVITY ON)');
+    showVrNotice(gravityOn
+      ? (scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE FIRES)')
+      : 'LOCOMOTION: HARPOON (NEEDS GRAVITY)');
   } else if (choice === 'gravity') {
     gravityOn = !gravityOn;
     verticalVelocity = 0;
+    if (!gravityOn) detachHarpoon();
     playVrSound(gravityOn ? 'gravityOn' : 'gravityOff');
     showVrNotice(gravityOn ? 'GRAVITY ON' : 'GRAVITY OFF');
   } else if (choice === 'quick-gaze') {
@@ -1921,7 +1929,7 @@ window.glideVr = {
   mode: () => rollController.mode(),
   setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
   gravity: () => gravityOn,
-  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; paintVrMenuButtons(); },
+  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); },
   quickGaze: () => quickGaze,
   setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); }
 };

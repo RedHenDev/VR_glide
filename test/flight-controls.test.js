@@ -137,6 +137,19 @@ test('harpoon mode charges during a 15-degree left roll and fires at 0.6s', () =
   assert.equal(controller.takeHarpoonFire(), true);
 });
 
+test('harpoon stays idle when gravity has disabled it', () => {
+  const controller = createRollController();
+  controller.update(roll(32), 600, { harpoonEnabled: false });
+  assert.equal(controller.takeHarpoonFire(), false);
+  assert.equal(controller.harpoonProgress(), 0);
+  assert.equal(controller.thrustLevel(), 1);
+
+  controller.setMode('harpoon');
+  controller.update(roll(16), 600, { harpoonEnabled: false });
+  assert.equal(controller.takeHarpoonFire(), false);
+  assert.equal(controller.harpoonProgress(), 0);
+});
+
 test('configured roll sides can swap menu and locomotion', () => {
   const controller = createRollController({ menuRollSide: 'left', locomotionRollSide: 'right' });
   controller.update(roll(32));
