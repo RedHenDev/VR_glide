@@ -1289,6 +1289,7 @@ function createBoidSchool() {
   const canvas = document.querySelector('#minimap-canvas');
   const ctx = canvas ? canvas.getContext('2d') : null;
   const countEl = document.querySelector('#minimap-count');
+  const coordsEl = document.querySelector('#minimap-coords');
   const selectedEl = document.querySelector('#minimap-selected');
   const openBtn = document.querySelector('#minimap-open');
   const nameInput = document.querySelector('#minimap-name');
@@ -1323,6 +1324,8 @@ function createBoidSchool() {
     const user = rig.object3D.position;
     const range = 220;
     const sample = (window.GlideCaveField && window.GlideCaveField.surfaceHeight) || (() => 0);
+    const topo = window.GlideTopoMap;
+    const locationText = topo ? topo.formatLocation(user.x, user.y, user.z) : `X ${Math.round(user.x)}   Y ${Math.round(user.y)}   Z ${Math.round(user.z)}`;
     // Height field
     const res = 80;
     const heights = [];
@@ -1340,10 +1343,10 @@ function createBoidSchool() {
     const span = Math.max(1, maxH - minH);
     const img = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
+      const v = h === 1 ? 0 : y / (h - 1) * (res - 1);
       for (let x = 0; x < w; x++) {
-        const i = Math.floor(x / w * res);
-        const j = Math.floor(y / h * res);
-        const ht = heights[j * res + i];
+        const u = w === 1 ? 0 : x / (w - 1) * (res - 1);
+        const ht = topo ? topo.sampleGrid(heights, res, res, u, v) : heights[Math.round(v) * res + Math.round(u)];
         const t = (ht - minH) / span;
         // Aqua topographic ramp
         const r = Math.round(30 + t * 90);
@@ -1354,42 +1357,21 @@ function createBoidSchool() {
       }
     }
     ctx.putImageData(img, 0, 0);
-    // Continuous contour lines via marching squares
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 1.2;
-    const cellW = w / res, cellH = h / res;
-    for (let level = 0.12; level < 0.95; level += 0.12) {
+    // Contour lines via marching squares
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const levels = topo ? topo.contourLevels(minH, maxH) : [];
+    levels.forEach((level, index) => {
+      const indexContour = index % 2 === 1;
+      ctx.strokeStyle = indexContour ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.26)';
+      ctx.lineWidth = indexContour ? 1.6 : 1.1;
       ctx.beginPath();
-      for (let j = 0; j < res - 1; j++) {
-        for (let i = 0; i < res - 1; i++) {
-          const h00 = (heights[j * res + i] - minH) / span;
-          const h10 = (heights[j * res + i + 1] - minH) / span;
-          const h01 = (heights[(j + 1) * res + i] - minH) / span;
-          const h11 = (heights[(j + 1) * res + i + 1] - minH) / span;
-          const b0 = h00 >= level ? 1 : 0;
-          const b1 = h10 >= level ? 1 : 0;
-          const b2 = h11 >= level ? 1 : 0;
-          const b3 = h01 >= level ? 1 : 0;
-          const code = b0 | (b1 << 1) | (b2 << 2) | (b3 << 3);
-          if (code === 0 || code === 15) continue;
-          const x0 = i * cellW, y0 = j * cellH;
-          const lerp = (a, b, va, vb) => a + (b - a) * (level - va) / (vb - va || 0.001);
-          const top = [lerp(x0, x0 + cellW, h00, h10), y0];
-          const right = [x0 + cellW, lerp(y0, y0 + cellH, h10, h11)];
-          const bottom = [lerp(x0, x0 + cellW, h01, h11), y0 + cellH];
-          const left = [x0, lerp(y0, y0 + cellH, h00, h01)];
-          const segs = {
-            1: [left, top], 2: [top, right], 3: [left, right], 4: [right, bottom],
-            5: [left, bottom], 6: [top, bottom], 7: [left, bottom], 8: [bottom, left],
-            9: [top, bottom], 10: [top, left], 11: [right, left], 12: [right, left],
-            13: [top, right], 14: [top, left]
-          };
-          const seg = segs[code];
-          if (seg) { ctx.moveTo(seg[0][0], seg[0][1]); ctx.lineTo(seg[1][0], seg[1][1]); }
-        }
-      }
+      topo.contourSegments(heights, res, res, w, h, level).forEach((seg) => {
+        ctx.moveTo(seg[0][0], seg[0][1]);
+        ctx.lineTo(seg[1][0], seg[1][1]);
+      });
       ctx.stroke();
-    }
+    });
     // Markers
     const toMap = (x, z) => ({
       x: (x - user.x) / (range * 2) * w + w / 2,
@@ -1413,19 +1395,33 @@ function createBoidSchool() {
         ctx.fillText(target.name, p.x + 10, p.y + 4);
       }
     });
+    ctx.font = '600 12px DM Sans, sans-serif';
+    ctx.textAlign = 'center';
+    const coordWidth = ctx.measureText(locationText).width;
+    const coordX = me.x;
+    const coordY = me.y + 22;
+    ctx.fillStyle = 'rgba(20, 30, 34, 0.78)';
+    ctx.fillRect(coordX - coordWidth / 2 - 6, coordY - 12, coordWidth + 12, 18);
+    ctx.fillStyle = '#c8ec58';
+    ctx.fillText(locationText, coordX, coordY);
+    ctx.textAlign = 'left';
     if (countEl) countEl.textContent = String(targets.length);
+    if (coordsEl) coordsEl.textContent = locationText;
     if (selectedEl) selectedEl.textContent = current ? current.name : '—';
-    // Subtle header banner inside the 2D canvas so pilot & target names are legible in VR
+    // Subtle header banner inside the 2D canvas so pilot, target names, and location are legible in VR
     ctx.fillStyle = 'rgba(20, 30, 34, 0.82)';
-    ctx.fillRect(0, 0, w, 34);
+    ctx.fillRect(0, 0, w, 50);
     ctx.fillStyle = '#c8ec58';
     ctx.font = '600 14px DM Sans, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`YOU: ${localName.toUpperCase()}`, 14, 22);
+    ctx.fillText(`YOU: ${localName.toUpperCase()}`, 14, 20);
     ctx.fillStyle = '#f4faf8';
     ctx.textAlign = 'right';
-    ctx.fillText(`TARGET: ${current ? current.name.toUpperCase() : '—'} (${targets.length})`, w - 14, 22);
+    ctx.fillText(`TARGET: ${current ? current.name.toUpperCase() : '—'} (${targets.length})`, w - 14, 20);
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#c8ec58';
+    ctx.font = '600 12px DM Sans, sans-serif';
+    ctx.fillText(locationText, 14, 40);
   }
 
   function openMap() {
