@@ -291,27 +291,36 @@ a-scene {
   letter-spacing: 0.8px;
   text-align: center;
 }
-.desktop-menu-grid {
+.desktop-menu-rows {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
-.desktop-menu-grid button {
+.desktop-menu-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.desktop-menu-row[data-row="0"] { --row-bg: #7a6a38; --row-hover: #948248; --row-active: #a8904e; --row-active-hover: #b8a05c; }
+.desktop-menu-row[data-row="1"] { --row-bg: #345e6e; --row-hover: #427486; --row-active: #4e8698; --row-active-hover: #5c96a8; }
+.desktop-menu-row[data-row="2"] { --row-bg: #6e3c46; --row-hover: #864a56; --row-active: #9a5864; --row-active-hover: #a86874; }
+.desktop-menu-row[data-row="3"] { --row-bg: #3f5c48; --row-hover: #4e7058; --row-active: #5c8268; --row-active-hover: #6a9276; }
+.desktop-menu-row button {
   min-height: 42px;
   border: 0;
   border-radius: 4px;
-  background: #27373c;
+  background: var(--row-bg, #27373c);
   color: #f4faf8;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.6px;
 }
-.desktop-menu-grid button:hover { background: #3a5c5c; }
-.desktop-menu-grid button.active {
-  background: #2f6b5f;
+.desktop-menu-row button:hover { background: var(--row-hover, #3a5c5c); }
+.desktop-menu-row button.active {
+  background: var(--row-active, #2f6b5f);
 }
-.desktop-menu-grid button.active:hover { background: #3f8476; }
-.desktop-menu-grid button[hidden] { display: none; }
+.desktop-menu-row button.active:hover { background: var(--row-active-hover, #3f8476); }
+.desktop-menu-row button[hidden] { display: none; }
 .minimap-screen {
   position: fixed;
   inset: 0;

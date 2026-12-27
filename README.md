@@ -31,6 +31,7 @@ Settings → **Public sky** uses the world seed to pick the room. The default is
   - **Gravity toggle**: starts **on** (walk mode). Gravity pulls you down onto terrain and floors so movement hugs the ground like walking. Turning **Gravity** off returns free flight and disables the harpoon in every mode.
   - **VR Map**: opening **MAP** places the live 2D topo map in the center with `< PREV`, `NEXT >`, `NEW NAME`, `MENU`, `FOLLOW`, `RELEASE` (when following), and `CLOSE` arranged around it.
   - Desktop and non-VR mobile use the same modes from **MENU**. Manual is hold-to-thrust, constant is a thrust toggle, and Space fires the harpoon only while gravity is on.
+  - Menu buttons use a muted row palette: locomotion is mustard, the next row azure, then ruby, then sage, and later rows continue that cycle.
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 
