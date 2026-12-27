@@ -39,7 +39,7 @@ function vegetationScatter(origin, size, cells, field, samples) {
             break;
           }
         }
-        if (height >= 9) plants.push({ kind: 'vine', x, y, z, height, width: 3 + shade * 2, rotation, shade });
+        if (height >= 9) plants.push({ kind: 'vine', x, y, z, height, width: 4.2 + shade * 2.4, rotation, shade });
       }
     }
 
@@ -59,13 +59,13 @@ function vegetationScatter(origin, size, cells, field, samples) {
     const dx = surfaceHeight(x + 3, z) - surfaceHeight(x - 3, z);
     const dz = surfaceHeight(x, z + 3) - surfaceHeight(x, z - 3);
     if (Math.hypot(dx, dz) > (tree ? 4.8 : 8)) return;
-    const height = tree ? 12 + scale * 13 : 3 + scale * 5;
+    const height = tree ? 28 + scale * 22 : 3.4 + scale * 5.2;
     if (column.landmark || column.natural || column.knot || field.edits.length) {
       for (let d = 2; d < height; d += 4) {
         if (field.sample(x, y + d, z, ground, column) > 0) return;
       }
     }
-    const width = height * (tree ? 0.52 + shade * 0.2 : 1.3);
+    const width = height * (tree ? 0.5 + shade * 0.12 : 1.2);
     plants.push({ kind: tree ? 'tree' : 'shrub', x, y, z, height, width, rotation, shade });
   }
 
