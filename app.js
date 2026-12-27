@@ -381,12 +381,14 @@ scene.addEventListener('enter-vr', () => {
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
+  window.glideMap?.close();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
   if (gaze) gaze.setAttribute('visible', false);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
+  window.glideMap?.close();
 });
 
 function removePilots() {
@@ -747,6 +749,7 @@ AFRAME.registerComponent('flight-loop', {
     }
     crossTunnelGate(this.gateFrom, rig.object3D.position);
     updateVrMenu(Math.min(delta, 50));
+    updateVrMap();
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
     const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
@@ -957,12 +960,24 @@ function createBoidSchool() {
     if (!screen) return;
     if (nameInput) nameInput.value = localName;
     screen.hidden = false;
+    const plane = document.querySelector('#vr-map-plane');
+    if (plane && scene.is('vr-mode')) plane.setAttribute('visible', true);
     drawTopo();
   }
-  function closeMap() { if (screen) screen.hidden = true; }
+  function closeMap() {
+    if (screen) screen.hidden = true;
+    const plane = document.querySelector('#vr-map-plane');
+    if (plane) plane.setAttribute('visible', false);
+  }
   window.glideMap = {
     open: openMap,
     close: closeMap,
+    following() { return Boolean(followTarget); },
+    release() {
+      if (!followTarget) return;
+      followTarget = null;
+      notify('FOLLOW RELEASED');
+    },
     prev() {
       const count = mapTargets().length;
       if (!count) return;
@@ -981,7 +996,7 @@ function createBoidSchool() {
       followTarget = target;
       applyFollow();
       closeMap();
-      notify(`FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
+      notify(scene.is('vr-mode') ? `FOLLOWING ${target.name.toUpperCase()} — RELEASE FROM THE MENU` : `FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
     },
     rename() {
       setLocalName(GlideMultiplayer.generateName());
@@ -1170,7 +1185,10 @@ const VR_DWELL_MS = 1500;
 function closeVrMenu() {
   vrMenuOpen = false;
   vrMenuDwell = { id: null, held: 0 };
-  if (vrMenu) vrMenu.setAttribute('visible', false);
+  if (vrMenu) {
+    vrMenu.setAttribute('visible', false);
+    vrMenu.setAttribute('position', '0 -0.02 -0.95');
+  }
   if (vrDwellBar) vrDwellBar.setAttribute('scale', '0.001 1 1');
 }
 
@@ -1181,29 +1199,44 @@ function toggleVrMenu() {
   notify(vrMenuOpen ? 'MENU OPEN — HOLD GAZE TO CHOOSE' : 'MENU CLOSED');
 }
 
-function vrMenuAction(action) {
+function vrMenuAction(choice) {
   const map = window.glideMap;
-  if (action === 'map') map?.open();
-  if (action === 'prev') { map?.open(); map?.prev(); }
-  if (action === 'next') { map?.open(); map?.next(); }
-  if (action === 'follow') map?.follow();
-  if (action === 'reset') action('reset');
-  if (action === 'rename') window.glideMap?.rename();
-  if (action === 'thrust') {
+  if (choice === 'map') map?.open();
+  if (choice === 'prev') { map?.open(); map?.prev(); }
+  if (choice === 'next') { map?.open(); map?.next(); }
+  if (choice === 'follow') map?.follow();
+  if (choice === 'release') map?.release();
+  if (choice === 'reset') action('reset');
+  if (choice === 'rename') map?.rename();
+  if (choice === 'thrust') {
     rollController.setConstant(!rollController.constantOn());
     showVrToggleFeedback(rollController.constantOn());
   }
-  if (action === 'close') closeVrMenu();
+  if (choice === 'close') {
+    map?.close();
+    closeVrMenu();
+  }
+}
+
+function updateVrMap() {
+  const plane = document.querySelector('#vr-map-plane');
+  if (!plane || plane.getAttribute('visible') === false) return;
+  const mesh = plane.getObject3D('mesh');
+  if (mesh && mesh.material && mesh.material.map) mesh.material.map.needsUpdate = true;
 }
 
 function updateVrMenu(delta) {
   if (!vrMenuOpen || !scene.is('vr-mode') || !vrMenu) return;
   const items = [...vrMenu.querySelectorAll('.vr-menu-item')];
   const labels = [...vrMenu.querySelectorAll('.vr-menu-label')];
-  const actions = window.glideMap && !document.querySelector('#minimap-screen').hidden
+  const mapOpen = window.glideMap && !document.querySelector('#minimap-screen').hidden;
+  const actions = mapOpen
     ? ['prev', 'next', 'follow', 'rename', 'close']
-    : ['map', 'thrust', 'reset', 'rename', 'close'];
-  const titles = { map: 'MAP', prev: 'PREV', next: 'NEXT', follow: 'FOLLOW', reset: 'RESET', rename: 'NEW NAME', thrust: rollController.constantOn() ? 'THRUST OFF' : 'THRUST ON', close: 'CLOSE' };
+    : window.glideMap?.following()
+      ? ['map', 'thrust', 'release', 'rename', 'close']
+      : ['map', 'thrust', 'reset', 'rename', 'close'];
+  vrMenu.setAttribute('position', mapOpen ? '0 -0.42 -0.95' : '0 -0.02 -0.95');
+  const titles = { map: 'MAP', prev: 'PREV', next: 'NEXT', follow: 'FOLLOW', release: 'RELEASE', reset: 'RESET', rename: 'NEW NAME', thrust: rollController.constantOn() ? 'THRUST OFF' : 'THRUST ON', close: 'CLOSE' };
   items.forEach((item, i) => {
     const action = actions[i] || '';
     item.dataset.action = action;
