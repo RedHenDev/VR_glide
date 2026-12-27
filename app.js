@@ -105,6 +105,7 @@ document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
   location.href = url.toString();
 });
 const remotePilots = new Map();
+let glideBoids = [];
 let thrust = false;
 let strafe = 0;
 let reverse = false;
@@ -124,7 +125,8 @@ const harpoonState = {
   target: new THREE.Vector3(),
   stalledTime: 0,
   lastDistance: Infinity,
-  pilotId: null
+  pilotId: null,
+  boid: null
 };
 const knockVelocity = { x: 0, y: 0, z: 0 };
 const pendingKnocks = [];
@@ -242,12 +244,28 @@ function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
       bestT = hit.distance;
       hitKind = 'pilot';
       raycastHarpoon.pilotId = id;
+      raycastHarpoon.boid = null;
+      raycastHarpoon.pilotPoint = hit.point;
+    });
+    glideBoids.forEach((boid) => {
+      const hit = GlidePlayerCollision.raySphere(
+        origin,
+        dir,
+        boid.position,
+        GlidePlayerCollision.DEFAULTS.harpoonRadius,
+        bestT
+      );
+      if (!hit) return;
+      bestT = hit.distance;
+      hitKind = 'boid';
+      raycastHarpoon.pilotId = null;
+      raycastHarpoon.boid = boid;
       raycastHarpoon.pilotPoint = hit.point;
     });
   }
 
   if (!hitKind) return null;
-  const point = hitKind === 'pilot' && raycastHarpoon.pilotPoint
+  const point = (hitKind === 'pilot' || hitKind === 'boid') && raycastHarpoon.pilotPoint
     ? raycastHarpoon.pilotPoint
     : {
       x: origin.x + dir.x * bestT,
@@ -258,13 +276,15 @@ function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
     point: new THREE.Vector3(point.x, point.y, point.z),
     distance: bestT,
     kind: hitKind,
-    pilotId: hitKind === 'pilot' ? raycastHarpoon.pilotId : null
+    pilotId: hitKind === 'pilot' ? raycastHarpoon.pilotId : null,
+    boid: hitKind === 'boid' ? raycastHarpoon.boid : null
   };
 }
 
 function raycastClearPilotHit() {
   raycastHarpoon.pilotId = null;
   raycastHarpoon.pilotPoint = null;
+  raycastHarpoon.boid = null;
 }
 
 function updateHarpoonVisual(eyePos, cameraQuat) {
@@ -359,6 +379,7 @@ function detachHarpoon() {
   harpoonState.stalledTime = 0;
   harpoonState.lastDistance = Infinity;
   harpoonState.pilotId = null;
+  harpoonState.boid = null;
   if (harpoonVisual) harpoonVisual.visible = false;
 }
 
@@ -450,21 +471,83 @@ function receiveKnock(id, state) {
   if (hit) pendingKnocks.push({ id, ...hit });
 }
 
+function applyShove(normal, distance) {
+  const shoved = GlidePlayerCollision.shovePoint(rig.object3D.position, normal, distance);
+  rig.object3D.position.set(shoved.x, shoved.y, shoved.z);
+}
+
+function knockBoid(boid, dir, force) {
+  if (!boid) return;
+  if (!boid.knockVel) boid.knockVel = new THREE.Vector3();
+  boid.knockVel.x += dir.x * force;
+  boid.knockVel.y += dir.y * force;
+  boid.knockVel.z += dir.z * force;
+  const shoved = GlidePlayerCollision.shovePoint(boid.position, dir);
+  boid.position.set(shoved.x, shoved.y, shoved.z);
+  if (boid.entity) boid.entity.object3D.position.copy(boid.position);
+}
+
 function applyPendingKnocks() {
   if (!pendingKnocks.length || !window.GlidePlayerCollision) return;
   const now = performance.now();
   while (pendingKnocks.length) {
     const hit = pendingKnocks.shift();
-    if (now - lastHarpoonKnockAt < GlidePlayerCollision.DEFAULTS.cooldownMs) continue;
-    lastHarpoonKnockAt = now;
+    const peer = remotePilots.get(hit.id);
+    if (hit.cause === 'bump' && peer && peer.glideBumpAt && now - peer.glideBumpAt < GlidePlayerCollision.DEFAULTS.cooldownMs) continue;
+    if (hit.cause !== 'bump' && now - lastHarpoonKnockAt < GlidePlayerCollision.DEFAULTS.cooldownMs) continue;
+    if (hit.cause === 'bump') {
+      if (peer) peer.glideBumpAt = now;
+    } else {
+      lastHarpoonKnockAt = now;
+    }
     addKnock(GlidePlayerCollision.knockVector(hit.dir, hit.force));
+    applyShove(hit.dir, GlidePlayerCollision.DEFAULTS.shove * (hit.cause === 'bump' ? 1 : 0.5));
     scene.camera.getWorldPosition(harpoonScratchA);
-    playBumpFx(harpoonScratchA, 'harpoon');
+    playBumpFx(harpoonScratchA, hit.cause === 'bump' ? 'player' : 'harpoon');
   }
 }
 
+function resolveFlyerHit(self, selfVel, other, otherVel, state, now, radius) {
+  const dist = GlidePlayerCollision.distance(self, other);
+  if (dist > radius * 2) state.glideSeenApart = true;
+  const hit = dist < radius * 2;
+  let separated = null;
+  if (hit) {
+    separated = GlidePlayerCollision.separate(self, other, radius);
+    if (separated.separated) {
+      rig.object3D.position.x += separated.position.x - self.x;
+      rig.object3D.position.y += separated.position.y - self.y;
+      rig.object3D.position.z += separated.position.z - self.z;
+      self.x = separated.position.x;
+      self.y = separated.position.y;
+      self.z = separated.position.z;
+    }
+  }
+  const bumped = hit && GlidePlayerCollision.shouldBump({
+    overlapping: true,
+    wasOverlapping: Boolean(state.glideOverlapping),
+    seenApart: Boolean(state.glideSeenApart),
+    now,
+    lastBumpAt: state.glideBumpAt || 0
+  });
+  state.glideOverlapping = hit;
+  if (!bumped) return null;
+  const closing = GlidePlayerCollision.closingSpeed(selfVel, otherVel, separated.normal);
+  const force = GlidePlayerCollision.bumpForce(closing);
+  addKnock(GlidePlayerCollision.knockVector(separated.normal, force));
+  applyShove(separated.normal, GlidePlayerCollision.DEFAULTS.shove);
+  state.glideBumpAt = now;
+  playBumpFx({
+    x: (self.x + other.x) * 0.5,
+    y: (self.y + other.y) * 0.5,
+    z: (self.z + other.z) * 0.5
+  }, 'player');
+  return { normal: separated.normal, force };
+}
+
 function resolvePlayerBumps(loop, time, seconds) {
-  if (!window.GlidePlayerCollision || !remotePilots.size) return;
+  if (!window.GlidePlayerCollision) return;
+  if (!remotePilots.size && !glideBoids.length) return;
   scene.camera.getWorldPosition(loop.headPosition);
   const self = { x: loop.headPosition.x, y: loop.headPosition.y, z: loop.headPosition.z };
   const dt = Math.max(0.016, seconds || 0.016);
@@ -474,40 +557,22 @@ function resolvePlayerBumps(loop, time, seconds) {
     z: (rig.object3D.position.z - loop.previousPosition.z) / dt
   };
   const radius = GlidePlayerCollision.DEFAULTS.radius;
+  const now = performance.now();
   remotePilots.forEach((pilot, id) => {
-    const other = pilot.object3D.position;
-    const dist = GlidePlayerCollision.distance(self, other);
-    if (dist > radius * 2) pilot.glideSeenApart = true;
-    const hit = dist < radius * 2;
-    if (hit) {
-      const separated = GlidePlayerCollision.separate(self, other, radius);
-      if (separated.separated) {
-        rig.object3D.position.x += separated.position.x - self.x;
-        rig.object3D.position.y += separated.position.y - self.y;
-        rig.object3D.position.z += separated.position.z - self.z;
-        self.x = separated.position.x;
-        self.y = separated.position.y;
-        self.z = separated.position.z;
-      }
-      if (GlidePlayerCollision.shouldBump({
-        overlapping: true,
-        wasOverlapping: Boolean(pilot.glideOverlapping),
-        seenApart: Boolean(pilot.glideSeenApart),
-        now: time,
-        lastBumpAt: pilot.glideBumpAt || 0
-      })) {
-        const closing = GlidePlayerCollision.closingSpeed(selfVel, pilot.glideVelocity, separated.normal);
-        const force = GlidePlayerCollision.bumpForce(closing);
-        addKnock(GlidePlayerCollision.knockVector(separated.normal, force));
-        pilot.glideBumpAt = time;
-        playBumpFx({
-          x: (self.x + other.x) * 0.5,
-          y: (self.y + other.y) * 0.5,
-          z: (self.z + other.z) * 0.5
-        }, 'player');
-      }
-    }
-    pilot.glideOverlapping = hit;
+    const bump = resolveFlyerHit(self, selfVel, pilot.object3D.position, pilot.glideVelocity, pilot, now, radius);
+    if (!bump || !relay || !relay.knock) return;
+    relay.knock(id, {
+      kind: 'knock',
+      cause: 'bump',
+      dir: { x: -bump.normal.x, y: -bump.normal.y, z: -bump.normal.z },
+      force: bump.force,
+      seq: ++knockSeq
+    });
+  });
+  glideBoids.forEach((boid) => {
+    const bump = resolveFlyerHit(self, selfVel, boid.position, boid.velocity, boid, now, radius);
+    if (!bump) return;
+    knockBoid(boid, { x: -bump.normal.x, y: -bump.normal.y, z: -bump.normal.z }, bump.force);
   });
 }
 
@@ -534,18 +599,23 @@ function fireHarpoon(world, sampleTerrain) {
     harpoonState.stalledTime = 0;
     harpoonState.lastDistance = hit.distance;
     harpoonState.pilotId = hit.pilotId || null;
+    harpoonState.boid = hit.boid || null;
     verticalVelocity = 0;
     document.body.classList.add('in-flight');
     playVrSound('harpoonHit');
-    if (hit.kind === 'pilot' && hit.pilotId && window.GlidePlayerCollision) {
+    if ((hit.kind === 'pilot' || hit.kind === 'boid') && window.GlidePlayerCollision) {
       const force = GlidePlayerCollision.harpoonForce();
-      if (relay && relay.knock) {
+      if (hit.kind === 'pilot' && hit.pilotId && relay && relay.knock) {
         relay.knock(hit.pilotId, {
           kind: 'knock',
+          cause: 'harpoon',
           dir: { x: dir.x, y: dir.y, z: dir.z },
           force,
           seq: ++knockSeq
         });
+      }
+      if (hit.kind === 'boid' && hit.boid) {
+        knockBoid(hit.boid, { x: dir.x, y: dir.y, z: dir.z }, force);
       }
       playBumpFx(hit.point, 'harpoon');
       showVrNotice(`HARPOON TAGGED (${Math.round(hit.distance)}M)`);
@@ -1309,6 +1379,8 @@ AFRAME.registerComponent('flight-loop', {
         const locked = remotePilots.get(harpoonState.pilotId);
         if (!locked) detachHarpoon();
         else harpoonState.target.copy(locked.object3D.position);
+      } else if (harpoonState.boid) {
+        harpoonState.target.copy(harpoonState.boid.position);
       }
     }
 
@@ -1431,6 +1503,8 @@ AFRAME.registerComponent('flight-loop', {
         const locked = remotePilots.get(harpoonState.pilotId);
         if (!locked) detachHarpoon();
         else harpoonState.target.copy(locked.object3D.position);
+      } else if (harpoonState.boid) {
+        harpoonState.target.copy(harpoonState.boid.position);
       }
     }
     if (harpoonState.active) {
@@ -1498,6 +1572,7 @@ function createBoidSchool() {
   const NAMES = GlideMultiplayer.uniqueNames(COUNT);
   const COLORS = ['#e85d4c', '#f4a261', '#e9c46a', '#2a9d8f', '#4cc9f0', '#7209b7', '#f72585', '#90be6d', '#43aa8b', '#577590', '#f94144', '#f3722c'];
   const boids = [];
+  glideBoids = boids;
   const separationDist = 8;
   const alignmentDist = 18;
   const cohesionDist = 28;
@@ -1530,7 +1605,8 @@ function createBoidSchool() {
       color,
       position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
       velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
-      acceleration: new THREE.Vector3()
+      acceleration: new THREE.Vector3(),
+      glideSeenApart: true
     });
   }
 
@@ -1884,10 +1960,16 @@ function createBoidSchool() {
       boid.velocity.add(boid.acceleration);
       limit(boid.velocity, maxSpeed);
       boid.position.add(boid.velocity.clone().multiplyScalar(0.016));
+      if (boid.knockVel && window.GlidePlayerCollision) {
+        boid.position.addScaledVector(boid.knockVel, 0.016);
+        const decayed = GlidePlayerCollision.decay(boid.knockVel, 0.016);
+        boid.knockVel.set(decayed.x, decayed.y, decayed.z);
+      }
 
       // Keep roughly near the user so they stay visible
       const offset = boid.position.clone().sub(userPos);
-      if (offset.length() > 80) {
+      const knocking = boid.knockVel && boid.knockVel.length() > 2;
+      if (!knocking && offset.length() > 80) {
         boid.position.copy(userPos).add(offset.setLength(60));
       }
 

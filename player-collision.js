@@ -5,12 +5,13 @@
   const DEFAULTS = {
     radius: 2.35,
     harpoonRadius: 2.75,
-    minBump: 6.5,
-    maxBump: 15,
-    closingGain: 0.32,
+    minBump: 18,
+    maxBump: 32,
+    closingGain: 0.45,
     harpoonScale: 0.5,
     cooldownMs: 360,
-    decay: 5.4,
+    decay: 3.1,
+    shove: 2.6,
     skin: 0.06,
     rayMin: 2.2
   };
@@ -115,6 +116,18 @@
     return { x: normal.x * force, y: normal.y * force, z: normal.z * force };
   }
 
+  function shovePoint(position, normal, distance = DEFAULTS.shove) {
+    return {
+      x: position.x + normal.x * distance,
+      y: position.y + normal.y * distance,
+      z: position.z + normal.z * distance
+    };
+  }
+
+  function bumpTravel(force, rate = DEFAULTS.decay) {
+    return Math.max(0, force) / Math.max(0.001, rate);
+  }
+
   return {
     DEFAULTS,
     awayNormal,
@@ -127,6 +140,8 @@
     raySphere,
     decay,
     shouldBump,
-    knockVector
+    knockVector,
+    shovePoint,
+    bumpTravel
   };
 });

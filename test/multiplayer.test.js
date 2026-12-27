@@ -55,7 +55,8 @@ test('only finite, bounded pose coordinates survive forwarding', () => {
 
 test('harpoon knocks keep a unit direction and a bounded force', () => {
   const knock = { kind: 'knock', dir: { x: 0, y: 0, z: -2 }, force: 7.5, seq: 3 };
-  assert.deepEqual(cleanKnock(knock), { kind: 'knock', dir: { x: 0, y: 0, z: -1 }, force: 7.5, seq: 3 });
+  assert.deepEqual(cleanKnock(knock), { kind: 'knock', dir: { x: 0, y: 0, z: -1 }, force: 7.5, seq: 3, cause: 'harpoon' });
+  assert.equal(cleanKnock({ ...knock, cause: 'bump' }).cause, 'bump');
   assert.equal(cleanKnock({ ...knock, force: 0 }), null);
   assert.equal(cleanKnock({ ...knock, force: 80 }), null);
   assert.equal(cleanKnock({ ...knock, dir: { x: 0, y: 0, z: 0 } }), null);
@@ -116,7 +117,7 @@ test('public room snapshots, validation, departures and reconnection', { timeout
   ws.receive(message);
   const knocks = [];
   events.on('knock', (...args) => knocks.push(args));
-  const knock = { kind: 'knock', dir: { x: 1, y: 0, z: 0 }, force: 6, seq: 1 };
+  const knock = { kind: 'knock', dir: { x: 1, y: 0, z: 0 }, force: 6, seq: 1, cause: 'harpoon' };
   relay.knock(peer.slug, knock);
   assert.deepEqual(ws.sent.at(-1).to, ['pilot']);
   assert.deepEqual(ws.sent.at(-1).payload, knock);
