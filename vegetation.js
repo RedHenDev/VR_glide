@@ -141,48 +141,68 @@
     mangroveMesh.instanceMatrix.needsUpdate = true;
     scene.add(mangroveMesh);
 
-    // Long vines hanging from arches
-    const vineGeometry = new THREE.PlaneGeometry(0.6, 1);
-    const vineTexture = createFoliageTexture(THREE, 'jungle');
+    // Long vines hanging from arches — dedicated clear texture
+    function createVineTexture(THREE) {
+      const size = 16;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size * 4;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const image = ctx.createImageData(size, size * 4);
+      for (let y = 0; y < size * 4; y++) {
+        for (let x = 0; x < size; x++) {
+          const mid = size * 0.5;
+          const wobble = Math.sin(y * 0.4) * 1.5;
+          const dist = Math.abs(x - mid - wobble);
+          if (dist > 2.2) continue;
+          const i = (x + y * size) * 4;
+          image.data[i] = 45;
+          image.data[i + 1] = 90 + (y % 8);
+          image.data[i + 2] = 55;
+          image.data[i + 3] = 230;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      texture.needsUpdate = true;
+      return texture;
+    }
+    const vineGeometry = new THREE.PlaneGeometry(1, 6);
+    const vineTexture = createVineTexture(THREE);
     const vineMat = new THREE.MeshBasicMaterial({
       map: vineTexture,
       transparent: true,
-      alphaTest: 0.15,
+      alphaTest: 0.1,
       side: THREE.DoubleSide,
       depthWrite: false
     });
     vineMat.onBeforeCompile = (shader) => {
       shader.uniforms.time = { value: 0 };
       shader.vertexShader = 'uniform float time;\n' + shader.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sway = sin(time * 0.8 + position.x * 2.0) * 0.04 * position.y;\ntransformed.x += sway;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sway = sin(time * 0.7 + position.x * 1.5) * 0.15 * (position.y + 3.0);\ntransformed.x += sway;');
       vineMat.userData.shader = shader;
     };
-    const vineMesh = new THREE.InstancedMesh(vineGeometry, vineMat, 60);
+    const vineMesh = new THREE.InstancedMesh(vineGeometry, vineMat, 40);
     vineMesh.frustumCulled = false;
     let vPlaced = 0;
-    function hangVines(archX, archZ, archY, length) {
-      for (let i = 0; i < 8 && vPlaced < 60; i++) {
-        const ox = (i - 4) * 1.4;
-        const segments = 4 + (i % 3);
-        for (let s = 0; s < segments && vPlaced < 60; s++) {
-          dummy.position.set(archX + ox, archY - s * 1.8 - 1, archZ + (i % 2) * 0.6);
-          dummy.scale.set(0.7 + (i % 3) * 0.2, 1.6, 1);
-          dummy.rotation.y = (i * 0.4) % Math.PI;
-          dummy.updateMatrix();
-          vineMesh.setMatrixAt(vPlaced, dummy.matrix);
-          vPlaced++;
-        }
+    function hangVines(archX, archY, archZ) {
+      for (let i = 0; i < 5 && vPlaced < 40; i++) {
+        dummy.position.set(archX + (i - 2) * 2.4, archY - 3, archZ);
+        dummy.scale.set(1.2, 2.2 + (i % 2) * 0.6, 1);
+        dummy.rotation.y = i * 0.6;
+        dummy.updateMatrix();
+        vineMesh.setMatrixAt(vPlaced, dummy.matrix);
+        vPlaced++;
       }
     }
-    // Sample a few natural arch locations
-    for (let gx = -1; gx <= 1; gx++) {
-      for (let gz = -1; gz <= 1; gz++) {
-        const ax = gx * 320 + 130;
-        const az = gz * 320 + 100;
-        const ay = sampleHeight(ax, az) + 40;
-        if (Math.random() < 0.6) hangVines(ax, az, ay, 12);
-      }
-    }
+    // Place near the starting area so they are easy to find
+    const startY = sampleHeight(0, 120);
+    hangVines(12, startY + 18, 110);
+    hangVines(-18, startY + 16, 135);
+    hangVines(30, startY + 20, 95);
     vineMesh.count = vPlaced;
     vineMesh.instanceMatrix.needsUpdate = true;
     scene.add(vineMesh);
