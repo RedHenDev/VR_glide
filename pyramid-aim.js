@@ -5,7 +5,7 @@
   const BASE_CONE = 0.034;
   const FAR_CONE = 0.028;
   const CLICK_SLACK = 8;
-  const DWELL_MS = 900;
+  const DWELL_MS = 1500;
   const COOLDOWN_MS = 280;
 
   function coneFor(distance, radius) {

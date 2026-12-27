@@ -26,10 +26,10 @@ test('look pick prefers the tighter angle and ignores hidden targets', () => {
 
 test('gaze dwell fires only after a steady hold and resets when the look leaves', () => {
   const dwell = aim.createDwell();
-  assert.equal(aim.stepDwell(dwell, 'sieve-2', 400, true).fired, false);
+  assert.equal(aim.stepDwell(dwell, 'sieve-2', 700, true).fired, false);
   assert.equal(aim.stepDwell(dwell, null, 16, true).progress, 0);
-  assert.equal(aim.stepDwell(dwell, 'sieve-2', 400, true).fired, false);
-  const done = aim.stepDwell(dwell, 'sieve-2', 520, true);
+  assert.equal(aim.stepDwell(dwell, 'sieve-2', 700, true).fired, false);
+  const done = aim.stepDwell(dwell, 'sieve-2', 820, true);
   assert.equal(done.fired, true);
   assert.equal(aim.stepDwell(dwell, 'sieve-2', 200, true).fired, false);
 });

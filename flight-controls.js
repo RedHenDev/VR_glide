@@ -68,9 +68,8 @@
         leftThrust = leftRollThrust(roll, settings);
         const rightRoll = -roll;
         if (rightArmed && rightRoll > settings.rightTriggerDeg) {
-          constantOn = !constantOn;
           rightArmed = false;
-          toggleChange = constantOn ? 1 : -1;
+          toggleChange = 1;
         } else if (!rightArmed && rightRoll < settings.rightResetDeg) {
           rightArmed = true;
         }
@@ -87,6 +86,9 @@
         const change = toggleChange;
         toggleChange = 0;
         return change;
+      },
+      setConstant(on) {
+        constantOn = Boolean(on);
       }
     };
   }

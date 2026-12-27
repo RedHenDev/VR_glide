@@ -87,48 +87,34 @@ test('right roll does not produce analogue left-roll thrust', () => {
   assert.equal(controller.leftThrust(), 0);
 });
 
-test('right roll past the trigger flips constant thrust once per roll', () => {
+test('right roll past the trigger opens the menu once per roll', () => {
   const controller = createRollController();
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
   assert.equal(controller.takeToggleChange(), 1);
-  assert.equal(controller.constantOn(), true);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
+  assert.equal(controller.constantOn(), false);
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 12)));
   assert.equal(controller.takeToggleChange(), 0);
-  assert.equal(controller.constantOn(), true);
   controller.update(roll(0));
-  assert.equal(controller.constantOn(), true);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
-  assert.equal(controller.takeToggleChange(), -1);
-  assert.equal(controller.constantOn(), false);
-  assert.equal(controller.thrustLevel(), 0);
+  assert.equal(controller.takeToggleChange(), 1);
 });
 
-test('right-roll toggle does not chatter near the threshold', () => {
+test('right-roll menu does not chatter near the threshold', () => {
   const controller = createRollController();
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 1)));
   assert.equal(controller.takeToggleChange(), 1);
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg - 1)));
   assert.equal(controller.takeToggleChange(), 0);
-  assert.equal(controller.constantOn(), true);
-  controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 2)));
-  assert.equal(controller.takeToggleChange(), 0);
-  assert.equal(controller.constantOn(), true);
-  controller.update(roll(-(HEAD_ROLL.rightResetDeg + 1)));
-  assert.equal(controller.constantOn(), true);
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 2)));
   assert.equal(controller.takeToggleChange(), 0);
   controller.update(roll(-(HEAD_ROLL.rightResetDeg - 1)));
   controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 2)));
-  assert.equal(controller.takeToggleChange(), -1);
-  assert.equal(controller.constantOn(), false);
+  assert.equal(controller.takeToggleChange(), 1);
 });
 
 test('constant thrust stays on when the head returns to level', () => {
   const controller = createRollController();
-  controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
-  controller.takeToggleChange();
+  controller.setConstant(true);
   controller.update(roll(0));
   assert.equal(controller.constantOn(), true);
   assert.equal(controller.leftThrust(), 0);
@@ -145,8 +131,7 @@ test('left roll boosts constant thrust across the full roll range and never flip
   assert.equal(controller.thrustLevel(), analogue);
 
   controller.update(roll(0));
-  controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
-  controller.takeToggleChange();
+  controller.setConstant(true);
   controller.update(roll(0));
   assert.equal(controller.constantOn(), true);
   assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
@@ -193,7 +178,7 @@ test('half constant thrust settles to half of full cruise in the flight speed st
 
 test('reset clears constant thrust and left-roll thrust', () => {
   const controller = createRollController();
-  controller.update(roll(-(HEAD_ROLL.rightTriggerDeg + 5)));
+  controller.setConstant(true);
   controller.update(roll(HEAD_ROLL.leftFullDeg));
   controller.reset();
   assert.equal(controller.constantOn(), false);
@@ -202,7 +187,7 @@ test('reset clears constant thrust and left-roll thrust', () => {
   assert.equal(controller.takeToggleChange(), 0);
 });
 
-test('near-vertical views do not apply left thrust or flip the toggle', () => {
+test('near-vertical views do not apply left thrust or open the menu', () => {
   const controller = createRollController();
   const pitch = 85 * Math.PI / 360;
   const steepLeft = multiply({ x: Math.sin(pitch), y: 0, z: 0, w: Math.cos(pitch) }, roll(50));
