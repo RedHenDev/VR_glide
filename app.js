@@ -1600,7 +1600,44 @@ function applyVrPalette() {
   if (noticeText) noticeText.setAttribute('color', vrConfig.textColor);
   if (harpoonTether && harpoonTether.material) harpoonTether.material.color.set(vrConfig.harpoonLine);
   if (harpoonAnchorMesh && harpoonAnchorMesh.material) harpoonAnchorMesh.material.color.set(vrConfig.accentColor);
+  applyDesktopMenuRowColors();
   paintVrMenuButtons();
+}
+
+const MENU_ROW_PALETTE = [
+  { bg: '#7a6a38', hover: '#948248', active: '#a8904e', activeHover: '#b8a05c' },
+  { bg: '#345e6e', hover: '#427486', active: '#4e8698', activeHover: '#5c96a8' },
+  { bg: '#6e3c46', hover: '#864a56', active: '#9a5864', activeHover: '#a86874' },
+  { bg: '#3f5c48', hover: '#4e7058', active: '#5c8268', activeHover: '#6a9276' },
+  { bg: '#5c4d6e', hover: '#6e5e82', active: '#7e6e94', activeHover: '#8e7ea4' },
+  { bg: '#7a5a42', hover: '#8e6c50', active: '#a07c5e', activeHover: '#b08c6c' }
+];
+
+function menuRowPalette(row) {
+  const index = Number(row);
+  if (!Number.isFinite(index) || index < 0) return null;
+  return MENU_ROW_PALETTE[index % MENU_ROW_PALETTE.length];
+}
+
+function menuButtonColor(item, hovered, active) {
+  const row = item && item.dataset ? menuRowPalette(item.dataset.row) : null;
+  if (row) {
+    if (active) return hovered ? row.activeHover : row.active;
+    return hovered ? row.hover : row.bg;
+  }
+  if (active) return hovered ? vrConfig.buttonActiveHover : vrConfig.buttonActive;
+  return hovered ? vrConfig.buttonHover : vrConfig.buttonBg;
+}
+
+function applyDesktopMenuRowColors() {
+  document.querySelectorAll('.desktop-menu-row').forEach((row) => {
+    const palette = menuRowPalette(row.dataset.row);
+    if (!palette) return;
+    row.style.setProperty('--row-bg', palette.bg);
+    row.style.setProperty('--row-hover', palette.hover);
+    row.style.setProperty('--row-active', palette.active);
+    row.style.setProperty('--row-active-hover', palette.activeHover);
+  });
 }
 
 function isActionActive(choice) {
@@ -1687,10 +1724,7 @@ function paintVrMenuButtons() {
     const choice = item.dataset.action;
     const hovered = vrLastHover === item;
     const active = isActionActive(choice);
-    const color = active
-      ? (hovered ? vrConfig.buttonActiveHover : vrConfig.buttonActive)
-      : (hovered ? vrConfig.buttonHover : vrConfig.buttonBg);
-    setEntityColor(item, color);
+    setEntityColor(item, menuButtonColor(item, hovered, active));
   });
 }
 
@@ -1716,6 +1750,7 @@ function paintDesktopMenu() {
     }
     button.classList.toggle('active', isActionActive(choice));
   });
+  applyDesktopMenuRowColors();
 }
 
 function closeDesktopMenu() {
