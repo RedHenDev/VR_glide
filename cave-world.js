@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, GlideCaveField, GlideStreaming, GlideMaterials, GlideAtmosphere, GlideLighting */
+/* global AFRAME, THREE, GlideCaveField, GlideStreaming, GlideMaterials, GlideAtmosphere, GlideLighting, GlideRockCollision */
 AFRAME.registerComponent('cave-world', {
   init() {
     this.config = GlideCaveField.config;
@@ -494,31 +494,13 @@ AFRAME.registerComponent('cave-world', {
       return g;
     };
 
-    for (let v = 0; v < 8; v++) {
+    for (let v = 0; v < GlideRockCollision.variantCount; v++) {
       const parts = [];
-      const seed = v * 31.7;
-      // Base body
-      const base = makeSlab(1.6 + (v % 3) * 0.3, 0.7, 1.2 + (v % 2) * 0.4);
-      parts.push(base);
-      // Overhanging top slab, offset
-      const top = makeSlab(1.9, 0.35, 1.4);
-      top.translate(0.25 * Math.sin(seed), 0.55, 0.15 * Math.cos(seed));
-      parts.push(top);
-      // Side ledge that creates an undercut
-      const ledge = makeSlab(0.7, 0.25, 0.9);
-      ledge.translate(0.85, 0.15, -0.2);
-      parts.push(ledge);
-      // Occasional vertical fin or second shelf
-      if (v % 2 === 0) {
-        const fin = makeSlab(0.3, 0.9, 0.5);
-        fin.translate(-0.6, 0.3, 0.4);
-        parts.push(fin);
-      } else {
-        const shelf = makeWedge();
-        shelf.translate(0.1, 0.7, -0.3);
-        parts.push(shelf);
+      for (const part of GlideRockCollision.variantParts(v)) {
+        const geometry = part.kind === 'wedge' ? makeWedge() : makeSlab(part.w, part.h, part.d);
+        geometry.translate(part.x, part.y, part.z);
+        parts.push(geometry);
       }
-      // Merge
       const merged = this.mergeGeometries(THREE, parts);
       merged.computeVertexNormals();
       if (merged.attributes.uv) merged.computeTangents();
@@ -567,7 +549,7 @@ AFRAME.registerComponent('cave-world', {
     for (const chunk of this.chunks.values()) {
       if (!chunk.active && !chunk.transition) continue;
       for (const rock of chunk.rocks) {
-        const variant = Math.abs(Math.floor(rock.x * 0.13 + rock.z * 0.17)) % this.rocks.length;
+        const variant = GlideRockCollision.variantIndex(rock, this.rocks.length);
         const mesh = this.rocks[variant];
         const count = counts[variant];
         if (count >= this.config.maxVisibleRocks) continue;

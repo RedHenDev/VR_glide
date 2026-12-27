@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideRockCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -155,35 +155,11 @@ function ensureHarpoonVisual() {
   return harpoonVisual;
 }
 
-function rayIntersectAabb(origin, dir, cx, cy, cz, hx, hy, hz, maxDist) {
-  let tmin = 2.0;
-  let tmax = maxDist;
-  const axes = [
-    [origin.x, dir.x, cx - hx, cx + hx],
-    [origin.y, dir.y, cy - hy, cy + hy],
-    [origin.z, dir.z, cz - hz, cz + hz]
-  ];
-  for (let i = 0; i < 3; i += 1) {
-    const [o, d, bmin, bmax] = axes[i];
-    if (Math.abs(d) < 1e-6) {
-      if (o < bmin || o > bmax) return null;
-    } else {
-      let t1 = (bmin - o) / d;
-      let t2 = (bmax - o) / d;
-      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-      if (t1 > tmin) tmin = t1;
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-  }
-  return tmin >= 2.0 && tmin <= maxDist ? tmin : null;
-}
-
 function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
   let bestT = maxRange;
   let hitKind = null;
 
-  // 1. Procedural terrain raymarch with adaptive step and binary refinement
+  // Procedural terrain and rocks share one density raymarch.
   let prevT = 2.2;
   let t = 2.2;
   while (t <= bestT) {
@@ -208,25 +184,7 @@ function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
     t += step;
   }
 
-  // 2. Collidable rocks (cuboidal slabs)
-  if (world && world.chunks) {
-    for (const chunk of world.chunks.values()) {
-      if (!chunk.active && !chunk.transition) continue;
-      for (const rock of chunk.rocks) {
-        const hx = Math.max(1.4, rock.scaleX * 0.95);
-        const hy = Math.max(0.8, rock.scaleY * 0.9);
-        const hz = Math.max(1.2, rock.scaleZ * 0.95);
-        const cy = rock.y + rock.scaleY * 0.15;
-        const hitT = rayIntersectAabb(origin, dir, rock.x, cy, rock.z, hx, hy, hz, bestT);
-        if (hitT !== null && hitT < bestT) {
-          bestT = hitT;
-          hitKind = 'rock';
-        }
-      }
-    }
-  }
-
-  // 3. Cathedral-pyramid solid surfaces when present
+  // Cathedral-pyramid solid surfaces when present
   if (window.GlidePyramid && window.GlidePyramidSpace && window.GlidePyramidConfig) {
     const po = GlidePyramidConfig.PYRAMID.origin;
     const dx = po.x - origin.x, dy = po.y - origin.y, dz = po.z - origin.z;
@@ -365,8 +323,10 @@ function fireHarpoon(world, sampleTerrain) {
     showVrNotice('HARPOON NEEDS GRAVITY');
     return;
   }
-  const field = sampleTerrain || scene.components['flight-loop']?.sampleTerrain;
+  const loop = scene.components['flight-loop'];
   const chunks = world || document.querySelector('#world').components['cave-world'];
+  if (loop && loop.refreshRockColliders) loop.refreshRockColliders(chunks);
+  const field = sampleTerrain || loop?.sampleWorld || loop?.sampleTerrain;
   if (!field) return;
   playVrSound('harpoonFire');
   const eye = new THREE.Vector3();
@@ -946,14 +906,24 @@ AFRAME.registerComponent('flight-loop', {
     this.quaternion = new THREE.Quaternion();
     this.field = GlideCaveField.createField();
     this.sampleTerrain = this.field.sample.bind(this.field);
+    this.rockColliders = [];
+    this.sampleWorld = (x, y, z) => {
+      const terrain = this.sampleTerrain(x, y, z);
+      const rocks = GlideRockCollision.sample(this.rockColliders, x, y, z);
+      return rocks > terrain ? rocks : terrain;
+    };
     this.editRevision = -1;
     this.collisionOptions = { radius: GlideCaveField.config.collisionRadius };
+  },
+  refreshRockColliders(world) {
+    this.rockColliders = GlideRockCollision.collect(world);
   },
   tick(time, delta) {
     if (!delta) return;
     const world = document.querySelector('#world').components['cave-world'];
     if (world && !world.ready) { speed = 0; return; }
     if (world && world.ready) {
+      this.refreshRockColliders(world);
       placeTunnelGate();
       if (pyramidRaised) {
         ensurePyramid();
@@ -981,7 +951,7 @@ AFRAME.registerComponent('flight-loop', {
       const charging = rollController.harpoonCharging();
       if (charging && !wasHarpoonCharging) playVrSound('harpoonCharge');
       wasHarpoonCharging = charging;
-      if (rollController.takeHarpoonFire() && gravityOn) fireHarpoon(world, this.sampleTerrain);
+      if (rollController.takeHarpoonFire() && gravityOn) fireHarpoon(world, this.sampleWorld);
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
@@ -1073,7 +1043,7 @@ AFRAME.registerComponent('flight-loop', {
       const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(this.headPosition);
       const motion = ignoreTerrain
         ? { position: { x: this.headPosition.x + this.displacement.x, y: expectedY, z: this.headPosition.z + this.displacement.z }, collided: false }
-        : GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
+        : GlideCollision.move(this.headPosition, this.displacement, this.sampleWorld, this.collisionOptions);
       rig.object3D.position.x += motion.position.x - this.headPosition.x;
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
@@ -1083,36 +1053,6 @@ AFRAME.registerComponent('flight-loop', {
       this.collided = motion.collided;
     } else {
       this.collided = false;
-    }
-    // Rock collisions (AABB for cuboidal slabs) — iterative so deep clips resolve
-    if (world && world.chunks) {
-      const radius = this.collisionOptions.radius;
-      for (let pass = 0; pass < 3; pass++) {
-        const px = rig.object3D.position.x, py = rig.object3D.position.y, pz = rig.object3D.position.z;
-        for (const chunk of world.chunks.values()) {
-          if (!chunk.active && !chunk.transition) continue;
-          for (const rock of chunk.rocks) {
-            const hx = Math.max(1.4, rock.scaleX * 0.95) + radius;
-            const hy = Math.max(0.8, rock.scaleY * 0.9) + radius;
-            const hz = Math.max(1.2, rock.scaleZ * 0.95) + radius;
-            // Centre slightly above the stored y so the base is fully covered
-            const cy = rock.y + rock.scaleY * 0.15;
-            const dx = px - rock.x, dy = py - cy, dz = pz - rock.z;
-            if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
-              const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
-              const skin = 0.08;
-              if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + skin);
-              else if (oy <= oz) {
-                const pushY = Math.sign(dy || 1) * (oy + skin);
-                rig.object3D.position.y += pushY;
-                if (gravityOn && pushY > 0 && verticalVelocity < 0) verticalVelocity = 0;
-              }
-              else rig.object3D.position.z += Math.sign(dz || 1) * (oz + skin);
-              this.collided = true;
-            }
-          }
-        }
-      }
     }
     if (pyramid) {
       const beforeY = rig.object3D.position.y;
