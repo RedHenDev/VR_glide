@@ -74,6 +74,19 @@ and interesting underground environment. As this is developed,
 
 ## future development
 
+0 ui for when in VR mode (i.e. without using hands)
+but simply rolls of head. I think we need a menu with
+right-roll, and left being locomotion. We need
+access to map etc, all that is available in desktop
+and non-vr mobile modes. Message about thrust toggle is
+positioned correctly. Needs better aesthetic: dark grey
+background with white text, I think. Good size of text
+currently, so we can keep this. Also need better sense of
+how long to gaze before selection happens -- a little horizontal
+bar I think to visually show 1.5s should be enough of a duration
+unless you can find research showing better general preference
+from users.
+
 0 Use of 2D vegetation to create areas of dense mangrove and
 or jungle. Use shaders as far as possible to keep performant.
 
