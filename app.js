@@ -641,8 +641,18 @@ function setNightMode(on) {
   if (component && component.setNight) component.setNight(nightOn);
 }
 
+function touchFlightUi() {
+  return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+}
+
+function showTouchActionButtons() {
+  return !scene.is('vr-mode') && touchFlightUi();
+}
+
 function updateControls() {
   const constant = desktopConstantMode();
+  const showActions = showTouchActionButtons();
+  thrustButton.hidden = !showActions;
   thrustButton.classList.toggle('active', thrust);
   thrustButton.setAttribute('aria-pressed', String(thrust));
   thrustButton.querySelector('span').textContent = constant
@@ -652,7 +662,7 @@ function updateControls() {
   if (hint) hint.textContent = constant ? 'W' : 'W / ↑';
   if (harpoonButton) {
     const inVr = scene.is('vr-mode');
-    harpoonButton.hidden = inVr;
+    harpoonButton.hidden = !showActions;
     harpoonButton.disabled = inVr || !gravityOn;
     harpoonButton.title = gravityOn ? 'Fire harpoon' : 'Harpoon needs gravity';
   }
@@ -673,7 +683,7 @@ function refreshJumpButton() {
   if (!jumpButton) return;
   const inVr = scene.is('vr-mode');
   const ready = jumpReady();
-  jumpButton.hidden = inVr;
+  jumpButton.hidden = !showTouchActionButtons();
   jumpButton.disabled = inVr || !ready;
   jumpButton.title = ready ? 'Jump' : (gravityOn ? 'Jump when grounded' : 'Jump needs gravity');
 }
@@ -2424,6 +2434,9 @@ function updateVrMenu(delta) {
 
 applyVrPalette();
 updateControls();
+const touchFlightQuery = window.matchMedia('(hover: none), (pointer: coarse)');
+if (touchFlightQuery.addEventListener) touchFlightQuery.addEventListener('change', () => updateControls());
+else if (touchFlightQuery.addListener) touchFlightQuery.addListener(() => updateControls());
 
 window.glideVr = {
   config: vrConfig,

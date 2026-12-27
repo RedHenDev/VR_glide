@@ -484,6 +484,19 @@ a-scene {
 #jump-button {
   padding: 0 12px;
 }
+/* Thrust, jump, and harpoon buttons are for non-VR touch flight. */
+@media (hover: hover) and (pointer: fine) {
+  #thrust-button,
+  #jump-button,
+  #harpoon-button {
+    display: none;
+  }
+}
+#thrust-button[hidden],
+#jump-button[hidden],
+#harpoon-button[hidden] {
+  display: none;
+}
 .reset-button {
   width: 52px;
   height: 52px;
