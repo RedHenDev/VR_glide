@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { perlin2, fbm, heartbeat, landscapeHeight } = require('../loading-graphic');
+const { perlin2, fbm, heartbeat, landscapeHeight, NIGHT_SKY } = require('../loading-graphic');
 
 test('perlin noise stays continuous and bounded', () => {
   const a = perlin2(1.25, 3.5);
@@ -43,4 +43,12 @@ test('loading overlay keeps the status label when the world fails', () => {
   assert.match(html, /src="loading-graphic.js"/);
   assert.match(world, /setLoadingMessage\('WORLD COULD NOT LOAD. RELOAD TO TRY AGAIN.'\)/);
   assert.doesNotMatch(world, /this\.loading\.textContent = 'WORLD COULD NOT LOAD/);
+});
+
+test('loading sky colour is the shared night-sky background', () => {
+  assert.equal(NIGHT_SKY.background, '#06101c');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /data-action="night"/);
+  assert.match(html, /data-action="day"/);
+  assert.match(html, /background="color: #0b1730"/);
 });

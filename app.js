@@ -113,6 +113,8 @@ const vrConfig = GlideVrConfig ? GlideVrConfig.cloneDefaults() : {};
 const rollController = GlideFlightControls.createRollController(vrConfig);
 let gravityOn = Boolean(vrConfig.defaultGravity);
 let quickGaze = Boolean(vrConfig.defaultQuickGaze);
+let nightOn = true;
+window.glideNight = true;
 let verticalVelocity = 0;
 let wasHarpoonCharging = false;
 const harpoonState = {
@@ -354,6 +356,14 @@ function fireHarpoon(world, sampleTerrain) {
 
 function desktopConstantMode() {
   return !scene.is('vr-mode') && rollController.mode() === 'constant';
+}
+
+function setNightMode(on) {
+  nightOn = Boolean(on);
+  window.glideNight = nightOn;
+  const world = document.querySelector('#world');
+  const component = world && world.components && world.components['cave-world'];
+  if (component && component.setNight) component.setNight(nightOn);
 }
 
 function updateControls() {
@@ -1662,6 +1672,8 @@ function isActionActive(choice) {
   if (choice === 'mode-harpoon') return mode === 'harpoon';
   if (choice === 'gravity') return gravityOn;
   if (choice === 'quick-gaze') return quickGaze;
+  if (choice === 'day') return !nightOn;
+  if (choice === 'night') return nightOn;
   if (choice === 'follow' || choice === 'release') return true;
   return false;
 }
@@ -1694,18 +1706,18 @@ function paintVrMenuButtons() {
       mainRelLbl.setAttribute('visible', following);
       if (following) {
         mainRes.setAttribute('width', '0.33');
-        mainRes.setAttribute('position', '0 -0.25 0.01');
-        mainResLbl.setAttribute('position', '0 -0.25 0.02');
+        mainRes.setAttribute('position', '0 -0.4 0.01');
+        mainResLbl.setAttribute('position', '0 -0.4 0.02');
         mainCls.setAttribute('width', '0.33');
-        mainCls.setAttribute('position', '0.36 -0.25 0.01');
-        mainClsLbl.setAttribute('position', '0.36 -0.25 0.02');
+        mainCls.setAttribute('position', '0.36 -0.4 0.01');
+        mainClsLbl.setAttribute('position', '0.36 -0.4 0.02');
       } else {
         mainRes.setAttribute('width', '0.51');
-        mainRes.setAttribute('position', '-0.27 -0.25 0.01');
-        mainResLbl.setAttribute('position', '-0.27 -0.25 0.02');
+        mainRes.setAttribute('position', '-0.27 -0.4 0.01');
+        mainResLbl.setAttribute('position', '-0.27 -0.4 0.02');
         mainCls.setAttribute('width', '0.51');
-        mainCls.setAttribute('position', '0.27 -0.25 0.01');
-        mainClsLbl.setAttribute('position', '0.27 -0.25 0.02');
+        mainCls.setAttribute('position', '0.27 -0.4 0.01');
+        mainClsLbl.setAttribute('position', '0.27 -0.4 0.02');
       }
     }
     const mapFollow = vrMapUi.querySelector('.vr-menu-item[data-action="follow"]');
@@ -1854,6 +1866,10 @@ function vrMenuAction(choice) {
     syncGazeDwell();
     playVrSound(quickGaze ? 'quickGazeOn' : 'quickGazeOff');
     showVrNotice(quickGaze ? `QUICK GAZE ON (${activeDwellMs()}MS)` : `QUICK GAZE OFF (${activeDwellMs()}MS)`);
+  } else if (choice === 'day' || choice === 'night') {
+    setNightMode(choice === 'night');
+    playVrSound('select');
+    showVrNotice(nightOn ? 'NIGHT SKY' : 'DAY SKY');
   } else if (choice === 'map') {
     closeDesktopMenu();
     map?.open();
@@ -1997,5 +2013,7 @@ window.glideVr = {
   gravity: () => gravityOn,
   setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; if (!gravityOn) detachHarpoon(); paintVrMenuButtons(); updateControls(); },
   quickGaze: () => quickGaze,
-  setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); }
+  setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); },
+  night: () => nightOn,
+  setNight: (on) => { setNightMode(Boolean(on)); paintVrMenuButtons(); paintDesktopMenu(); }
 };

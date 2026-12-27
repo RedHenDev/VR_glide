@@ -305,6 +305,7 @@ a-scene {
 .desktop-menu-row[data-row="1"] { --row-bg: #345e6e; --row-hover: #427486; --row-active: #4e8698; --row-active-hover: #5c96a8; }
 .desktop-menu-row[data-row="2"] { --row-bg: #6e3c46; --row-hover: #864a56; --row-active: #9a5864; --row-active-hover: #a86874; }
 .desktop-menu-row[data-row="3"] { --row-bg: #3f5c48; --row-hover: #4e7058; --row-active: #5c8268; --row-active-hover: #6a9276; }
+.desktop-menu-row[data-row="4"] { --row-bg: #5c4d6e; --row-hover: #6e5e82; --row-active: #7e6e94; --row-active-hover: #8e7ea4; }
 .desktop-menu-row button {
   min-height: 42px;
   border: 0;

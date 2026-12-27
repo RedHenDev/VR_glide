@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#b7d9d4">
+  <meta name="theme-color" content="#06101c">
   <title>VR Glide | The Wilds</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,9 +37,10 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <a-scene id="scene" background="color: #b7d9d4" fog="type: exponential; color: #b7d9d4; density: 0.0018" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
-    <a-entity id="sky-light" light="type: hemisphere; color: #c9e6d9; groundColor: #485e5c; intensity: 0.85"></a-entity>
-    <a-entity id="sun-light" light="type: directional; color: #ffe8c8; intensity: 0.9" position="-50 100 30"></a-entity>
+  <a-scene id="scene" background="color: #0b1730" fog="type: exponential; color: #0b1730; density: 0.0019" renderer="antialias: true; colorManagement: true; shadow: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
+    <a-entity id="sky-light" light="type: hemisphere; color: #8eadd8; groundColor: #1a2438; intensity: 0.54"></a-entity>
+    <a-entity id="sun-light" light="type: directional; color: #c9dcff; intensity: 0.58; castShadow: true; shadowMapWidth: 512; shadowMapHeight: 512" position="36 92 -28"></a-entity>
+    <a-entity id="fill-light" light="type: directional; color: #c48ad4; intensity: 0.2" position="-28 28 22"></a-entity>
     <a-entity id="world" cave-world></a-entity>
     <a-entity id="pyramid" pyramid-world></a-entity>
     <a-entity id="pilots"></a-entity>
@@ -61,8 +62,8 @@
       </a-entity>
       <a-entity id="vr-menu-anchor" visible="false">
         <a-entity id="vr-menu" position="0 0.025 -0.95">
-          <a-plane id="vr-menu-border" width="1.19" height="0.88" color="#35494e" position="0 0.01 -0.006" material="shader: flat; transparent: true; opacity: 0.9"></a-plane>
-          <a-plane id="vr-menu-panel" width="1.16" height="0.85" color="#1b2428" position="0 0.01 0" material="shader: flat; transparent: true; opacity: 0.95"></a-plane>
+          <a-plane id="vr-menu-border" width="1.19" height="1.04" color="#35494e" position="0 0.01 -0.006" material="shader: flat; transparent: true; opacity: 0.9"></a-plane>
+          <a-plane id="vr-menu-panel" width="1.16" height="1.01" color="#1b2428" position="0 0.01 0" material="shader: flat; transparent: true; opacity: 0.95"></a-plane>
           <a-text id="vr-menu-title" value="VR GLIDE  ·  MENU" align="center" width="1.35" color="#f4faf8" position="0 0.36 0.01"></a-text>
           <a-text id="vr-menu-subtitle" value="MODE: MANUAL  ·  GRAVITY: OFF" align="center" width="0.92" color="#8be6d6" position="0 0.3 0.01"></a-text>
 
@@ -83,12 +84,17 @@
           <a-plane class="vr-menu-item" data-group="main" data-row="2" data-action="rename" width="0.51" height="0.11" color="#6e3c46" position="0.27 -0.1 0.01" material="shader: flat"></a-plane>
           <a-text class="vr-menu-label" data-for="rename" value="NEW NAME" align="center" width="1.15" color="#f4faf8" position="0.27 -0.1 0.02"></a-text>
 
-          <a-plane class="vr-menu-item" data-group="main" data-row="3" data-action="release" visible="false" width="0.33" height="0.11" color="#3f5c48" position="-0.36 -0.25 0.01" material="shader: flat"></a-plane>
-          <a-text class="vr-menu-label" data-for="release" visible="false" value="RELEASE" align="center" width="1.05" color="#f4faf8" position="-0.36 -0.25 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-group="main" data-row="3" data-action="reset" width="0.51" height="0.11" color="#3f5c48" position="-0.27 -0.25 0.01" material="shader: flat"></a-plane>
-          <a-text class="vr-menu-label" data-for="reset" value="RESET" align="center" width="1.15" color="#f4faf8" position="-0.27 -0.25 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-group="main" data-row="3" data-action="close" width="0.51" height="0.11" color="#3f5c48" position="0.27 -0.25 0.01" material="shader: flat"></a-plane>
-          <a-text class="vr-menu-label" data-for="close" value="CLOSE" align="center" width="1.15" color="#f4faf8" position="0.27 -0.25 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-row="3" data-action="day" width="0.51" height="0.11" color="#3f5c48" position="-0.27 -0.25 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="day" value="DAY" align="center" width="1.12" color="#f4faf8" position="-0.27 -0.25 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-row="3" data-action="night" width="0.51" height="0.11" color="#3f5c48" position="0.27 -0.25 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="night" value="NIGHT" align="center" width="1.12" color="#f4faf8" position="0.27 -0.25 0.02"></a-text>
+
+          <a-plane class="vr-menu-item" data-group="main" data-row="4" data-action="release" visible="false" width="0.33" height="0.11" color="#5c4d6e" position="-0.36 -0.4 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="release" visible="false" value="RELEASE" align="center" width="1.05" color="#f4faf8" position="-0.36 -0.4 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-row="4" data-action="reset" width="0.51" height="0.11" color="#5c4d6e" position="-0.27 -0.4 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="reset" value="RESET" align="center" width="1.15" color="#f4faf8" position="-0.27 -0.4 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-row="4" data-action="close" width="0.51" height="0.11" color="#5c4d6e" position="0.27 -0.4 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="close" value="CLOSE" align="center" width="1.15" color="#f4faf8" position="0.27 -0.4 0.02"></a-text>
         </a-entity>
 
         <a-entity id="vr-map-ui" visible="false">
@@ -153,6 +159,10 @@
             <button type="button" data-action="rename">NEW NAME</button>
           </div>
           <div class="desktop-menu-row" data-row="3">
+            <button type="button" data-action="day">DAY</button>
+            <button type="button" data-action="night">NIGHT</button>
+          </div>
+          <div class="desktop-menu-row" data-row="4">
             <button type="button" data-action="release" hidden>RELEASE</button>
             <button type="button" data-action="reset">RESET</button>
             <button type="button" data-action="close">CLOSE</button>
@@ -216,7 +226,7 @@
       </div>
     </form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. Desktop click captures the mouse for look; Esc releases it. Desktop and mobile use MENU for modes, gravity, and map. Manual holds thrust with W, arrows, or the thrust button; constant toggles thrust with a press; Space or the HARPOON button fires the harpoon only while gravity is on. In VR, roll right to open the menu and roll left for the active locomotion mode. Gravity starts on for walking. The harpoon cannot fire while gravity is off. In manual mode, roll past 30° and hold to fire the harpoon. Defaults and angles can be customized in vr.config.txt.</p>
+    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. Desktop click captures the mouse for look; Esc releases it. Desktop and mobile use MENU for modes, gravity, day and night, and map. The world starts at night. Manual holds thrust with W, arrows, or the thrust button; constant toggles thrust with a press; Space or the HARPOON button fires the harpoon only while gravity is on. In VR, roll right to open the menu and roll left for the active locomotion mode. Gravity starts on for walking. The harpoon cannot fire while gravity is off. In manual mode, roll past 30° and hold to fire the harpoon. Defaults and angles can be customized in vr.config.txt.</p>
   </dialog>
 </body>
 </html>
