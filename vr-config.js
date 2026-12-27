@@ -22,7 +22,7 @@
     constantThrust: 0.5,
     harpoonTriggerDeg: 15,
     harpoonResetDeg: 8,
-    harpoonHoldMs: 1500,
+    harpoonHoldMs: 600,
     harpoonRange: 1000,
     harpoonSpeed: 68,
     harpoonArrivalRadius: 3.5,

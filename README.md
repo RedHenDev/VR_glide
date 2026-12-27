@@ -20,17 +20,17 @@ Settings → **Public sky** uses the world seed to pick the room. The default is
 
 ## Controls
 
-- Drag to look; engage thrust with the on-screen button or Space. Flight follows your view.
+- Drag to look. Flight follows your view. Open **MENU** for locomotive modes, gravity, map, rename, and reset. **Manual** holds thrust while you press the thrust button, **W**, or **↑**. **Constant** toggles thrust with a press of that button, **W**, or **↑**. **WASD** and the arrow keys move. While gravity is on, **Space** fires the harpoon. With gravity off, **Space** still thrusts except in harpoon mode, where it fires the harpoon.
 - Open **MAP** to cycle through other pilots and local boids, then **FOLLOW** to ride behind the selected flyer. Press Escape to release. Each client and boid gets a generated adjective-noun name; change yours from the map.
 - Toggle the air brake with the on-screen button or B. The brake overrides thrust while it is on; releasing it resumes thrust if thrust is still enabled. Reset with the reset button or R.
 - On a compatible mobile VR device, enter VR and grant motion permissions when prompted. By default, rolling your head **right** past 30° opens or closes the hands-free VR menu, and rolling **left** drives the active locomotive mode. The menu and map stay anchored in the direction you opened them in while travelling with you in flight; close and reopen to recenter. Aim the gaze cursor at any button to select it—a head-mounted progress bar at the top of your view fills during the dwell (default **1.5 s**, or **600 ms** when **Quick Gaze** is toggled on in the menu). Subtle synthesized sounds confirm menu interactions, mode switches, toggles, and harpoon shots.
   - **Locomotive modes** (select one active mode in the VR menu):
-    - **Manual** *(default)*: scaled left-roll thrust starting gently at **2°** and rising linearly to full cruise at **30°**; levelling your head stops thrust. Rolling **past 30°** and holding for **1.5 s** fires the harpoon while you keep full thrust, so walking and harpoon share the same mode.
+    - **Manual** *(default)*: scaled left-roll thrust starting gently at **2°** and rising linearly to full cruise at **30°**; levelling your head stops thrust. Rolling **past 30°** and holding for **0.6 s** fires the harpoon while you keep full thrust, so walking and harpoon share the same mode.
     - **Constant**: roll left past **15°** to toggle constant cruise on or off (resets below **8°**).
-    - **Harpoon**: dedicated harpoon mode. Roll left past **15°** and hold for **1.5 s** to fire a harpoon up to **1000** units into collidable terrain, rocks, or the pyramid. On hit, a visible tether pulls you smoothly to the anchor point.
+    - **Harpoon**: dedicated harpoon mode. Roll left past **15°** and hold for **0.6 s** to fire a harpoon up to **1000** units into collidable terrain, rocks, or the pyramid. On hit, a visible tether pulls you smoothly to the anchor point.
   - **Gravity toggle**: starts **on** (walk mode). Gravity pulls you down onto terrain and floors so movement hugs the ground like walking. Turning **Gravity** off returns free flight.
   - **VR Map**: opening **MAP** places the live 2D topo map in the center with `< PREV`, `NEXT >`, `NEW NAME`, `MENU`, `FOLLOW`, `RELEASE` (when following), and `CLOSE` arranged around it.
-  - Desktop hold-to-thrust, keyboard, and controller flight stay the same.
+  - Desktop and non-VR mobile use the same modes from **MENU**. Manual is hold-to-thrust, constant is a thrust toggle, and Space fires the harpoon while gravity is on.
 
 Mobile motion and immersive VR support depend on the browser and device. Motion sensors and WebXR generally require HTTPS, except on localhost. A-Frame's mobile fallback varies by browser; test on the intended Cardboard device.
 
@@ -61,7 +61,7 @@ The moss-detail texture is a resized version of [Mossy Rock](https://polyhaven.c
 Edit `vr.config.txt` in the repository root and reload the client to customize VR head-roll sides, activation angles, locomotive modes, gravity, gaze timing, audio, and palette. If the file is missing or any key is omitted/invalid, the built-in defaults below are used as fallbacks:
 
 - **`[roll]`**: `menuRollSide = right`, `locomotionRollSide = left` (`left` or `right`), `menuTriggerDeg = 30`, `menuResetDeg = 15`, `verticalLookLimit = 0.85`.
-- **`[locomotion]`**: `defaultMode = manual` (`manual`, `constant`, or `harpoon`), `manualDeadzoneDeg = 2`, `manualFullDeg = 30`, `manualMaxThrust = 1`, `constantTriggerDeg = 15`, `constantResetDeg = 8`, `constantThrust = 0.5`, `harpoonTriggerDeg = 15`, `harpoonResetDeg = 8`, `harpoonHoldMs = 1500`, `harpoonRange = 1000`, `harpoonSpeed = 68`, `harpoonArrivalRadius = 3.5`.
+- **`[locomotion]`**: `defaultMode = manual` (`manual`, `constant`, or `harpoon`), `manualDeadzoneDeg = 2`, `manualFullDeg = 30`, `manualMaxThrust = 1`, `constantTriggerDeg = 15`, `constantResetDeg = 8`, `constantThrust = 0.5`, `harpoonTriggerDeg = 15`, `harpoonResetDeg = 8`, `harpoonHoldMs = 600`, `harpoonRange = 1000`, `harpoonSpeed = 68`, `harpoonArrivalRadius = 3.5`.
 - **`[gravity]`**: `defaultGravity = on` (`on` or `off`), `gravityAccel = 18`, `maxFallSpeed = 36`, `gravityMoveSpeed = 16`.
 - **`[gaze]`**: `defaultQuickGaze = off` (`off` or `on`), `normalDwellMs = 1500`, `quickDwellMs = 600`.
 - **`[audio]`**: `soundsEnabled = on` (`on` or `off`), `soundVolume = 0.25`.
