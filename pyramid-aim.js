@@ -6,7 +6,17 @@
   const FAR_CONE = 0.028;
   const CLICK_SLACK = 8;
   const DWELL_MS = 1500;
+  let activeDwellMs = DWELL_MS;
   const COOLDOWN_MS = 280;
+
+  function setDwellMs(ms) {
+    if (Number.isFinite(ms) && ms > 0) activeDwellMs = ms;
+    return activeDwellMs;
+  }
+
+  function getDwellMs() {
+    return activeDwellMs;
+  }
 
   function coneFor(distance, radius) {
     const reach = Math.max(0.001, distance);
@@ -47,7 +57,7 @@
     return { id: null, held: 0, armed: true };
   }
 
-  function stepDwell(dwell, targetId, dtMs, enabled) {
+  function stepDwell(dwell, targetId, dtMs, enabled, dwellMs) {
     if (!enabled || !targetId) {
       dwell.id = null;
       dwell.held = 0;
@@ -61,7 +71,8 @@
     }
     if (!dwell.armed) return { progress: 1, fired: false };
     dwell.held += Math.max(0, dtMs || 0);
-    const progress = Math.min(1, dwell.held / DWELL_MS);
+    const targetMs = Number.isFinite(dwellMs) && dwellMs > 0 ? dwellMs : activeDwellMs;
+    const progress = Math.min(1, dwell.held / targetMs);
     if (progress < 1) return { progress, fired: false };
     dwell.armed = false;
     dwell.held = 0;
@@ -87,6 +98,8 @@
     BASE_CONE,
     DWELL_MS,
     COOLDOWN_MS,
+    setDwellMs,
+    getDwellMs,
     coneFor,
     pick,
     createDwell,

@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideCaveField, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -108,12 +108,236 @@ let strafe = 0;
 let reverse = false;
 let speed = 0;
 let relay;
-const rollController = GlideFlightControls.createRollController();
+const vrConfig = GlideVrConfig ? GlideVrConfig.cloneDefaults() : {};
+const rollController = GlideFlightControls.createRollController(vrConfig);
+let gravityOn = Boolean(vrConfig.defaultGravity);
+let quickGaze = Boolean(vrConfig.defaultQuickGaze);
+let verticalVelocity = 0;
+let wasHarpoonCharging = false;
+const harpoonState = {
+  active: false,
+  target: new THREE.Vector3(),
+  stalledTime: 0,
+  lastDistance: Infinity
+};
+let harpoonVisual = null;
+let harpoonTether = null;
+let harpoonAnchorMesh = null;
+const HARPOON_UP = new THREE.Vector3(0, 1, 0);
+const harpoonScratchA = new THREE.Vector3();
+const harpoonScratchB = new THREE.Vector3();
+const harpoonScratchC = new THREE.Vector3();
+const harpoonScratchD = new THREE.Vector3();
+
+function ensureHarpoonVisual() {
+  if (harpoonVisual) return harpoonVisual;
+  harpoonVisual = new THREE.Group();
+  harpoonVisual.visible = false;
+  harpoonVisual.frustumCulled = false;
+  const lineGeom = new THREE.CylinderGeometry(0.032, 0.032, 1, 8, 1);
+  const lineMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(vrConfig.harpoonLine || '#8be6d6'),
+    transparent: true,
+    opacity: 0.92
+  });
+  harpoonTether = new THREE.Mesh(lineGeom, lineMat);
+  harpoonTether.frustumCulled = false;
+  const tipGeom = new THREE.OctahedronGeometry(0.55, 0);
+  const tipMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(vrConfig.accentColor || '#c8ec58')
+  });
+  harpoonAnchorMesh = new THREE.Mesh(tipGeom, tipMat);
+  harpoonAnchorMesh.frustumCulled = false;
+  harpoonVisual.add(harpoonTether);
+  harpoonVisual.add(harpoonAnchorMesh);
+  scene.object3D.add(harpoonVisual);
+  return harpoonVisual;
+}
+
+function rayIntersectAabb(origin, dir, cx, cy, cz, hx, hy, hz, maxDist) {
+  let tmin = 2.0;
+  let tmax = maxDist;
+  const axes = [
+    [origin.x, dir.x, cx - hx, cx + hx],
+    [origin.y, dir.y, cy - hy, cy + hy],
+    [origin.z, dir.z, cz - hz, cz + hz]
+  ];
+  for (let i = 0; i < 3; i += 1) {
+    const [o, d, bmin, bmax] = axes[i];
+    if (Math.abs(d) < 1e-6) {
+      if (o < bmin || o > bmax) return null;
+    } else {
+      let t1 = (bmin - o) / d;
+      let t2 = (bmax - o) / d;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+  }
+  return tmin >= 2.0 && tmin <= maxDist ? tmin : null;
+}
+
+function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
+  let bestT = maxRange;
+  let hitKind = null;
+
+  // 1. Procedural terrain raymarch with adaptive step and binary refinement
+  let prevT = 2.2;
+  let t = 2.2;
+  while (t <= bestT) {
+    const px = origin.x + dir.x * t;
+    const py = origin.y + dir.y * t;
+    const pz = origin.z + dir.z * t;
+    const density = sampleTerrain(px, py, pz);
+    if (density > 0) {
+      let lo = prevT;
+      let hi = t;
+      for (let i = 0; i < 6; i += 1) {
+        const mid = (lo + hi) * 0.5;
+        if (sampleTerrain(origin.x + dir.x * mid, origin.y + dir.y * mid, origin.z + dir.z * mid) > 0) hi = mid;
+        else lo = mid;
+      }
+      bestT = hi;
+      hitKind = 'terrain';
+      break;
+    }
+    prevT = t;
+    const step = t < 60 ? 1.5 : (t < 260 ? 3.2 : 6.0);
+    t += step;
+  }
+
+  // 2. Collidable rocks (cuboidal slabs)
+  if (world && world.chunks) {
+    for (const chunk of world.chunks.values()) {
+      if (!chunk.active && !chunk.transition) continue;
+      for (const rock of chunk.rocks) {
+        const hx = Math.max(1.4, rock.scaleX * 0.95);
+        const hy = Math.max(0.8, rock.scaleY * 0.9);
+        const hz = Math.max(1.2, rock.scaleZ * 0.95);
+        const cy = rock.y + rock.scaleY * 0.15;
+        const hitT = rayIntersectAabb(origin, dir, rock.x, cy, rock.z, hx, hy, hz, bestT);
+        if (hitT !== null && hitT < bestT) {
+          bestT = hitT;
+          hitKind = 'rock';
+        }
+      }
+    }
+  }
+
+  // 3. Cathedral-pyramid solid surfaces when present
+  if (window.GlidePyramid && window.GlidePyramidSpace && window.GlidePyramidConfig) {
+    const po = GlidePyramidConfig.PYRAMID.origin;
+    const dx = po.x - origin.x, dy = po.y - origin.y, dz = po.z - origin.z;
+    const proj = dx * dir.x + dy * dir.y + dz * dir.z;
+    const perpSq = dx * dx + dy * dy + dz * dz - proj * proj;
+    if (proj + 480 > 0 && perpSq < 480 * 480) {
+      let prevPt = 2.2;
+      for (let pt = 2.2; pt <= bestT; pt += 2.5) {
+        const px = origin.x + dir.x * pt;
+        const py = origin.y + dir.y * pt;
+        const pz = origin.z + dir.z * pt;
+        const local = GlidePyramidSpace.toLocal({ x: px, y: py, z: pz });
+        if (GlidePyramidSpace.inPyramidSolid(local) || GlidePyramidSpace.inPlinthSolid(local)) {
+          let lo = prevPt;
+          let hi = pt;
+          for (let i = 0; i < 6; i += 1) {
+            const mid = (lo + hi) * 0.5;
+            const ml = GlidePyramidSpace.toLocal({ x: origin.x + dir.x * mid, y: origin.y + dir.y * mid, z: origin.z + dir.z * mid });
+            if (GlidePyramidSpace.inPyramidSolid(ml) || GlidePyramidSpace.inPlinthSolid(ml)) hi = mid;
+            else lo = mid;
+          }
+          if (hi < bestT) {
+            bestT = hi;
+            hitKind = 'pyramid';
+          }
+          break;
+        }
+        prevPt = pt;
+      }
+    }
+  }
+
+  if (!hitKind) return null;
+  return {
+    point: new THREE.Vector3(
+      origin.x + dir.x * bestT,
+      origin.y + dir.y * bestT,
+      origin.z + dir.z * bestT
+    ),
+    distance: bestT,
+    kind: hitKind
+  };
+}
+
+function updateHarpoonVisual(eyePos, cameraQuat) {
+  if (!harpoonState.active) {
+    if (harpoonVisual) harpoonVisual.visible = false;
+    return;
+  }
+  const group = ensureHarpoonVisual();
+  group.visible = true;
+  // Offset tether origin slightly below/left/forward of eye so it sweeps across stereo view cleanly.
+  harpoonScratchA.set(-0.18, -0.34, -0.45).applyQuaternion(cameraQuat).add(eyePos);
+  harpoonScratchB.subVectors(harpoonState.target, harpoonScratchA);
+  const length = Math.max(0.05, harpoonScratchB.length());
+  harpoonTether.position.copy(harpoonScratchA).addScaledVector(harpoonScratchB, 0.5);
+  harpoonScratchC.copy(harpoonScratchB).divideScalar(length);
+  harpoonTether.quaternion.setFromUnitVectors(HARPOON_UP, harpoonScratchC);
+  harpoonTether.scale.set(1, length, 1);
+  harpoonAnchorMesh.position.copy(harpoonState.target);
+  const tipScale = Math.max(0.55, Math.min(3.5, length * 0.012));
+  harpoonAnchorMesh.scale.setScalar(tipScale);
+}
 const gaze = document.querySelector('#gaze');
 const vrThrustNotice = document.querySelector('#vr-thrust-notice');
 let noticeTimer;
 let vrThrustNoticeTimer;
 let lastBroadcast = 0;
+
+function activeDwellMs() {
+  return quickGaze ? (vrConfig.quickDwellMs || 600) : (vrConfig.normalDwellMs || 1500);
+}
+
+function syncGazeDwell() {
+  if (window.GlidePyramidAim && GlidePyramidAim.setDwellMs) {
+    GlidePyramidAim.setDwellMs(activeDwellMs());
+  }
+}
+
+function playVrSound(name) {
+  if (window.GlideVrAudio) GlideVrAudio.play(name);
+}
+
+function showVrNotice(message) {
+  notify(message);
+  if (!vrThrustNotice) return;
+  const label = vrThrustNotice.querySelector('a-text');
+  if (label) label.setAttribute('value', message);
+  vrThrustNotice.setAttribute('visible', true);
+  clearTimeout(vrThrustNoticeTimer);
+  vrThrustNoticeTimer = setTimeout(() => vrThrustNotice.setAttribute('visible', false), 2200);
+}
+
+async function loadVrConfig() {
+  if (!window.GlideVrConfig) return;
+  try {
+    const response = await fetch('vr.config.txt');
+    if (!response.ok) return;
+    const text = await response.text();
+    Object.assign(vrConfig, GlideVrConfig.parse(text));
+    rollController.applyConfig(vrConfig);
+    rollController.setMode(vrConfig.defaultMode);
+    gravityOn = Boolean(vrConfig.defaultGravity);
+    quickGaze = Boolean(vrConfig.defaultQuickGaze);
+    syncGazeDwell();
+    if (window.GlideVrAudio) GlideVrAudio.configure(vrConfig);
+    if (typeof applyVrPalette === 'function') applyVrPalette();
+  } catch (e) { /* keep defaults */ }
+}
+syncGazeDwell();
+if (window.GlideVrAudio) GlideVrAudio.configure(vrConfig);
+loadVrConfig();
 
 function notify(message) {
   const notice = document.querySelector('#notice');
@@ -124,14 +348,14 @@ function notify(message) {
 }
 
 function showVrToggleFeedback(on) {
-  const message = on ? 'CONSTANT THRUST ON' : 'CONSTANT THRUST OFF';
-  notify(message);
-  if (!vrThrustNotice) return;
-  const label = vrThrustNotice.querySelector('a-text');
-  if (label) label.setAttribute('value', message);
-  vrThrustNotice.setAttribute('visible', true);
-  clearTimeout(vrThrustNoticeTimer);
-  vrThrustNoticeTimer = setTimeout(() => vrThrustNotice.setAttribute('visible', false), 2200);
+  showVrNotice(on ? 'CONSTANT THRUST ON' : 'CONSTANT THRUST OFF');
+}
+
+function detachHarpoon() {
+  harpoonState.active = false;
+  harpoonState.stalledTime = 0;
+  harpoonState.lastDistance = Infinity;
+  if (harpoonVisual) harpoonVisual.visible = false;
 }
 
 function updateControls() {
@@ -144,9 +368,11 @@ function action(name) {
   if (name === 'reset') {
     rig.object3D.position.set(0, 75, 120);
     speed = 0;
+    verticalVelocity = 0;
     thrust = false;
     reverse = false;
     strafe = 0;
+    detachHarpoon();
     rollController.reset();
     document.body.classList.remove('in-flight');
     notify('FLIGHT RESET');
@@ -369,6 +595,7 @@ function paintAimHud(pyramid) {
 }
 document.querySelector('#settings-button').addEventListener('click', () => dialog.showModal());
 document.querySelector('#vr-button').addEventListener('click', async () => {
+  if (window.GlideVrAudio) GlideVrAudio.unlock();
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       await DeviceOrientationEvent.requestPermission();
@@ -377,16 +604,20 @@ document.querySelector('#vr-button').addEventListener('click', async () => {
   } catch (error) { notify('VR UNAVAILABLE ON THIS DEVICE'); }
 });
 scene.addEventListener('enter-vr', () => {
+  if (window.GlideVrAudio) GlideVrAudio.unlock();
   rollController.reset();
+  detachHarpoon();
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
 });
 scene.addEventListener('exit-vr', () => {
   rollController.reset();
+  detachHarpoon();
   if (gaze) gaze.setAttribute('visible', false);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
+  if (vrDwellHud) vrDwellHud.setAttribute('visible', false);
 });
 
 function removePilots() {
@@ -655,14 +886,36 @@ AFRAME.registerComponent('flight-loop', {
     const cruise = insidePyramid ? GlidePyramidConfig.PYRAMID.interiorSpeed : 28;
     let thrustLevel = thrust ? 1 : 0;
     if (scene.is('vr-mode')) {
-      rollController.update(this.quaternion);
-      if (rollController.takeToggleChange()) toggleVrMenu(this.quaternion);
+      rollController.update(this.quaternion, Math.min(delta, 50), { skipLocomotion: isVrMenuOpen() });
+      if (rollController.takeMenuToggle()) toggleVrMenu(this.quaternion);
+      const constDelta = rollController.takeConstantChange();
+      if (constDelta === 1) { showVrToggleFeedback(true); playVrSound('thrustOn'); }
+      else if (constDelta === -1) { showVrToggleFeedback(false); playVrSound('thrustOff'); }
+      const charging = rollController.harpoonCharging();
+      if (charging && !wasHarpoonCharging) playVrSound('harpoonCharge');
+      wasHarpoonCharging = charging;
+      if (rollController.takeHarpoonFire()) {
+        playVrSound('harpoonFire');
+        scene.camera.getWorldPosition(this.headPosition);
+        const hit = raycastHarpoon(this.headPosition, this.direction, this.sampleTerrain, world, vrConfig.harpoonRange || 1000);
+        if (hit) {
+          harpoonState.active = true;
+          harpoonState.target.copy(hit.point);
+          harpoonState.stalledTime = 0;
+          harpoonState.lastDistance = hit.distance;
+          verticalVelocity = 0;
+          document.body.classList.add('in-flight');
+          playVrSound('harpoonHit');
+          showVrNotice(`HARPOON LOCKED (${Math.round(hit.distance)}M)`);
+        } else {
+          playVrSound('harpoonMiss');
+          showVrNotice('HARPOON OUT OF RANGE');
+        }
+      }
       thrustLevel = rollController.thrustLevel();
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
-    const targetSpeed = reverse ? -cruise * 0.5 : thrustLevel * cruise;
-    speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
-    if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
+
     let terrainChanged = false;
     if (world && world.editRevision !== this.editRevision) {
       this.field = GlideCaveField.createField();
@@ -671,10 +924,57 @@ AFRAME.registerComponent('flight-loop', {
       this.editRevision = world.editRevision;
       terrainChanged = true;
     }
-    this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
-    if (strafe !== 0) {
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
-      this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
+
+    if (harpoonState.active) {
+      scene.camera.getWorldPosition(this.headPosition);
+      harpoonScratchD.subVectors(harpoonState.target, this.headPosition);
+      const dist = harpoonScratchD.length();
+      const arrivalRadius = vrConfig.harpoonArrivalRadius || 3.5;
+      if (dist <= arrivalRadius) {
+        detachHarpoon();
+        speed = 0;
+        playVrSound('harpoonArrive');
+        showVrNotice('HARPOON ARRIVED');
+        this.displacement.set(0, 0, 0);
+      } else {
+        const pullMax = vrConfig.harpoonSpeed || 68;
+        const ease = dist < 14 ? Math.max(0.28, dist / 14) : 1;
+        const pullSpeed = pullMax * ease;
+        speed = pullSpeed;
+        harpoonScratchD.divideScalar(dist);
+        this.displacement.copy(harpoonScratchD).multiplyScalar(Math.min(dist - arrivalRadius * 0.5, pullSpeed * seconds));
+      }
+    } else if (gravityOn) {
+      const walkSpeed = insidePyramid ? Math.min(vrConfig.gravityMoveSpeed || 16, cruise) : (vrConfig.gravityMoveSpeed || 16);
+      const targetSpeed = reverse ? -walkSpeed * 0.5 : thrustLevel * walkSpeed;
+      speed += (targetSpeed - speed) * Math.min(1, seconds * 4.5);
+      if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
+      // Project gaze direction onto the horizontal plane so gravity mode feels like walking.
+      const hx = this.direction.x;
+      const hz = this.direction.z;
+      const hLen = Math.hypot(hx, hz) || 1;
+      this.displacement.set((hx / hLen) * speed * seconds, 0, (hz / hLen) * speed * seconds);
+      if (strafe !== 0) {
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
+        const rx = right.x, rz = right.z;
+        const rLen = Math.hypot(rx, rz) || 1;
+        this.displacement.x += (rx / rLen) * strafe * 10 * seconds;
+        this.displacement.z += (rz / rLen) * strafe * 10 * seconds;
+      }
+      const accel = vrConfig.gravityAccel || 18;
+      const maxFall = vrConfig.maxFallSpeed || 36;
+      verticalVelocity = Math.max(-maxFall, verticalVelocity - accel * seconds);
+      this.displacement.y = verticalVelocity * seconds;
+    } else {
+      verticalVelocity = 0;
+      const targetSpeed = reverse ? -cruise * 0.5 : thrustLevel * cruise;
+      speed += (targetSpeed - speed) * Math.min(1, seconds * 0.45);
+      if (Math.abs(targetSpeed) < 0.01 && Math.abs(speed) < 0.01) speed = 0;
+      this.displacement.copy(this.direction).multiplyScalar(speed * seconds);
+      if (strafe !== 0) {
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quaternion);
+        this.displacement.add(right.multiplyScalar(strafe * 12 * seconds));
+      }
     }
     this.previousPosition.copy(rig.object3D.position);
     this.gateFrom = this.gateFrom || { x: 0, y: 0, z: 0 };
@@ -697,15 +997,19 @@ AFRAME.registerComponent('flight-loop', {
       this.collided = false;
     } else if (pyramid && pyramid.applySlide(rig, delta)) {
       this.collided = false;
-    } else if (Math.abs(speed) > 0.01 || scene.is('vr-mode') || terrainChanged) {
+    } else if (Math.abs(speed) > 0.01 || scene.is('vr-mode') || terrainChanged || gravityOn || harpoonState.active) {
       scene.camera.getWorldPosition(this.headPosition);
+      const expectedY = this.headPosition.y + this.displacement.y;
       const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(this.headPosition);
       const motion = ignoreTerrain
-        ? { position: { x: this.headPosition.x + this.displacement.x, y: this.headPosition.y + this.displacement.y, z: this.headPosition.z + this.displacement.z }, collided: false }
+        ? { position: { x: this.headPosition.x + this.displacement.x, y: expectedY, z: this.headPosition.z + this.displacement.z }, collided: false }
         : GlideCollision.move(this.headPosition, this.displacement, this.sampleTerrain, this.collisionOptions);
       rig.object3D.position.x += motion.position.x - this.headPosition.x;
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
+      if (gravityOn && !harpoonState.active && verticalVelocity < 0 && motion.position.y > expectedY + 0.005) {
+        verticalVelocity = 0;
+      }
       this.collided = motion.collided;
     } else {
       this.collided = false;
@@ -728,7 +1032,11 @@ AFRAME.registerComponent('flight-loop', {
               const ox = hx - Math.abs(dx), oy = hy - Math.abs(dy), oz = hz - Math.abs(dz);
               const skin = 0.08;
               if (ox <= oy && ox <= oz) rig.object3D.position.x += Math.sign(dx || 1) * (ox + skin);
-              else if (oy <= oz) rig.object3D.position.y += Math.sign(dy || 1) * (oy + skin);
+              else if (oy <= oz) {
+                const pushY = Math.sign(dy || 1) * (oy + skin);
+                rig.object3D.position.y += pushY;
+                if (gravityOn && pushY > 0 && verticalVelocity < 0) verticalVelocity = 0;
+              }
               else rig.object3D.position.z += Math.sign(dz || 1) * (oz + skin);
               this.collided = true;
             }
@@ -737,16 +1045,44 @@ AFRAME.registerComponent('flight-loop', {
       }
     }
     if (pyramid) {
+      const beforeY = rig.object3D.position.y;
       const allowedInterior = Boolean(portalStep && (portalStep.arrive || portalStep.finished));
       const constrained = GlidePyramidSpace.constrain(rig.object3D.position, {
         from: this.previousPosition,
         allowInterior: allowedInterior
       });
       rig.object3D.position.set(constrained.position.x, constrained.position.y, constrained.position.z);
-      if (constrained.collided) this.collided = true;
+      if (constrained.collided) {
+        this.collided = true;
+        if (gravityOn && constrained.position.y > beforeY + 0.005 && verticalVelocity < 0) verticalVelocity = 0;
+      }
+    }
+    if (harpoonState.active) {
+      rig.object3D.updateMatrixWorld();
+      scene.camera.getWorldPosition(this.headPosition);
+      const nextDist = this.headPosition.distanceTo(harpoonState.target);
+      if (nextDist <= (vrConfig.harpoonArrivalRadius || 3.5)) {
+        detachHarpoon();
+        speed = 0;
+        playVrSound('harpoonArrive');
+        showVrNotice('HARPOON ARRIVED');
+      } else {
+        if (harpoonState.lastDistance - nextDist < 0.04) harpoonState.stalledTime += seconds;
+        else harpoonState.stalledTime = 0;
+        harpoonState.lastDistance = nextDist;
+        if (harpoonState.stalledTime > 0.45) {
+          detachHarpoon();
+          speed = 0;
+          playVrSound('harpoonArrive');
+        }
+      }
+      updateHarpoonVisual(this.headPosition, this.quaternion);
+    } else if (harpoonVisual && harpoonVisual.visible) {
+      harpoonVisual.visible = false;
     }
     crossTunnelGate(this.gateFrom, rig.object3D.position);
     updateVrMenu(delta);
+    updateVrDwellHud(pyramid);
     updateVrMap();
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
     const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
@@ -952,6 +1288,17 @@ function createBoidSchool() {
     });
     if (countEl) countEl.textContent = String(targets.length);
     if (selectedEl) selectedEl.textContent = current ? current.name : '—';
+    // Subtle header banner inside the 2D canvas so pilot & target names are legible in VR
+    ctx.fillStyle = 'rgba(20, 30, 34, 0.82)';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#c8ec58';
+    ctx.font = '600 14px DM Sans, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`YOU: ${localName.toUpperCase()}`, 14, 22);
+    ctx.fillStyle = '#f4faf8';
+    ctx.textAlign = 'right';
+    ctx.fillText(`TARGET: ${current ? current.name.toUpperCase() : '—'} (${targets.length})`, w - 14, 22);
+    ctx.textAlign = 'left';
   }
 
   function openMap() {
@@ -959,13 +1306,23 @@ function createBoidSchool() {
     if (nameInput) nameInput.value = localName;
     screen.hidden = false;
     const plane = document.querySelector('#vr-map-plane');
-    if (plane && scene.is('vr-mode')) plane.setAttribute('visible', true);
+    const mapUi = document.querySelector('#vr-map-ui');
+    const menuEl = document.querySelector('#vr-menu');
+    if (scene.is('vr-mode')) {
+      if (plane) plane.setAttribute('visible', true);
+      if (mapUi) mapUi.setAttribute('visible', true);
+      if (menuEl) menuEl.setAttribute('visible', false);
+    }
     drawTopo();
   }
   function closeMap() {
     if (screen) screen.hidden = true;
     const plane = document.querySelector('#vr-map-plane');
+    const mapUi = document.querySelector('#vr-map-ui');
+    const menuEl = document.querySelector('#vr-menu');
     if (plane) plane.setAttribute('visible', false);
+    if (mapUi) mapUi.setAttribute('visible', false);
+    if (menuEl && vrMenuAnchor && vrMenuAnchor.object3D.visible) menuEl.setAttribute('visible', true);
   }
   window.glideMap = {
     open: openMap,
@@ -1176,24 +1533,159 @@ falconStackReady.then(createBoidSchool).catch(() => notify('FALCON SPRITES UNAVA
 
 const vrMenuAnchor = document.querySelector('#vr-menu-anchor');
 const vrMenu = document.querySelector('#vr-menu');
-const vrItems = [...vrMenu.querySelectorAll('.vr-menu-item')];
-const vrLabels = [...vrMenu.querySelectorAll('.vr-menu-label')];
+const vrMapUi = document.querySelector('#vr-map-ui');
+const vrMenuSubtitle = document.querySelector('#vr-menu-subtitle');
+const vrMainItems = [...vrMenu.querySelectorAll('.vr-menu-item')];
+const vrMapItems = [...vrMapUi.querySelectorAll('.vr-menu-item')];
+const vrAllItems = [...vrMainItems, ...vrMapItems];
 const vrMenuRay = new THREE.Raycaster();
+const vrDwellHud = document.querySelector('#vr-dwell-hud');
+const vrDwellTrack = document.querySelector('#vr-dwell-track');
 const vrDwellBar = document.querySelector('#vr-dwell-bar');
 const vrMenuDwell = GlidePyramidAim.createDwell();
+const VR_DWELL_HALF_WIDTH = 0.28;
+let vrLastHover = null;
+let vrMenuProgress = 0;
+let vrLastFollowing = null;
+
+function isVrMenuOpen() {
+  return Boolean(vrMenuAnchor && vrMenuAnchor.object3D.visible);
+}
+
+function setEntityColor(el, color) {
+  if (!el || !color) return;
+  if (el.getAttribute('color') !== color) el.setAttribute('color', color);
+}
+
+function applyVrPalette() {
+  setEntityColor(document.querySelector('#vr-dwell-bg'), vrConfig.panelBg);
+  setEntityColor(vrDwellTrack, vrConfig.dwellTrack);
+  setEntityColor(vrDwellBar, vrConfig.dwellFill);
+  setEntityColor(document.querySelector('#vr-notice-bg'), vrConfig.noticeBg);
+  setEntityColor(document.querySelector('#vr-menu-panel'), vrConfig.panelBg);
+  setEntityColor(document.querySelector('#vr-menu-border'), vrConfig.panelBorder);
+  setEntityColor(document.querySelector('#vr-map-border'), vrConfig.panelBorder);
+  setEntityColor(gaze, vrConfig.accentColor);
+  const title = document.querySelector('#vr-menu-title');
+  if (title) title.setAttribute('color', vrConfig.textColor);
+  if (vrMenuSubtitle) vrMenuSubtitle.setAttribute('color', vrConfig.harpoonLine);
+  document.querySelectorAll('#vr-menu-anchor .vr-menu-label').forEach((label) => {
+    label.setAttribute('color', vrConfig.textColor);
+  });
+  const noticeText = vrThrustNotice && vrThrustNotice.querySelector('a-text');
+  if (noticeText) noticeText.setAttribute('color', vrConfig.textColor);
+  if (harpoonTether && harpoonTether.material) harpoonTether.material.color.set(vrConfig.harpoonLine);
+  if (harpoonAnchorMesh && harpoonAnchorMesh.material) harpoonAnchorMesh.material.color.set(vrConfig.accentColor);
+  paintVrMenuButtons();
+}
+
+function isActionActive(choice) {
+  const mode = rollController.mode();
+  if (choice === 'mode-manual') return mode === 'manual';
+  if (choice === 'mode-constant') return mode === 'constant';
+  if (choice === 'mode-harpoon') return mode === 'harpoon';
+  if (choice === 'gravity') return gravityOn;
+  if (choice === 'quick-gaze') return quickGaze;
+  if (choice === 'follow' || choice === 'release') return true;
+  return false;
+}
+
+function paintVrMenuButtons() {
+  const mode = rollController.mode();
+  const gravLabel = document.querySelector('.vr-menu-label[data-for="gravity"]');
+  const gazeLabel = document.querySelector('.vr-menu-label[data-for="quick-gaze"]');
+  const gravText = gravityOn ? 'GRAVITY: ON' : 'GRAVITY: OFF';
+  const gazeSec = (activeDwellMs() / 1000).toFixed(1).replace(/\.0$/, '');
+  const gazeText = quickGaze ? `GAZE: ${gazeSec}S (QUICK)` : `GAZE: ${gazeSec}S`;
+  if (gravLabel && gravLabel.getAttribute('value') !== gravText) gravLabel.setAttribute('value', gravText);
+  if (gazeLabel && gazeLabel.getAttribute('value') !== gazeText) gazeLabel.setAttribute('value', gazeText);
+  if (vrMenuSubtitle) {
+    const sub = `MODE: ${mode.toUpperCase()}  ·  GRAVITY: ${gravityOn ? 'ON' : 'OFF'}`;
+    if (vrMenuSubtitle.getAttribute('value') !== sub) vrMenuSubtitle.setAttribute('value', sub);
+  }
+
+  const following = Boolean(window.glideMap && window.glideMap.following());
+  if (following !== vrLastFollowing) {
+    vrLastFollowing = following;
+    const mainRel = vrMenu.querySelector('.vr-menu-item[data-action="release"]');
+    const mainRelLbl = vrMenu.querySelector('.vr-menu-label[data-for="release"]');
+    const mainRes = vrMenu.querySelector('.vr-menu-item[data-action="reset"]');
+    const mainResLbl = vrMenu.querySelector('.vr-menu-label[data-for="reset"]');
+    const mainCls = vrMenu.querySelector('.vr-menu-item[data-action="close"]');
+    const mainClsLbl = vrMenu.querySelector('.vr-menu-label[data-for="close"]');
+    if (mainRel && mainRelLbl && mainRes && mainResLbl && mainCls && mainClsLbl) {
+      mainRel.setAttribute('visible', following);
+      mainRelLbl.setAttribute('visible', following);
+      if (following) {
+        mainRes.setAttribute('width', '0.33');
+        mainRes.setAttribute('position', '0 -0.25 0.01');
+        mainResLbl.setAttribute('position', '0 -0.25 0.02');
+        mainCls.setAttribute('width', '0.33');
+        mainCls.setAttribute('position', '0.36 -0.25 0.01');
+        mainClsLbl.setAttribute('position', '0.36 -0.25 0.02');
+      } else {
+        mainRes.setAttribute('width', '0.51');
+        mainRes.setAttribute('position', '-0.27 -0.25 0.01');
+        mainResLbl.setAttribute('position', '-0.27 -0.25 0.02');
+        mainCls.setAttribute('width', '0.51');
+        mainCls.setAttribute('position', '0.27 -0.25 0.01');
+        mainClsLbl.setAttribute('position', '0.27 -0.25 0.02');
+      }
+    }
+    const mapFollow = vrMapUi.querySelector('.vr-menu-item[data-action="follow"]');
+    const mapFollowLbl = vrMapUi.querySelector('.vr-menu-label[data-for="map-follow"]');
+    const mapRel = vrMapUi.querySelector('.vr-menu-item[data-action="release"]');
+    const mapRelLbl = vrMapUi.querySelector('.vr-menu-label[data-for="map-release"]');
+    const mapCls = vrMapUi.querySelector('.vr-menu-item[data-action="close"]');
+    const mapClsLbl = vrMapUi.querySelector('.vr-menu-label[data-for="map-close"]');
+    if (mapFollow && mapFollowLbl && mapRel && mapRelLbl && mapCls && mapClsLbl) {
+      mapRel.setAttribute('visible', following);
+      mapRelLbl.setAttribute('visible', following);
+      if (following) {
+        mapFollow.setAttribute('width', '0.28');
+        mapFollow.setAttribute('position', '-0.31 -0.44 -1.03');
+        mapFollowLbl.setAttribute('position', '-0.31 -0.44 -1.02');
+        mapCls.setAttribute('width', '0.28');
+        mapCls.setAttribute('position', '0.31 -0.44 -1.03');
+        mapClsLbl.setAttribute('position', '0.31 -0.44 -1.02');
+      } else {
+        mapFollow.setAttribute('width', '0.41');
+        mapFollow.setAttribute('position', '-0.23 -0.44 -1.03');
+        mapFollowLbl.setAttribute('position', '-0.23 -0.44 -1.02');
+        mapCls.setAttribute('width', '0.41');
+        mapCls.setAttribute('position', '0.23 -0.44 -1.03');
+        mapClsLbl.setAttribute('position', '0.23 -0.44 -1.02');
+      }
+    }
+  }
+
+  vrAllItems.forEach((item) => {
+    const choice = item.dataset.action;
+    const hovered = vrLastHover === item;
+    const active = isActionActive(choice);
+    const color = active
+      ? (hovered ? vrConfig.buttonActiveHover : vrConfig.buttonActive)
+      : (hovered ? vrConfig.buttonHover : vrConfig.buttonBg);
+    setEntityColor(item, color);
+  });
+}
 
 function closeVrMenu() {
   window.glideMap?.close();
   vrMenuAnchor.setAttribute('visible', false);
+  vrMenu.setAttribute('visible', true);
+  vrMapUi.setAttribute('visible', false);
   GlidePyramidAim.stepDwell(vrMenuDwell, null, 0, false);
-  vrDwellBar.object3D.scale.x = 0;
+  vrLastHover = null;
+  vrMenuProgress = 0;
   gaze.object3D.position.z = -1;
 }
 
 function toggleVrMenu(view) {
   if (vrMenuAnchor.object3D.visible) {
     closeVrMenu();
-    notify('MENU CLOSED');
+    playVrSound('menuClose');
+    showVrNotice('MENU CLOSED');
     return;
   }
   // Capture eye position and heading in rig space once. Flight carries the
@@ -1205,24 +1697,77 @@ function toggleVrMenu(view) {
   anchor.rotation.reorder('YXZ');
   anchor.rotation.z = 0;
   vrMenuAnchor.setAttribute('visible', true);
-  gaze.object3D.position.z = -0.8; // Keep the cursor in front of the buttons.
-  notify('MENU OPEN — HOLD GAZE TO CHOOSE');
+  vrMenu.setAttribute('visible', true);
+  vrMapUi.setAttribute('visible', false);
+  vrLastHover = null;
+  vrMenuProgress = 0;
+  paintVrMenuButtons();
+  gaze.object3D.position.z = -0.78; // Keep the cursor cleanly in front of the buttons.
+  playVrSound('menuOpen');
+  showVrNotice('MENU OPEN — HOLD GAZE TO CHOOSE');
 }
 
 function vrMenuAction(choice) {
   const map = window.glideMap;
-  if (choice === 'map') map?.open();
-  if (choice === 'prev') { map?.open(); map?.prev(); }
-  if (choice === 'next') { map?.open(); map?.next(); }
-  if (choice === 'follow') map?.follow();
-  if (choice === 'release') map?.release();
-  if (choice === 'reset') action('reset');
-  if (choice === 'rename') map?.rename();
-  if (choice === 'thrust') {
-    rollController.setConstant(!rollController.constantOn());
-    showVrToggleFeedback(rollController.constantOn());
+  if (choice === 'mode-manual') {
+    rollController.setMode('manual');
+    detachHarpoon();
+    playVrSound('modeManual');
+    showVrNotice('LOCOMOTION: MANUAL');
+  } else if (choice === 'mode-constant') {
+    rollController.setMode('constant');
+    detachHarpoon();
+    playVrSound('modeConstant');
+    showVrNotice('LOCOMOTION: CONSTANT (ROLL LEFT TO TOGGLE)');
+  } else if (choice === 'mode-harpoon') {
+    rollController.setMode('harpoon');
+    playVrSound('modeHarpoon');
+    showVrNotice('LOCOMOTION: HARPOON (HOLD LEFT ROLL 1.5S)');
+  } else if (choice === 'gravity') {
+    gravityOn = !gravityOn;
+    verticalVelocity = 0;
+    playVrSound(gravityOn ? 'gravityOn' : 'gravityOff');
+    showVrNotice(gravityOn ? 'GRAVITY ON' : 'GRAVITY OFF');
+  } else if (choice === 'quick-gaze') {
+    quickGaze = !quickGaze;
+    syncGazeDwell();
+    playVrSound(quickGaze ? 'quickGazeOn' : 'quickGazeOff');
+    showVrNotice(quickGaze ? `QUICK GAZE ON (${activeDwellMs()}MS)` : `QUICK GAZE OFF (${activeDwellMs()}MS)`);
+  } else if (choice === 'map') {
+    map?.open();
+    playVrSound('select');
+  } else if (choice === 'menu-back') {
+    map?.close();
+    playVrSound('select');
+  } else if (choice === 'prev') {
+    map?.open();
+    map?.prev();
+    playVrSound('mapPrev');
+  } else if (choice === 'next') {
+    map?.open();
+    map?.next();
+    playVrSound('mapNext');
+  } else if (choice === 'follow') {
+    map?.follow();
+    closeVrMenu();
+    playVrSound('select');
+  } else if (choice === 'release') {
+    map?.release();
+    playVrSound('select');
+    showVrNotice('FOLLOW RELEASED');
+  } else if (choice === 'reset') {
+    action('reset');
+    playVrSound('select');
+    showVrNotice('FLIGHT RESET');
+  } else if (choice === 'rename') {
+    map?.rename();
+    playVrSound('select');
+    showVrNotice(`YOU ARE ${localName.toUpperCase()}`);
+  } else if (choice === 'close') {
+    closeVrMenu();
+    playVrSound('menuClose');
   }
-  if (choice === 'close') closeVrMenu();
+  paintVrMenuButtons();
 }
 
 function updateVrMap() {
@@ -1232,34 +1777,94 @@ function updateVrMap() {
   if (mesh && mesh.material && mesh.material.map) mesh.material.map.needsUpdate = true;
 }
 
-function updateVrMenu(delta) {
-  if (!vrMenuAnchor.object3D.visible || !scene.is('vr-mode')) return;
-  const mapOpen = window.glideMap && !document.querySelector('#minimap-screen').hidden;
-  const actions = mapOpen
-    ? ['prev', 'next', 'follow', 'rename', 'close']
-    : window.glideMap?.following()
-      ? ['map', 'thrust', 'release', 'rename', 'close']
-      : ['map', 'thrust', 'reset', 'rename', 'close'];
-  // Start the cursor in the gap between MAP and THRUST.
-  vrMenu.object3D.position.y = mapOpen ? -0.42 : -0.1;
-  const titles = { map: 'MAP', prev: 'PREV', next: 'NEXT', follow: 'FOLLOW', release: 'RELEASE', reset: 'RESET', rename: 'NEW NAME', thrust: rollController.constantOn() ? 'THRUST OFF' : 'THRUST ON', close: 'CLOSE' };
-  vrItems.forEach((item, i) => {
-    item.dataset.action = actions[i];
-    const title = titles[actions[i]];
-    if (vrLabels[i].getAttribute('value') !== title) vrLabels[i].setAttribute('value', title);
-  });
+function updateVrDwellHud(pyramid) {
+  if (!vrDwellHud || !vrDwellBar) return;
+  if (!scene.is('vr-mode')) {
+    vrDwellHud.setAttribute('visible', false);
+    return;
+  }
+  const menuOpen = isVrMenuOpen();
+  const harpoonCharge = rollController.harpoonProgress();
+  const pyramidDwell = pyramid && pyramid._dwell ? pyramid._dwell : 0;
 
-  // Intersect the actual buttons: adjacent rows overlapped in the old gaze cone.
+  let progress = 0;
+  let fillColor = vrConfig.dwellFill;
+  let visible = false;
+
+  if (menuOpen) {
+    visible = true;
+    progress = vrMenuProgress;
+    fillColor = vrConfig.dwellFill;
+  } else if (harpoonCharge > 0) {
+    visible = true;
+    progress = harpoonCharge;
+    fillColor = vrConfig.harpoonLine;
+  } else if (pyramidDwell > 0) {
+    visible = true;
+    progress = pyramidDwell;
+    fillColor = vrConfig.dwellFill;
+  }
+
+  vrDwellHud.setAttribute('visible', visible);
+  if (!visible) return;
+  setEntityColor(vrDwellBar, fillColor);
+  const clamped = Math.max(0, Math.min(1, progress));
+  vrDwellBar.object3D.visible = clamped > 0.002;
+  vrDwellBar.object3D.scale.x = Math.max(0.001, clamped);
+  vrDwellBar.object3D.position.x = -VR_DWELL_HALF_WIDTH + VR_DWELL_HALF_WIDTH * clamped;
+}
+
+function updateVrMenu(delta) {
+  if (!isVrMenuOpen() || !scene.is('vr-mode')) {
+    vrMenuProgress = 0;
+    return;
+  }
+  const mapOpen = window.glideMap && !document.querySelector('#minimap-screen').hidden;
+  const activeGroup = mapOpen ? vrMapItems : vrMainItems;
+  if (mapOpen) {
+    if (vrMenu.object3D.visible) vrMenu.setAttribute('visible', false);
+    if (!vrMapUi.object3D.visible) vrMapUi.setAttribute('visible', true);
+  } else {
+    if (!vrMenu.object3D.visible) vrMenu.setAttribute('visible', true);
+    if (vrMapUi.object3D.visible) vrMapUi.setAttribute('visible', false);
+  }
+
+  // Intersect the actual visible buttons in the active panel.
   scene.camera.getWorldPosition(vrMenuRay.ray.origin);
   scene.camera.getWorldDirection(vrMenuRay.ray.direction);
-  vrMenu.object3D.updateWorldMatrix(true, true);
-  const hit = vrItems.find((item) => {
+  vrMenuAnchor.object3D.updateWorldMatrix(true, true);
+  const hit = activeGroup.find((item) => {
+    if (!item.object3D.visible) return false;
     const mesh = item.getObject3D('mesh');
     return mesh && vrMenuRay.intersectObject(mesh, false).length;
-  });
-  const hover = hit?.dataset.action;
-  const { progress, fired } = GlidePyramidAim.stepDwell(vrMenuDwell, hover, Math.min(delta, 100), true);
-  vrDwellBar.object3D.scale.x = progress;
-  vrDwellBar.object3D.position.x = -0.35 + 0.35 * progress;
-  if (fired) vrMenuAction(hover);
+  }) || null;
+
+  if (hit !== vrLastHover) {
+    vrLastHover = hit;
+    if (hit) playVrSound('hover');
+  }
+  paintVrMenuButtons();
+
+  const hoverId = hit ? `${mapOpen ? 'map' : 'main'}:${hit.dataset.action}` : null;
+  const { progress, fired } = GlidePyramidAim.stepDwell(
+    vrMenuDwell,
+    hoverId,
+    Math.min(delta, 100),
+    true,
+    activeDwellMs()
+  );
+  vrMenuProgress = progress;
+  if (fired && hit) vrMenuAction(hit.dataset.action);
 }
+
+applyVrPalette();
+
+window.glideVr = {
+  config: vrConfig,
+  mode: () => rollController.mode(),
+  setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
+  gravity: () => gravityOn,
+  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; paintVrMenuButtons(); },
+  quickGaze: () => quickGaze,
+  setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); }
+};

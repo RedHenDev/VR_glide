@@ -1,0 +1,70 @@
+# VR Glide — VR Menu & Locomotion Configuration
+# Edit values, save, and reload. Comments start with #.
+# Every setting falls back to the built-in default if omitted or invalid.
+
+[roll]
+# Which head-roll side triggers the menu vs locomotion: left or right
+menuRollSide = right
+locomotionRollSide = left
+# Menu toggle roll angles (degrees)
+menuTriggerDeg = 30
+menuResetDeg = 15
+# Disable head-roll triggers when looking nearly straight up/down (0..1)
+verticalLookLimit = 0.85
+
+[locomotion]
+# Starting locomotive mode: manual, constant, or harpoon
+defaultMode = manual
+# Manual mode: scaled roll thrust starting gently at manualDeadzoneDeg
+manualDeadzoneDeg = 2
+manualFullDeg = 30
+manualMaxThrust = 1
+# Constant mode: roll past constantTriggerDeg to toggle constant cruise
+constantTriggerDeg = 15
+constantResetDeg = 8
+constantThrust = 0.5
+# Harpoon mode: hold roll past harpoonTriggerDeg for harpoonHoldMs to fire
+harpoonTriggerDeg = 15
+harpoonResetDeg = 8
+harpoonHoldMs = 1500
+harpoonRange = 1000
+harpoonSpeed = 68
+harpoonArrivalRadius = 3.5
+
+[gravity]
+# Starting gravity state: off (flying) or on (grounded / walking)
+defaultGravity = off
+# Downward acceleration in m/s^2 when gravity is on
+gravityAccel = 18
+# Terminal fall speed in m/s
+maxFallSpeed = 36
+# Movement speed in m/s while walking under gravity
+gravityMoveSpeed = 16
+
+[gaze]
+# Starting quick-gaze state: off (normalDwellMs) or on (quickDwellMs)
+defaultQuickGaze = off
+# Gaze dwell durations in milliseconds
+normalDwellMs = 1500
+quickDwellMs = 600
+
+[audio]
+# Subtle Web Audio feedback for VR menu and locomotion: on or off
+soundsEnabled = on
+# Master volume (0 to 1)
+soundVolume = 0.25
+
+[palette]
+# VR menu and map palette (hex colors)
+panelBg = #1b2428
+panelBorder = #35494e
+buttonBg = #27373c
+buttonHover = #3a5c5c
+buttonActive = #2f6b5f
+buttonActiveHover = #3f8476
+textColor = #f4faf8
+accentColor = #c8ec58
+dwellTrack = #334348
+dwellFill = #c8ec58
+harpoonLine = #8be6d6
+noticeBg = #1b2428

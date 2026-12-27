@@ -1,0 +1,161 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.GlideVrAudio = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  let ctx = null;
+  let enabled = true;
+  let masterVolume = 0.25;
+
+  function ensureContext() {
+    if (!enabled || masterVolume <= 0) return null;
+    const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AudioCtx) return null;
+    if (!ctx) {
+      try { ctx = new AudioCtx(); } catch (e) { return null; }
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function tone(audio, freq, startOffset, duration, gainPeak, type, endFreq) {
+    const now = audio.currentTime + startOffset;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq && endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+    }
+    const peak = Math.max(0.0001, gainPeak * masterVolume);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + Math.min(0.015, duration * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function noiseBurst(audio, startOffset, duration, cutoff, gainPeak) {
+    const sampleRate = audio.sampleRate;
+    const length = Math.max(1, Math.floor(sampleRate * duration));
+    const buffer = audio.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(cutoff, audio.currentTime + startOffset);
+    filter.Q.setValueAtTime(1.4, audio.currentTime + startOffset);
+    const gain = audio.createGain();
+    const now = audio.currentTime + startOffset;
+    const peak = Math.max(0.0001, gainPeak * masterVolume);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audio.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  function configure(options) {
+    if (!options) return;
+    if (options.soundsEnabled !== undefined) enabled = Boolean(options.soundsEnabled);
+    if (Number.isFinite(options.soundVolume)) masterVolume = Math.max(0, Math.min(1, options.soundVolume));
+  }
+
+  function unlock() {
+    ensureContext();
+  }
+
+  function play(name) {
+    const audio = ensureContext();
+    if (!audio) return;
+    switch (name) {
+      case 'menuOpen':
+        tone(audio, 587.33, 0, 0.11, 0.35, 'triangle');
+        tone(audio, 880, 0.055, 0.14, 0.32, 'sine');
+        break;
+      case 'menuClose':
+        tone(audio, 880, 0, 0.09, 0.28, 'sine');
+        tone(audio, 587.33, 0.05, 0.13, 0.28, 'triangle');
+        break;
+      case 'hover':
+        tone(audio, 740, 0, 0.032, 0.12, 'sine');
+        break;
+      case 'select':
+        tone(audio, 659.25, 0, 0.09, 0.32, 'triangle');
+        tone(audio, 987.77, 0.03, 0.11, 0.22, 'sine');
+        break;
+      case 'modeManual':
+        tone(audio, 523.25, 0, 0.09, 0.32, 'sine');
+        tone(audio, 659.25, 0.05, 0.13, 0.34, 'triangle');
+        break;
+      case 'modeConstant':
+        tone(audio, 587.33, 0, 0.16, 0.3, 'triangle');
+        tone(audio, 880, 0.02, 0.18, 0.26, 'sine');
+        break;
+      case 'modeHarpoon':
+        tone(audio, 659.25, 0, 0.07, 0.28, 'triangle');
+        tone(audio, 987.77, 0.045, 0.08, 0.28, 'triangle');
+        tone(audio, 1318.5, 0.09, 0.13, 0.25, 'sine');
+        break;
+      case 'thrustOn':
+        tone(audio, 392, 0, 0.11, 0.32, 'triangle', 587.33);
+        break;
+      case 'thrustOff':
+        tone(audio, 587.33, 0, 0.12, 0.28, 'triangle', 392);
+        break;
+      case 'gravityOn':
+        tone(audio, 220, 0, 0.16, 0.42, 'sine', 123.47);
+        tone(audio, 329.63, 0, 0.08, 0.18, 'triangle', 196);
+        break;
+      case 'gravityOff':
+        tone(audio, 440, 0, 0.11, 0.28, 'sine', 659.25);
+        tone(audio, 880, 0.06, 0.14, 0.22, 'sine');
+        break;
+      case 'quickGazeOn':
+        tone(audio, 880, 0, 0.055, 0.28, 'sine');
+        tone(audio, 1174.66, 0.055, 0.075, 0.3, 'sine');
+        break;
+      case 'quickGazeOff':
+        tone(audio, 740, 0, 0.12, 0.28, 'sine', 587.33);
+        break;
+      case 'mapPrev':
+        tone(audio, 659.25, 0, 0.065, 0.24, 'triangle');
+        break;
+      case 'mapNext':
+        tone(audio, 783.99, 0, 0.065, 0.24, 'triangle');
+        break;
+      case 'harpoonCharge':
+        tone(audio, 440, 0, 0.08, 0.16, 'sine', 523.25);
+        break;
+      case 'harpoonFire':
+        noiseBurst(audio, 0, 0.14, 1800, 0.36);
+        tone(audio, 320, 0, 0.13, 0.34, 'triangle', 960);
+        break;
+      case 'harpoonHit':
+        tone(audio, 196, 0, 0.11, 0.42, 'triangle', 110);
+        tone(audio, 987.77, 0.02, 0.14, 0.26, 'sine');
+        break;
+      case 'harpoonMiss':
+        tone(audio, 185, 0, 0.07, 0.28, 'sine', 140);
+        tone(audio, 140, 0.08, 0.09, 0.22, 'sine', 110);
+        break;
+      case 'harpoonArrive':
+        tone(audio, 987.77, 0, 0.09, 0.24, 'sine');
+        tone(audio, 1318.5, 0.05, 0.14, 0.22, 'sine');
+        break;
+      default:
+        tone(audio, 659.25, 0, 0.08, 0.24, 'sine');
+        break;
+    }
+  }
+
+  return { configure, unlock, play };
+});

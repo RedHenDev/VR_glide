@@ -1,0 +1,135 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.GlideVrConfig = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const VALID_SIDES = new Set(['left', 'right']);
+  const VALID_MODES = new Set(['manual', 'constant', 'harpoon']);
+  const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+  const DEFAULTS = Object.freeze({
+    menuRollSide: 'right',
+    locomotionRollSide: 'left',
+    menuTriggerDeg: 30,
+    menuResetDeg: 15,
+    verticalLookLimit: 0.85,
+
+    defaultMode: 'manual',
+    manualDeadzoneDeg: 2,
+    manualFullDeg: 30,
+    manualMaxThrust: 1,
+    constantTriggerDeg: 15,
+    constantResetDeg: 8,
+    constantThrust: 0.5,
+    harpoonTriggerDeg: 15,
+    harpoonResetDeg: 8,
+    harpoonHoldMs: 1500,
+    harpoonRange: 1000,
+    harpoonSpeed: 68,
+    harpoonArrivalRadius: 3.5,
+
+    defaultGravity: false,
+    gravityAccel: 18,
+    maxFallSpeed: 36,
+    gravityMoveSpeed: 16,
+
+    defaultQuickGaze: false,
+    normalDwellMs: 1500,
+    quickDwellMs: 600,
+
+    soundsEnabled: true,
+    soundVolume: 0.25,
+
+    panelBg: '#1b2428',
+    panelBorder: '#35494e',
+    buttonBg: '#27373c',
+    buttonHover: '#3a5c5c',
+    buttonActive: '#2f6b5f',
+    buttonActiveHover: '#3f8476',
+    textColor: '#f4faf8',
+    accentColor: '#c8ec58',
+    dwellTrack: '#334348',
+    dwellFill: '#c8ec58',
+    harpoonLine: '#8be6d6',
+    noticeBg: '#1b2428'
+  });
+
+  const NUMBER_LIMITS = {
+    menuTriggerDeg: [1, 80],
+    menuResetDeg: [0, 75],
+    verticalLookLimit: [0.1, 0.99],
+    manualDeadzoneDeg: [0, 45],
+    manualFullDeg: [2, 80],
+    manualMaxThrust: [0.1, 2],
+    constantTriggerDeg: [1, 80],
+    constantResetDeg: [0, 75],
+    constantThrust: [0.05, 1.5],
+    harpoonTriggerDeg: [1, 80],
+    harpoonResetDeg: [0, 75],
+    harpoonHoldMs: [100, 6000],
+    harpoonRange: [20, 5000],
+    harpoonSpeed: [5, 250],
+    harpoonArrivalRadius: [1, 25],
+    gravityAccel: [1, 80],
+    maxFallSpeed: [4, 150],
+    gravityMoveSpeed: [2, 80],
+    normalDwellMs: [150, 5000],
+    quickDwellMs: [100, 3000],
+    soundVolume: [0, 1]
+  };
+
+  const BOOL_KEYS = new Set(['defaultGravity', 'defaultQuickGaze', 'soundsEnabled']);
+  const COLOR_KEYS = new Set([
+    'panelBg', 'panelBorder', 'buttonBg', 'buttonHover',
+    'buttonActive', 'buttonActiveHover', 'textColor', 'accentColor',
+    'dwellTrack', 'dwellFill', 'harpoonLine', 'noticeBg'
+  ]);
+
+  function parseBool(raw) {
+    const lower = String(raw).trim().toLowerCase();
+    if (lower === 'on' || lower === 'true' || lower === '1' || lower === 'yes') return true;
+    if (lower === 'off' || lower === 'false' || lower === '0' || lower === 'no') return false;
+    return null;
+  }
+
+  function cloneDefaults() {
+    return { ...DEFAULTS };
+  }
+
+  function parse(text, base) {
+    const cfg = { ...DEFAULTS, ...(base || {}) };
+    if (typeof text !== 'string') return cfg;
+    for (const line of text.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('[')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq < 1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const raw = trimmed.slice(eq + 1).trim();
+      if (!key || !raw || !(key in DEFAULTS)) continue;
+
+      if (key === 'menuRollSide' || key === 'locomotionRollSide') {
+        const side = raw.toLowerCase();
+        if (VALID_SIDES.has(side)) cfg[key] = side;
+      } else if (key === 'defaultMode') {
+        const mode = raw.toLowerCase();
+        if (VALID_MODES.has(mode)) cfg[key] = mode;
+      } else if (BOOL_KEYS.has(key)) {
+        const flag = parseBool(raw);
+        if (flag !== null) cfg[key] = flag;
+      } else if (COLOR_KEYS.has(key)) {
+        if (HEX_COLOR.test(raw)) cfg[key] = raw;
+      } else if (NUMBER_LIMITS[key]) {
+        const num = Number(raw);
+        const [min, max] = NUMBER_LIMITS[key];
+        if (Number.isFinite(num) && num >= min && num <= max) cfg[key] = num;
+      }
+    }
+    if (cfg.manualFullDeg <= cfg.manualDeadzoneDeg) cfg.manualFullDeg = cfg.manualDeadzoneDeg + 1;
+    if (cfg.menuResetDeg >= cfg.menuTriggerDeg) cfg.menuResetDeg = Math.max(0, cfg.menuTriggerDeg - 1);
+    if (cfg.constantResetDeg >= cfg.constantTriggerDeg) cfg.constantResetDeg = Math.max(0, cfg.constantTriggerDeg - 1);
+    if (cfg.harpoonResetDeg >= cfg.harpoonTriggerDeg) cfg.harpoonResetDeg = Math.max(0, cfg.harpoonTriggerDeg - 1);
+    return cfg;
+  }
+
+  return { DEFAULTS, cloneDefaults, parse };
+});
