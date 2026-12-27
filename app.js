@@ -1713,7 +1713,7 @@ function vrMenuAction(choice) {
     rollController.setMode('manual');
     detachHarpoon();
     playVrSound('modeManual');
-    showVrNotice('LOCOMOTION: MANUAL');
+    showVrNotice('LOCOMOTION: MANUAL (ROLL PAST 30° TO CHARGE HARPOON)');
   } else if (choice === 'mode-constant') {
     rollController.setMode('constant');
     detachHarpoon();

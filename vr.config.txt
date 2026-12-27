@@ -16,6 +16,7 @@ verticalLookLimit = 0.85
 # Starting locomotive mode: manual, constant, or harpoon
 defaultMode = manual
 # Manual mode: scaled roll thrust starting gently at manualDeadzoneDeg
+# Rolling past manualFullDeg charges the harpoon (hold harpoonHoldMs to fire)
 manualDeadzoneDeg = 2
 manualFullDeg = 30
 manualMaxThrust = 1
@@ -32,8 +33,8 @@ harpoonSpeed = 68
 harpoonArrivalRadius = 3.5
 
 [gravity]
-# Starting gravity state: off (flying) or on (grounded / walking)
-defaultGravity = off
+# Starting gravity state: on (grounded / walking) or off (flying)
+defaultGravity = on
 # Downward acceleration in m/s^2 when gravity is on
 gravityAccel = 18
 # Terminal fall speed in m/s
