@@ -277,6 +277,10 @@ function playVrSound(name) {
 function showVrNotice(message) {
   notify(message);
   if (!vrThrustNotice) return;
+  if (!scene.is('vr-mode')) {
+    vrThrustNotice.setAttribute('visible', false);
+    return;
+  }
   const label = vrThrustNotice.querySelector('a-text');
   if (label) label.setAttribute('value', message);
   vrThrustNotice.setAttribute('visible', true);
