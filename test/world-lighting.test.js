@@ -1,6 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { nearbyOpening, lookFor, LOOKS, FOG, lampAt, nearbyLamps } = require('../world-lighting');
+const fs = require('node:fs');
+const path = require('node:path');
+const { nearbyOpening, lookFor, LOOKS, FOG, fogCssColor, lampAt, nearbyLamps } = require('../world-lighting');
 
 test('cave skylight targets an open nearby shaft and fades with distance', () => {
   const field = { config: { caveGridSpacing: 360 }, surfaceHeight: () => 20, baseDensity: () => -1 };
@@ -16,8 +18,11 @@ test('day and night share one linear fog in the daytime colour', () => {
   assert.equal(FOG.color, LOOKS.day.sky);
   assert.equal(LOOKS.day.fogDensity, undefined);
   assert.equal(LOOKS.night.fogDensity, undefined);
-  assert.ok(FOG.near > 0);
-  assert.ok(FOG.far > FOG.near);
+  assert.equal(FOG.near, 220);
+  assert.equal(FOG.far, 400);
+  assert.equal(fogCssColor(), '#6ec9c4');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, new RegExp(`fog="type: linear; color: ${fogCssColor()}; near: ${FOG.near}; far: ${FOG.far}"`));
 });
 
 test('night lighting is dimmer and cooler than day lighting', () => {

@@ -69,5 +69,6 @@ test('night sky controls stay available', () => {
   const html = read('index.html');
   assert.match(html, /data-action="night"/);
   assert.match(html, /data-action="day"/);
-  assert.match(html, /background="color: #000000"/);
+  assert.match(html, /background="color: #6ec9c4"/);
+  assert.match(html, /defaultSky in vr.config.txt/);
 });

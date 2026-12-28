@@ -242,7 +242,7 @@
 
     let disposed = false;
     let fallback = null;
-    let night = true;
+    let night = false;
     let underground = 0;
     let lastTime = 0;
     let nextShot = 18 + Math.random() * 22;

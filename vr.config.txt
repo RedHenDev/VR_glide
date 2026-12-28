@@ -51,6 +51,10 @@ defaultQuickGaze = off
 normalDwellMs = 1500
 quickDwellMs = 600
 
+[sky]
+# Starting sky: day or night
+defaultSky = day
+
 [audio]
 # Subtle Web Audio feedback for VR menu and locomotion: on or off
 soundsEnabled = on

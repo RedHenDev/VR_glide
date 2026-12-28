@@ -31,12 +31,16 @@
     })
   });
 
-  // Day and night share one linear fog. Colour stays the daytime sky.
+  // Day and night share one linear fog in the daytime sky colour.
   const FOG = Object.freeze({
     color: 0x6ec9c4,
     near: 220,
-    far: 1700
+    far: 400
   });
+
+  function fogCssColor() {
+    return '#' + FOG.color.toString(16).padStart(6, '0');
+  }
 
   const LAMP_COLORS = Object.freeze([0x7ec8ff, 0xffc48a, 0xd7a0ff, 0x8ee0c8, 0xffb0c8, 0xffe6a8]);
   const LAMP_SPACING = 96;
@@ -136,7 +140,7 @@
       scene.add(light);
       lamps.push(light);
     }
-    let night = true;
+    let night = false;
 
     function applyLook(look) {
       const hemi = document.querySelector('#sky-light');
@@ -198,5 +202,5 @@
     };
   }
 
-  return { nearbyOpening, createCaveLighting, createAtmosphereFx, lookFor, LOOKS, FOG, lampAt, nearbyLamps, LAMP_SPACING };
+  return { nearbyOpening, createCaveLighting, createAtmosphereFx, lookFor, LOOKS, FOG, fogCssColor, lampAt, nearbyLamps, LAMP_SPACING };
 });

@@ -66,8 +66,8 @@ const vrConfig = GlideVrConfig ? GlideVrConfig.cloneDefaults() : {};
 const rollController = GlideFlightControls.createRollController(vrConfig);
 let gravityOn = Boolean(vrConfig.defaultGravity);
 let quickGaze = Boolean(vrConfig.defaultQuickGaze);
-let nightOn = true;
-window.glideNight = true;
+let nightOn = false;
+window.glideNight = false;
 let verticalVelocity = 0;
 let grounded = false;
 let wasHarpoonCharging = false;
@@ -303,6 +303,7 @@ async function loadVrConfig() {
     rollController.setMode(vrConfig.defaultMode);
     gravityOn = Boolean(vrConfig.defaultGravity);
     quickGaze = Boolean(vrConfig.defaultQuickGaze);
+    setNightMode(vrConfig.defaultSky === 'night');
     syncGazeDwell();
     if (window.GlideVrAudio) GlideVrAudio.configure(vrConfig);
     if (typeof applyVrPalette === 'function') applyVrPalette();
