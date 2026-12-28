@@ -37,6 +37,7 @@
   <script defer src="pyramid-world.js"></script>
   <script defer src="multiplayer.js"></script>
   <script defer src="topo-map.js"></script>
+  <script defer src="clone-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -143,6 +144,10 @@
     <div class="aim-hint" id="aim-hint" aria-hidden="true"></div>
     <div class="portal-fade" id="portal-fade" aria-hidden="true"></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
+    <div class="clone-view-hud" id="clone-view-hud" hidden>
+      <span id="clone-view-name">CLONE VIEW</span>
+      <button id="clone-view-exit" type="button">EXIT VIEW</button>
+    </div>
     <div id="desktop-menu" class="desktop-menu" hidden>
       <div class="desktop-menu-panel">
         <div class="desktop-menu-title">MENU</div>
@@ -183,7 +188,7 @@
     <div class="minimap-screen" id="minimap-screen" hidden>
       <canvas id="minimap-canvas" width="640" height="480"></canvas>
       <div class="minimap-overlay">
-        <div class="minimap-header"><span>THE WILDS</span><span id="minimap-coords">X 0   Y 75   Z 120</span><span id="minimap-link">—</span><span id="minimap-count">0</span></div>
+        <div class="minimap-header"><span>THE WILDS</span><span id="minimap-count">0</span></div>
         <form id="minimap-name-form" class="minimap-name">
           <label for="minimap-name">YOUR NAME</label>
           <div class="minimap-name-row">
