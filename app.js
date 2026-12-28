@@ -1978,7 +1978,6 @@ function createBoidRenderer() {
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const back = new THREE.Vector3();
-  const cameraQuat = new THREE.Quaternion();
 
   function writeTint(mesh, index, color) {
     tint.set(color || '#ffffff');
@@ -2022,13 +2021,12 @@ function createBoidRenderer() {
         mesh.geometry.getAttribute('instanceTint').needsUpdate = true;
       });
 
-      const viewCamera = activeCamera();
-      if (viewCamera && viewCamera.getWorldQuaternion) viewCamera.getWorldQuaternion(cameraQuat);
       let farCount = 0;
       for (let i = nearCount; i < ranked.length && farCount < maxFar; i += 1) {
         const boid = ranked[i].boid;
         dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
-        dummy.quaternion.copy(cameraQuat);
+        dummy.up.set(0, 1, 0);
+        dummy.lookAt(cameraPos.x, cameraPos.y + (ranked[i].distSq < 4 ? 1 : 0), cameraPos.z);
         dummy.scale.setScalar(0.9 * (boid.scale || 1));
         dummy.updateMatrix();
         impostors.setMatrixAt(farCount, dummy.matrix);

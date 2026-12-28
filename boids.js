@@ -90,6 +90,28 @@
     return false;
   }
 
+  // Slide a point back along the view until it sits past the fog.
+  function retreatFromView(point, camera) {
+    const placed = { x: point.x, y: point.y, z: point.z };
+    if (!camera || !inView(placed, camera)) return placed;
+    const fx = camera.fx || 0;
+    const fy = camera.fy || 0;
+    const fz = camera.fz || 0;
+    const length = Math.hypot(fx, fy, fz) || 1;
+    const reach = { hideDistance: DEFAULTS.hideDistance + 50, viewDot: 0.02 };
+    for (let step = 0; step < 10 && inView(placed, camera, reach); step += 1) {
+      placed.x -= (fx / length) * 200;
+      placed.y -= (fy / length) * 30;
+      placed.z -= (fz / length) * 200;
+    }
+    return placed;
+  }
+
+  function nearViewer(point, viewer, radius) {
+    if (!point || !viewer) return false;
+    return hypot3(point.x - viewer.x, point.y - viewer.y, point.z - viewer.z) <= radius;
+  }
+
   function findOpenHeight(sample, surfaceHeight, x, z, random) {
     const ground = surfaceHeight ? surfaceHeight(x, z) : 0;
     const tries = [
@@ -111,10 +133,11 @@
     const scale = DEFAULTS.minScale + random() * (DEFAULTS.maxScale - DEFAULTS.minScale);
     const angle = random() * Math.PI * 2;
     const radius = 6 + random() * 16;
+    const origin = flock.anchor || flock.home;
     const position = {
-      x: flock.home.x + Math.cos(angle) * radius,
-      y: flock.home.y + (random() - 0.5) * 10,
-      z: flock.home.z + Math.sin(angle) * radius
+      x: origin.x + Math.cos(angle) * radius,
+      y: origin.y + (random() - 0.5) * 10,
+      z: origin.z + Math.sin(angle) * radius
     };
     const boid = {
       kind: 'boid',
@@ -140,7 +163,7 @@
     return boid;
   }
 
-  function spawnFlock(world, ix, iz, sample, surfaceHeight) {
+  function spawnFlock(world, ix, iz, sample, surfaceHeight, camera) {
     const key = cellKey(ix, iz);
     if (world.flocks.has(key)) return world.flocks.get(key);
     const hashed = hashCell(world.seed, ix, iz);
@@ -152,12 +175,14 @@
     const homeX = (ix + 0.18 + random() * 0.64) * world.cellSize;
     const homeZ = (iz + 0.18 + random() * 0.64) * world.cellSize;
     const homeY = findOpenHeight(sample, surfaceHeight, homeX, homeZ, random);
+    const home = { x: homeX, y: homeY, z: homeZ };
     const flock = {
       id: world.nextFlock++,
       key,
       ix,
       iz,
-      home: { x: homeX, y: homeY, z: homeZ },
+      home,
+      anchor: retreatFromView(home, camera),
       members: [],
       pending: false
     };
@@ -208,28 +233,33 @@
     const minZ = cellCoord(user.z - radius, size);
     const maxZ = cellCoord(user.z + radius, size);
     const needed = new Set();
+    const missing = [];
 
     for (let iz = minZ; iz <= maxZ; iz += 1) {
       for (let ix = minX; ix <= maxX; ix += 1) {
         const cx = (ix + 0.5) * size;
         const cz = (iz + 0.5) * size;
         if (hypot3(cx - user.x, 0, cz - user.z) > radius) continue;
-        needed.add(cellKey(ix, iz));
-        if (world.flocks.has(cellKey(ix, iz))) continue;
-        const homeGuess = { x: cx, y: user.y, z: cz };
-        if (world.bootstrapped && camera && inView(homeGuess, camera) && hypot3(cx - camera.x, 0, cz - camera.z) < DEFAULTS.hideDistance) {
-          continue;
-        }
-        spawnFlock(world, ix, iz, sample, surfaceHeight);
+        const key = cellKey(ix, iz);
+        needed.add(key);
+        if (!world.flocks.has(key)) missing.push([ix, iz]);
       }
     }
-    world.bootstrapped = true;
 
+    const keepRadius = DEFAULTS.hideDistance + 180;
+    const viewer = camera || user;
     for (const flock of [...world.flocks.values()]) {
       if (needed.has(flock.key)) continue;
-      if (camera && flockVisible(flock, camera)) continue;
+      if (nearViewer(flock.home, viewer, keepRadius)) continue;
+      if (flock.members.some((boid) => nearViewer(boid.position, viewer, keepRadius))) continue;
+      if (camera && flockVisible(flock, camera, { hideDistance: keepRadius, viewDot: -0.05 })) continue;
       removeFlock(world, flock);
     }
+
+    for (const [ix, iz] of missing) {
+      spawnFlock(world, ix, iz, sample, surfaceHeight, world.bootstrapped ? camera : null);
+    }
+    world.bootstrapped = true;
   }
 
   function seek(boid, tx, ty, tz, weight, maxSpeed, maxForce) {
@@ -391,6 +421,16 @@
         boid.knockVel.z *= decay;
       }
 
+      if (!Number.isFinite(boid.position.x) || !Number.isFinite(boid.position.y) || !Number.isFinite(boid.position.z)) {
+        const safe = retreatFromView(flock.home, ctx.camera);
+        boid.position.x = safe.x;
+        boid.position.y = safe.y;
+        boid.position.z = safe.z;
+        boid.velocity.x = 0;
+        boid.velocity.y = 0;
+        boid.velocity.z = 0;
+      }
+
       const homeDist = hypot3(boid.position.x - flock.home.x, boid.position.y - flock.home.y, boid.position.z - flock.home.z);
       if (homeDist > DEFAULTS.homeRadius * 1.8) {
         seek(boid, flock.home.x, flock.home.y, flock.home.z, 1.1, maxSpeed, maxForce);
@@ -433,8 +473,7 @@
       if (lod === 'far' && (world.frame + flock.id) % 8 !== 0) continue;
       if (lod === 'mid' && (world.frame + flock.id) % 3 !== 0) continue;
       const step = lod === 'far' ? seconds * 8 : lod === 'mid' ? seconds * 3 : seconds;
-      tickFlock(world, flock, step, { user, interest, random });
-      if (lod === 'far') continue;
+      tickFlock(world, flock, step, { user, interest, random, camera });
       for (const boid of flock.members) {
         avoidTerrain(boid, sample, boid.radius);
       }
@@ -462,6 +501,7 @@
     nearby,
     inView,
     flockVisible,
+    retreatFromView,
     avoidTerrain,
     lodForDistance,
     findOpenHeight,
