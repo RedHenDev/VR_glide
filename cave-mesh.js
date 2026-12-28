@@ -1,5 +1,5 @@
 const { marchingCubes } = require('isosurface');
-const { config, createField, surfaceHeight, rockAt, mossAt, landmarkArchAt, naturalArchAt, spireKnotAt } = require('./cave-field');
+const { config, createField, surfaceHeight, rockAt, landmarkArchAt, naturalArchAt, spireKnotAt } = require('./cave-field');
 const { strandCount, strandAt, knotStrandAt, knotStrandEnd, knotStrandRadius } = require('./formation-field');
 const { caveFormations } = require('./cave-formations');
 const { vegetationScatter } = require('./cave-vegetation');
@@ -79,7 +79,6 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
     }
   };
   if (config.rocksEnabled) scatter(config.rockSpacing, rockAt);
-  if (config.mossEnabled) scatter(config.mossSpacing, mossAt);
   if (config.caveFormationsEnabled) rocks.push(...caveFormations(positions, indices, origin, field));
   return { positions, indices, rocks, plants: vegetation ? vegetation.plants : [] };
 }

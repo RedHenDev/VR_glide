@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt } = require('../cave-field');
+const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt } = require('../cave-field');
 const { strandAt } = require('../formation-field');
 
 test('surface, caverns and openings are deterministic at distant coordinates', () => {
@@ -131,16 +131,32 @@ test('rock scatter is deterministic and includes varied sizes', () => {
   assert.deepEqual(rockAt(1, 2), rockAt(1, 2));
 });
 
-test('moss scatter is deterministic and can be disabled', () => {
-  const original = config.mossChance;
+test('moss grows on scattered rocks and can be disabled', () => {
+  const originalChance = config.mossChance;
+  const originalEnabled = config.mossEnabled;
   try {
+    config.mossEnabled = true;
     config.mossChance = 1;
-    assert.deepEqual(mossAt(1, -2), mossAt(1, -2));
-    assert.equal(mossAt(1, -2).moss, true);
+    const mossy = [];
+    for (let x = -5; x <= 5; x++) {
+      for (let z = -5; z <= 5; z++) {
+        const rock = rockAt(x, z);
+        if (rock) mossy.push(rock);
+      }
+    }
+    assert.ok(mossy.length > 0);
+    assert.ok(mossy.every((rock) => rock.moss));
+    assert.deepEqual(rockAt(1, 2), rockAt(1, 2));
     config.mossChance = 0;
-    assert.equal(mossAt(1, -2), null);
+    const bare = rockAt(1, 2);
+    if (bare) assert.equal(bare.moss, false);
+    config.mossEnabled = false;
+    config.mossChance = 1;
+    const disabled = rockAt(1, 2);
+    if (disabled) assert.equal(disabled.moss, false);
   } finally {
-    config.mossChance = original;
+    config.mossChance = originalChance;
+    config.mossEnabled = originalEnabled;
   }
 });
 

@@ -20,9 +20,7 @@
     largeRockChance: 0.22,
     rockSize: 5,
     rockMaxSlope: 0.8,
-    mossSpacing: 24,
     mossChance: 0.58,
-    mossSize: 2.4,
     rocksEnabled: true,
     mossEnabled: true,
     treesEnabled: true,
@@ -192,17 +190,9 @@
       scaleY: size * (0.5 + 0.4 * hash(gridX, gridZ + 353)),
       scaleZ: size * (0.8 + 0.4 * hash(gridX - 379, gridZ)),
       rotation: hash(gridX + 43, gridZ + 59) * Math.PI * 2,
-      shade: 0.75 + 0.4 * hash(gridX - 83, gridZ + 109)
+      shade: 0.75 + 0.4 * hash(gridX - 83, gridZ + 109),
+      moss: WORLD_CONFIG.mossEnabled && hash(gridX + 1009, gridZ - 997) < WORLD_CONFIG.mossChance
     };
-  }
-
-  function mossAt(gridX, gridZ) {
-    if (!WORLD_CONFIG.mossEnabled || hash(gridX + 1009, gridZ - 997) >= WORLD_CONFIG.mossChance) return null;
-    const x = (gridX + hash(gridX + 1013, gridZ - 991)) * WORLD_CONFIG.mossSpacing;
-    const z = (gridZ + hash(gridX - 983, gridZ + 1019)) * WORLD_CONFIG.mossSpacing;
-    const ground = surfaceHeight(x, z);
-    const size = WORLD_CONFIG.mossSize * (0.7 + 0.8 * hash(gridX + 1021, gridZ + 1031));
-    return { x, y: ground - size * 0.12, z, ground, scaleX: size * 1.4, scaleY: size * 0.65, scaleZ: size, rotation: hash(gridX + 1033, gridZ - 1039) * Math.PI * 2, shade: 0.65 + 0.4 * hash(gridX + 1049, gridZ + 1051), moss: true };
   }
 
   function caveRotation(phase) {
@@ -362,5 +352,5 @@
     WORLD_CONFIG.seed = value | 0;
   }
 
-  return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
+  return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });

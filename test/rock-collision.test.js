@@ -34,14 +34,14 @@ test('cave formations use the same surface-normal orientation as the mesh', () =
   assert.ok(rocks.density(rock, 3, 0, 0) > rocks.density(rock, 0, 3, 0));
 });
 
-test('collect skips moss clumps', () => {
+test('collect includes mossy rocks', () => {
   const world = {
     chunks: new Map([['0,0,0', {
       active: true,
       rocks: [slabRock(), { ...slabRock({ x: 12 }), moss: true }]
     }]])
   };
-  assert.equal(rocks.collect(world).length, 1);
+  assert.equal(rocks.collect(world).length, 2);
 });
 
 test('slides along a rock with the terrain collision solver', () => {
