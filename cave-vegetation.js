@@ -23,7 +23,7 @@ function vegetationScatter(origin, size, cells, field, samples) {
     const rotation = hash(x + 467, z + 809) * Math.PI;
     const shade = hash(x - 337, z - 541);
 
-    if (belowArch) {
+    if (belowArch && config.vinesEnabled) {
       for (let i = 0; i < cells; i++) {
         const a = samples[base + i * stride], b = samples[base + (i + 1) * stride];
         if (a > 0 || b <= 0) continue;
@@ -43,7 +43,7 @@ function vegetationScatter(origin, size, cells, field, samples) {
       }
     }
 
-    if (!onGround) return;
+    if (!onGround || !config.treesEnabled) return;
     const i = Math.floor((ground - origin[1]) / step);
     if (i < 0 || i >= cells) return;
     const a = samples[base + i * stride], b = samples[base + (i + 1) * stride];

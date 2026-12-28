@@ -1,6 +1,15 @@
 # VR Glide — Landscape Configuration
 # Edit values, save, and reload. Comments start with #.
 # Sections group related parameters. Units are metres unless noted.
+# Presence flags accept true/false, on/off, or 1/0.
+
+[presence]
+# Turn scattered features on or off without changing their other settings
+rocks = true
+moss = true
+trees = true
+vines = true
+caveFormations = true
 
 [terrain]
 # Broad rolling height and detail

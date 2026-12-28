@@ -167,6 +167,9 @@ AFRAME.registerComponent('cave-world', {
     if (this.rocksDirty) this.updateRocks();
     else if (this.rockFadesDirty) this.updateRockFades();
     if (this.plantsDirty) this.updatePlants();
+    if (typeof window !== 'undefined' && window.glideLandscapeApplied === false) return;
+    this.size = this.config.chunkSize;
+    this.cells = this.config.cellsPerChunk;
     if (time - this.lastCheck < 400) return;
     this.lastCheck = time;
     const renderer = this.el.sceneEl.renderer;
@@ -273,6 +276,9 @@ AFRAME.registerComponent('cave-world', {
 
   requestNext() {
     if (this.inFlight || this.failed) return;
+    if (typeof window !== 'undefined' && window.glideLandscapeApplied === false) return;
+    this.size = this.config.chunkSize;
+    this.cells = this.config.cellsPerChunk;
     const pending = Array.from(this.desired.values()).filter((item) => {
       const current = this.chunks.get(item.key);
       return !current || current.revision !== (this.revisions.get(item.key) || 0);
@@ -280,7 +286,7 @@ AFRAME.registerComponent('cave-world', {
     const visiblePending = pending.length && GlideStreaming.visible(pending[0].coordinates, this.center, this.config);
     if (this.lastCenter && GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && this.coreReady() && (!this.ready || !visiblePending || GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter, 4))) {
       this.inFlight = 'horizon';
-      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size, seed: this.seed });
+      this.worker.postMessage({ type: 'horizon', key: this.lastCenter, center: this.center.slice(), size: this.size, seed: this.seed, config: this.config });
       return;
     }
     if (!pending.length) return;
@@ -288,7 +294,7 @@ AFRAME.registerComponent('cave-world', {
     const revision = this.revisions.get(item.key) || 0;
     this.inFlight = item.key;
     const proxy = this.ready && this.underground > 0.5 && this.proxies.size < 2 && GlideStreaming.visible(item.coordinates, this.center, this.config) && !this.chunks.has(item.key) && !this.proxies.has(item.key);
-    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits, seed: this.seed });
+    this.worker.postMessage({ type: proxy ? 'proxy' : undefined, key: item.key, revision, editRevision: this.editRevision, origin: item.coordinates.map((value) => value * this.size), size: this.size, cells: this.cells, edits: this.edits, seed: this.seed, config: this.config });
   },
 
   receiveChunk(data) {
