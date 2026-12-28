@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -2072,12 +2072,12 @@ function makeBoidTintMaterial(texture) {
   return material;
 }
 
-function createBoidRenderer() {
+function createBoidRenderer(count) {
   const group = new THREE.Group();
   group.frustumCulled = false;
   scene.object3D.add(group);
   const maxNear = 64;
-  const maxFar = GlideBoids.DEFAULTS.count;
+  const maxFar = Math.max(1, Number.isFinite(count) ? count : GlideBoids.DEFAULTS.count);
   const spacing = (FALCON_STACK.worldSize / FALCON_STACK.size) * 0.68;
   const mid = (FALCON_STACK.slices - 1) / 2;
   const sliceMeshes = (falconTextures || []).map((texture, i) => {
@@ -2238,17 +2238,31 @@ function whenSceneCameraReady(callback) {
   else scene.addEventListener('loaded', wait, { once: true });
 }
 
+const boidSettings = GlideBoidsConfig ? GlideBoidsConfig.cloneDefaults() : { numberOfBoids: GlideBoids.DEFAULTS.count };
+const boidConfigReady = loadBoidConfig();
+
+async function loadBoidConfig() {
+  if (!window.GlideBoidsConfig) return boidSettings;
+  try {
+    const response = await fetch('boids.config.txt');
+    if (!response.ok) return boidSettings;
+    Object.assign(boidSettings, GlideBoidsConfig.parse(await response.text()));
+  } catch (e) { /* keep defaults */ }
+  return boidSettings;
+}
+
 // Local boid flocks of Falcons, streamed around the flyer
 function createBoidSchool() {
+  const count = boidSettings.numberOfBoids;
   const world = GlideBoids.createWorld({
     seed: worldSeed,
-    count: GlideBoids.DEFAULTS.count,
+    count,
     sample: boidWorldSample,
     surfaceHeight: boidSurfaceHeight
   });
   const boids = world.boids;
   glideBoids = boids;
-  const renderer = createBoidRenderer();
+  const renderer = createBoidRenderer(count);
   let selected = 0;
 
   function nameNewBoids() {
@@ -2515,7 +2529,7 @@ function createBoidSchool() {
   }
   requestAnimationFrame(tickBoids);
 }
-falconStackReady
+Promise.all([falconStackReady, boidConfigReady])
   .then(() => whenSceneCameraReady(createBoidSchool))
   .catch(() => notify('FALCON SPRITES UNAVAILABLE'));
 

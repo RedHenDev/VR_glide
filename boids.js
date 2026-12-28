@@ -216,7 +216,7 @@
       seed,
       cellSize: options.cellSize || DEFAULTS.cellSize,
       streamRadius: options.streamRadius || DEFAULTS.streamRadius,
-      targetCount: options.count || DEFAULTS.count,
+      targetCount: Number.isFinite(options.count) ? Math.max(0, options.count | 0) : DEFAULTS.count,
       sample: options.sample || null,
       surfaceHeight: options.surfaceHeight || null,
       flocks: new Map(),
