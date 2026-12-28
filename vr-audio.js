@@ -73,6 +73,44 @@
     });
   }
 
+  // Chiptune arpeggio rendered at a low sample rate and quantized to a few levels.
+  function chipSweep(audio, notes, step, gainPeak, tail) {
+    const rate = 8000;
+    const duration = notes.length * step + tail;
+    const length = Math.floor(rate * duration);
+    const buffer = audio.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    let phase = 0;
+    let bassPhase = 0;
+    for (let i = 0; i < length; i += 1) {
+      const t = i / rate;
+      const index = Math.min(notes.length - 1, Math.floor(t / step));
+      const local = t - index * step;
+      const vibrato = 1 + 0.012 * Math.sin(t * 2 * Math.PI * 9);
+      const freq = notes[index] * vibrato;
+      phase = (phase + freq / rate) % 1;
+      bassPhase = (bassPhase + (notes[index] / 4) / rate) % 1;
+      const pulse = phase < 0.25 ? 1 : -1;
+      const bass = bassPhase < 0.5 ? 4 * bassPhase - 1 : 3 - 4 * bassPhase;
+      const last = index === notes.length - 1;
+      const env = last ? Math.max(0, 1 - local / (step + tail)) : Math.max(0.35, 1 - local / step);
+      const attack = Math.min(1, t / 0.01);
+      const sample = (pulse * 0.45 + bass * 0.55) * env * attack;
+      data[i] = Math.round(sample * 8) / 8;
+    }
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+    const filter = audio.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2600;
+    const gain = audio.createGain();
+    gain.gain.value = Math.max(0.0001, gainPeak * masterVolume);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audio.destination);
+    src.start(audio.currentTime);
+  }
+
   function configure(options) {
     if (!options) return;
     if (options.soundsEnabled !== undefined) enabled = Boolean(options.soundsEnabled);
@@ -170,6 +208,15 @@
         smudge(audio, 0, 0.18, 680, 0.34);
         tone(audio, 124, 0, 0.14, 0.3, 'triangle', 72);
         tone(audio, 246, 0.03, 0.1, 0.14, 'sine', 140);
+        break;
+      case 'cloneEnter':
+        chipSweep(audio, [392, 523.25, 659.25, 783.99, 1046.5, 1318.5], 0.07, 0.42, 0.32);
+        noiseBurst(audio, 0.12, 0.42, 700, 0.14, { endCutoff: 3200, attack: 0.18 });
+        tone(audio, 196, 0.3, 0.4, 0.22, 'triangle', 392);
+        break;
+      case 'cloneExit':
+        chipSweep(audio, [1046.5, 783.99, 659.25, 523.25, 392], 0.065, 0.36, 0.26);
+        tone(audio, 392, 0.22, 0.32, 0.18, 'triangle', 196);
         break;
       default:
         tone(audio, 659.25, 0, 0.08, 0.24, 'sine');

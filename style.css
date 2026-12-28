@@ -357,14 +357,42 @@ a-scene {
   letter-spacing: 1.5px;
   opacity: 0.8;
 }
-#minimap-coords {
-  letter-spacing: 0.8px;
-  color: #c8ec58;
-}
-#minimap-link {
-  letter-spacing: 0.8px;
+.clone-view-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid rgba(57, 255, 20, 0.55);
+  border-radius: 4px;
+  background: rgba(20, 30, 34, 0.82);
   color: #39ff14;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
 }
+.clone-view-hud[hidden] { display: none; }
+.clone-view-hud button {
+  border: 0;
+  border-radius: 3px;
+  padding: 8px 12px;
+  background: rgba(57, 255, 20, 0.18);
+  color: #f4faf8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+.clone-view-hud button:hover { background: rgba(57, 255, 20, 0.32); }
+.clone-view .crosshair,
+.clone-view .aim-hint,
+.clone-view .flight-hint,
+.clone-view #reset-button { visibility: hidden; }
+.desktop-menu-row button:disabled { opacity: 0.4; cursor: default; }
 .minimap-name {
   display: flex;
   flex-direction: column;

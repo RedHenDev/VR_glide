@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -51,6 +51,13 @@ document.querySelector('#seed-form')?.addEventListener('submit', (event) => {
 });
 const remotePilots = new Map();
 let glideBoids = [];
+// Passive clone view. While set, the rig carries the camera to another flyer
+// and the player's own pose stays frozen in cloneView.frozen.
+let cloneView = null;
+
+function playerPosition() {
+  return cloneView ? cloneView.frozen.position : rig.object3D.position;
+}
 let thrust = false;
 let strafe = 0;
 let reverse = false;
@@ -412,6 +419,7 @@ function playBumpFx(point, kind) {
 }
 
 function receiveKnock(id, state) {
+  if (cloneView) return;
   const hit = GlideMultiplayer.cleanKnock(state);
   if (hit) pendingKnocks.push({ id, ...hit });
 }
@@ -522,6 +530,7 @@ function resolvePlayerBumps(loop, time, seconds) {
 }
 
 function fireHarpoon(world, sampleTerrain) {
+  if (cloneView) return;
   if (!gravityOn) {
     showVrNotice('HARPOON NEEDS GRAVITY');
     return;
@@ -591,7 +600,7 @@ function touchFlightUi() {
 }
 
 function showTouchActionButtons() {
-  return !scene.is('vr-mode') && touchFlightUi();
+  return !scene.is('vr-mode') && !cloneView && touchFlightUi();
 }
 
 function updateControls() {
@@ -634,6 +643,7 @@ function refreshJumpButton() {
 }
 
 function tryJump() {
+  if (cloneView) return false;
   const result = GlideFlightControls.applyJump({
     vr: scene.is('vr-mode'),
     gravityOn,
@@ -677,13 +687,14 @@ function refreshGrounded(loop, pyramid) {
 }
 
 function setManualThrust(on) {
-  if (desktopConstantMode()) return;
+  if (desktopConstantMode() || (cloneView && on)) return;
   thrust = Boolean(on);
   if (thrust) document.body.classList.add('in-flight');
   updateControls();
 }
 
 function toggleConstantThrust() {
+  if (cloneView) return;
   thrust = !thrust;
   rollController.setConstant(thrust);
   if (thrust) document.body.classList.add('in-flight');
@@ -693,6 +704,7 @@ function toggleConstantThrust() {
 }
 
 function action(name) {
+  if (cloneView) return;
   if (name === 'reset') {
     rig.object3D.position.set(0, 75, 120);
     speed = 0;
@@ -741,6 +753,10 @@ document.querySelector('#desktop-menu')?.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.repeat || dialog.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if (event.code === 'Escape' && desktopMenuOpen()) { closeDesktopMenu(); return; }
+  if (cloneView) {
+    if (event.code === 'Escape') window.glideMap?.release();
+    return;
+  }
   if (event.code === 'Space') {
     event.preventDefault();
     if (gravityOn) fireHarpoon();
@@ -831,6 +847,7 @@ function worldIsReady() {
 }
 
 function applyWarp(name) {
+  if (cloneView) endCloneViewNow();
   const warp = (GlidePyramidConfig.WARPS[name] || GlidePyramidConfig.WARPS.exterior);
   arriveAt(warp);
   document.body.classList.add('in-flight');
@@ -947,6 +964,7 @@ const PYRAMID_NOTICES = {
 };
 
 function firePyramidRay() {
+  if (cloneView) return;
   const pyramid = window.GlidePyramid;
   if (!pyramid || pyramid.transitioning()) return;
   const eventName = pyramid.activateHover();
@@ -979,10 +997,12 @@ document.querySelector('#vr-button').addEventListener('click', async () => {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       await DeviceOrientationEvent.requestPermission();
     }
+    if (cloneView) endCloneViewNow();
     await scene.enterVR();
   } catch (error) { notify('VR UNAVAILABLE ON THIS DEVICE'); }
 });
 scene.addEventListener('enter-vr', () => {
+  if (cloneView) endCloneViewNow();
   if (window.GlideVrAudio) GlideVrAudio.unlock();
   rollController.reset();
   detachHarpoon();
@@ -994,6 +1014,7 @@ scene.addEventListener('enter-vr', () => {
   updateControls();
 });
 scene.addEventListener('exit-vr', () => {
+  if (cloneView) endCloneViewNow();
   rollController.reset();
   detachHarpoon();
   if (gaze) gaze.setAttribute('visible', false);
@@ -1137,10 +1158,11 @@ function updatePilot(id, state) {
     };
   } else {
     pilot.glideVelocity = { x: 0, y: 0, z: 0 };
+    const self = playerPosition();
     const spawnDist = Math.hypot(
-      state.position.x - rig.object3D.position.x,
-      state.position.y - rig.object3D.position.y,
-      state.position.z - rig.object3D.position.z
+      state.position.x - self.x,
+      state.position.y - self.y,
+      state.position.z - self.z
     );
     const radius = (window.GlidePlayerCollision && GlidePlayerCollision.DEFAULTS.radius) || 2.35;
     pilot.glideSeenApart = spawnDist > radius * 2;
@@ -1178,7 +1200,8 @@ function validServer(url) {
 }
 
 function broadcastPose(rotation) {
-  const { x, y, z } = rig.object3D.position;
+  const { x, y, z } = playerPosition();
+  if (cloneView) rotation = cloneView.frozen.pose;
   const { radToDeg } = THREE.MathUtils;
   relay.move({
     position: { x, y, z },
@@ -1258,6 +1281,321 @@ document.querySelector('#server-form').addEventListener('submit', (event) => {
 });
 serverInput.addEventListener('input', () => serverInput.setCustomValidity(''));
 
+const cloneForward = new THREE.Vector3();
+let cloneFx = null;
+
+function ensureCloneFx() {
+  if (cloneFx) return cloneFx;
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uAmount: { value: 0 },
+      uProgress: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uAmount;
+      uniform float uProgress;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float r = acos(clamp(-d.z, -1.0, 1.0));
+        float a = atan(d.y, d.x);
+        float wobble = 0.09 * sin(a * 6.0 + uTime * 11.0) + 0.05 * sin(a * 11.0 - uTime * 8.0);
+        float rr = r + wobble * uAmount;
+        float ring = 0.5 + 0.5 * sin(rr * 16.0 - uTime * 22.0);
+        float rays = 0.5 + 0.5 * sin(a * 14.0 + uTime * 5.0 + sin(rr * 6.0));
+        float wave = smoothstep(0.0, 1.0, uProgress * 1.8 - r * 0.45);
+        vec3 green = vec3(0.22, 1.0, 0.08);
+        vec3 cyan = vec3(0.1, 0.85, 1.0);
+        vec3 magenta = vec3(1.0, 0.2, 0.85);
+        vec3 gold = vec3(1.0, 0.82, 0.25);
+        float hue = fract(rr * 0.8 + a * 0.16 + uTime * 0.9);
+        vec3 col = mix(green, cyan, smoothstep(0.0, 0.33, hue));
+        col = mix(col, magenta, smoothstep(0.33, 0.66, hue));
+        col = mix(col, gold, smoothstep(0.66, 1.0, hue));
+        col *= 0.55 + 0.45 * ring + 0.3 * rays;
+        float core = exp(-r * 2.2) * uAmount;
+        float alpha = uAmount * (0.45 + 0.4 * ring * wave + 0.25 * core);
+        gl_FragColor = vec4(col + core * 0.6, clamp(alpha, 0.0, 0.92));
+      }`,
+    side: THREE.BackSide,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    fog: false
+  });
+  cloneFx = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), material);
+  cloneFx.renderOrder = 999;
+  cloneFx.frustumCulled = false;
+  cloneFx.visible = false;
+  camera.object3D.add(cloneFx);
+  return cloneFx;
+}
+
+function paintCloneFx(fx, time) {
+  const mesh = ensureCloneFx();
+  const amount = fx ? fx.amount : 0;
+  mesh.visible = amount > 0.001;
+  if (mesh.visible) {
+    mesh.material.uniforms.uTime.value = time / 1000;
+    mesh.material.uniforms.uAmount.value = amount;
+    mesh.material.uniforms.uProgress.value = fx.t;
+  }
+  const canvasEl = scene.canvas;
+  if (!canvasEl) return;
+  if (mesh.visible && !scene.is('vr-mode')) {
+    const w = fx.wobble;
+    canvasEl.style.transform = `scale(${1 + 0.08 * amount}) skew(${w * 2.4}deg, ${-w * 1.4}deg) rotate(${w * 1.2}deg)`;
+    canvasEl.style.filter = `hue-rotate(${Math.round(fx.t * 220 * amount)}deg) saturate(${1 + amount * 1.6})`;
+  } else if (canvasEl.style.transform || canvasEl.style.filter) {
+    canvasEl.style.transform = '';
+    canvasEl.style.filter = '';
+  }
+}
+
+function targetViewAngles(target) {
+  if (target.kind === 'boid' && target.velocity.lengthSq() > 0.01) {
+    return GlideCloneView.viewAngles(target.velocity.x, target.velocity.y, target.velocity.z);
+  }
+  cloneForward.set(0, 0, -1).applyQuaternion(target.entity.object3D.quaternion);
+  return GlideCloneView.viewAngles(cloneForward.x, cloneForward.y, cloneForward.z);
+}
+
+function headYaw() {
+  cloneForward.set(0, 0, -1).applyQuaternion(camera.object3D.quaternion);
+  return GlideCloneView.viewAngles(cloneForward.x, cloneForward.y, cloneForward.z).yaw;
+}
+
+function setCloneTargetVisible(target, visible) {
+  if (target && target.entity) target.entity.object3D.visible = visible;
+}
+
+function enterTargetView() {
+  const view = cloneView;
+  if (view.shown) setCloneTargetVisible(view.shown, true);
+  view.shown = view.target;
+  const angles = targetViewAngles(view.shown);
+  view.position.copy(view.shown.position);
+  view.yaw = angles.yaw;
+  view.pitch = angles.pitch;
+  view.headOffset = headYaw();
+  rig.object3D.position.copy(view.position);
+  setCloneTargetVisible(view.shown, false);
+}
+
+function restoreFrozenView() {
+  const view = cloneView;
+  const frozen = view.frozen;
+  if (view.shown) setCloneTargetVisible(view.shown, true);
+  view.shown = null;
+  rig.object3D.position.copy(frozen.position);
+  rig.object3D.quaternion.copy(frozen.rigQuaternion);
+  if (!view.vr) {
+    camera.object3D.quaternion.copy(frozen.cameraQuaternion);
+    const look = camera.components['look-controls'];
+    if (look && look.yawObject && look.pitchObject) {
+      look.yawObject.rotation.y = frozen.yaw;
+      look.pitchObject.rotation.x = frozen.pitch;
+    }
+  }
+  rig.object3D.updateMatrixWorld(true);
+}
+
+function paintCloneHud() {
+  const hud = document.querySelector('#clone-view-hud');
+  if (!hud) return;
+  const active = Boolean(cloneView && cloneView.phase !== 'exit');
+  hud.hidden = !active;
+  if (active) {
+    const label = document.querySelector('#clone-view-name');
+    if (label) label.textContent = `CLONE VIEW · ${cloneView.target.name.toUpperCase()}`;
+  }
+}
+
+function startCloneView(target) {
+  if (!target) return;
+  if (cloneView) {
+    if (cloneView.phase === 'exit') return;
+    cloneView.target = target;
+    cloneView.phase = 'enter';
+    cloneView.elapsed = 0;
+    cloneView.swapped = false;
+  } else {
+    const look = camera.components['look-controls'];
+    const vr = scene.is('vr-mode');
+    const worldQuat = scene.camera.getWorldQuaternion(new THREE.Quaternion());
+    cloneView = {
+      target,
+      shown: null,
+      vr,
+      phase: 'enter',
+      elapsed: 0,
+      swapped: false,
+      position: new THREE.Vector3(),
+      yaw: 0,
+      pitch: 0,
+      headOffset: 0,
+      frozen: {
+        position: rig.object3D.position.clone(),
+        rigQuaternion: rig.object3D.quaternion.clone(),
+        cameraQuaternion: camera.object3D.quaternion.clone(),
+        pose: new THREE.Euler().setFromQuaternion(worldQuat, 'YXZ'),
+        yaw: look && look.yawObject ? look.yawObject.rotation.y : 0,
+        pitch: look && look.pitchObject ? look.pitchObject.rotation.x : 0
+      }
+    };
+    if (!vr) {
+      releaseMouseLook();
+      camera.setAttribute('look-controls', { enabled: false, touchEnabled: false });
+    }
+    if (!desktopConstantMode()) thrust = false;
+    reverse = false;
+    strafe = 0;
+    pendingKnocks.length = 0;
+    wasHarpoonCharging = false;
+    if (harpoonVisual) harpoonVisual.visible = false;
+    document.body.classList.add('clone-view');
+    const hint = document.querySelector('#aim-hint');
+    if (hint) hint.textContent = '';
+    document.querySelector('.crosshair')?.classList.remove('aimed', 'confirm');
+  }
+  playVrSound('cloneEnter');
+  paintCloneHud();
+  updateControls();
+  paintVrMenuButtons();
+  showVrNotice(scene.is('vr-mode')
+    ? `CLONE VIEW: ${target.name.toUpperCase()} — RELEASE FROM THE MENU`
+    : `CLONE VIEW: ${target.name.toUpperCase()} — ESC TO RETURN`);
+}
+
+function stopCloneView() {
+  if (!cloneView || cloneView.phase === 'exit') return;
+  cloneView.phase = 'exit';
+  cloneView.elapsed = 0;
+  cloneView.swapped = false;
+  playVrSound('cloneExit');
+  paintCloneHud();
+  paintVrMenuButtons();
+  paintDesktopMenu();
+  showVrNotice('RETURNED TO YOUR POSITION');
+}
+
+function endCloneViewNow() {
+  if (!cloneView) return;
+  restoreFrozenView();
+  const vr = cloneView.vr;
+  cloneView = null;
+  if (!vr) camera.setAttribute('look-controls', { enabled: true, touchEnabled: true });
+  paintCloneFx(null, 0);
+  paintCloneHud();
+  document.body.classList.remove('clone-view');
+  pendingKnocks.length = 0;
+  speed = 0;
+  verticalVelocity = 0;
+  knockVelocity.x = 0;
+  knockVelocity.y = 0;
+  knockVelocity.z = 0;
+  const loop = scene.components['flight-loop'];
+  if (loop) loop.previousPosition.copy(rig.object3D.position);
+  updateControls();
+  paintVrMenuButtons();
+}
+
+function applyClonePose(seconds) {
+  const view = cloneView;
+  const target = view.shown;
+  if (!target) return;
+  const angles = targetViewAngles(target);
+  const remote = target.kind === 'pilot';
+  if (remote && view.position.distanceTo(target.position) < 40) {
+    view.position.x = GlideCloneView.damp(view.position.x, target.position.x, 12, seconds);
+    view.position.y = GlideCloneView.damp(view.position.y, target.position.y, 12, seconds);
+    view.position.z = GlideCloneView.damp(view.position.z, target.position.z, 12, seconds);
+  } else {
+    view.position.copy(target.position);
+  }
+  const turn = remote ? 10 : 4;
+  view.yaw = GlideCloneView.dampAngle(view.yaw, angles.yaw, turn, seconds);
+  view.pitch = GlideCloneView.damp(view.pitch, angles.pitch, turn, seconds);
+  rig.object3D.position.copy(view.position);
+  if (view.vr) {
+    // Head tracking stays live in VR; the rig turns with the flyer's heading
+    // and holds still while the menu is open so gaze selection works.
+    if (!isVrMenuOpen()) rig.object3D.rotation.set(0, view.yaw - view.headOffset, 0);
+    else view.headOffset = view.yaw - rig.object3D.rotation.y;
+  } else {
+    camera.object3D.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+  }
+  setCloneTargetVisible(target, false);
+  rig.object3D.updateMatrixWorld(true);
+}
+
+function tickCloneView(loop, time, delta, seconds) {
+  const view = cloneView;
+  if (view.phase !== 'exit' && view.target.kind === 'pilot' && !remotePilots.has(view.target.id)) stopCloneView();
+  if (view.phase !== 'view') {
+    view.elapsed += Math.min(delta, 100);
+    const fx = GlideCloneView.transition(view.elapsed);
+    if (fx.swapped && !view.swapped) {
+      view.swapped = true;
+      if (view.phase === 'enter') enterTargetView();
+      else restoreFrozenView();
+    }
+    paintCloneFx(fx, time);
+    if (fx.done) {
+      if (view.phase === 'exit') {
+        endCloneViewNow();
+        return;
+      }
+      view.phase = 'view';
+      paintCloneFx(null, time);
+    }
+  }
+  loop.previousPosition.copy(rig.object3D.position);
+  applyClonePose(seconds);
+  if (scene.is('vr-mode')) {
+    rollController.update(camera.object3D.quaternion, Math.min(delta, 50), { skipLocomotion: true, harpoonEnabled: false });
+    if (rollController.takeMenuToggle()) {
+      scene.camera.getWorldQuaternion(loop.quaternion);
+      toggleVrMenu(loop.quaternion);
+    }
+  }
+  updateBumpBursts(seconds);
+  updateVrMenu(delta);
+  if (!cloneView) return;
+  updateVrDwellHud(null);
+  updateVrMap();
+  scene.camera.getWorldQuaternion(loop.quaternion);
+  loop.direction.set(0, 0, -1).applyQuaternion(loop.quaternion);
+  const actualSpeed = rig.object3D.position.distanceTo(loop.previousPosition) / seconds;
+  paintTelemetry(actualSpeed, loop.direction);
+  remotePilots.forEach((pilot) => {
+    pilot.object3D.visible = pilot.object3D.position.distanceToSquared(rig.object3D.position) > 4;
+  });
+  if (cloneView.shown) setCloneTargetVisible(cloneView.shown, false);
+  if (relay && time - lastBroadcast > 100) {
+    broadcastPose(cloneView.frozen.pose);
+    lastBroadcast = time;
+  }
+}
+
+function paintTelemetry(actualSpeed, direction) {
+  const degrees = (Math.atan2(-direction.x, -direction.z) * 180 / Math.PI + 360) % 360;
+  const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
+  document.querySelector('#altitude').innerHTML = `${Math.round(rig.object3D.position.y)} <small>M</small>`;
+  document.querySelector('#speed').innerHTML = `${String(Math.round(actualSpeed)).padStart(2, '0')} <small>M/S</small>`;
+  document.querySelector('#heading').innerHTML = `${compass} <small>${String(Math.round(degrees) % 360).padStart(3, '0')}°</small>`;
+}
+
+document.querySelector('#clone-view-exit')?.addEventListener('click', () => stopCloneView());
+
 AFRAME.registerComponent('flight-loop', {
   init() {
     this.direction = new THREE.Vector3();
@@ -1294,6 +1632,10 @@ AFRAME.registerComponent('flight-loop', {
       }
     }
     const seconds = Math.min(delta / 1000, 0.05);
+    if (cloneView) {
+      tickCloneView(this, time, delta, seconds);
+      return;
+    }
     scene.camera.getWorldQuaternion(this.quaternion);
     this.direction.set(0, 0, -1).applyQuaternion(this.quaternion);
     const pyramid = window.GlidePyramid;
@@ -1491,11 +1833,7 @@ AFRAME.registerComponent('flight-loop', {
     updateVrDwellHud(pyramid);
     updateVrMap();
     const actualSpeed = rig.object3D.position.distanceTo(this.previousPosition) / seconds;
-    const degrees = (Math.atan2(-this.direction.x, -this.direction.z) * 180 / Math.PI + 360) % 360;
-    const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
-    document.querySelector('#altitude').innerHTML = `${Math.round(rig.object3D.position.y)} <small>M</small>`;
-    document.querySelector('#speed').innerHTML = `${String(Math.round(actualSpeed)).padStart(2, '0')} <small>M/S</small>`;
-    document.querySelector('#heading').innerHTML = `${compass} <small>${String(Math.round(degrees) % 360).padStart(3, '0')}°</small>`;
+    paintTelemetry(actualSpeed, this.direction);
     if (pyramid) {
       const aimState = pyramid.updateLaser(time, delta);
       pyramid._dwell = aimState && aimState.dwell;
@@ -1570,8 +1908,6 @@ function createBoidSchool() {
   const canvas = document.querySelector('#minimap-canvas');
   const ctx = canvas ? canvas.getContext('2d') : null;
   const countEl = document.querySelector('#minimap-count');
-  const coordsEl = document.querySelector('#minimap-coords');
-  const linkEl = document.querySelector('#minimap-link');
   const selectedEl = document.querySelector('#minimap-selected');
   const openBtn = document.querySelector('#minimap-open');
   const nameInput = document.querySelector('#minimap-name');
@@ -1603,7 +1939,7 @@ function createBoidSchool() {
   function drawTopo() {
     if (!ctx || !screen || screen.hidden) return;
     const w = canvas.width, h = canvas.height;
-    const user = rig.object3D.position;
+    const user = playerPosition();
     const current = selectedTarget();
     const targets = mapTargets();
     const sample = (window.GlideCaveField && window.GlideCaveField.surfaceHeight) || (() => 0);
@@ -1693,8 +2029,6 @@ function createBoidSchool() {
       }
     });
     if (countEl) countEl.textContent = String(targets.length);
-    if (coordsEl) coordsEl.textContent = locationText;
-    if (linkEl) linkEl.textContent = linkText || '—';
     if (selectedEl) selectedEl.textContent = current ? current.name : '—';
     // Subtle header banner inside the 2D canvas so pilot, target names, location, and link are legible in VR
     ctx.fillStyle = 'rgba(20, 30, 34, 0.82)';
@@ -1743,11 +2077,9 @@ function createBoidSchool() {
   window.glideMap = {
     open: openMap,
     close: closeMap,
-    following() { return Boolean(followTarget); },
+    following() { return Boolean(cloneView && cloneView.phase !== 'exit'); },
     release() {
-      if (!followTarget) return;
-      followTarget = null;
-      notify('FOLLOW RELEASED');
+      stopCloneView();
     },
     prev() {
       const count = mapTargets().length;
@@ -1764,10 +2096,8 @@ function createBoidSchool() {
     follow() {
       const target = selectedTarget();
       if (!target) return;
-      followTarget = target;
-      applyFollow();
       closeMap();
-      notify(scene.is('vr-mode') ? `FOLLOWING ${target.name.toUpperCase()} — RELEASE FROM THE MENU` : `FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
+      startCloneView(target);
     },
     rename() {
       setLocalName(GlideMultiplayer.generateName());
@@ -1806,58 +2136,8 @@ function createBoidSchool() {
     if (nameInput) nameInput.value = localName;
     notify(`YOU ARE ${localName.toUpperCase()}`);
   });
-  let followTarget = null;
-
-  function applyFollow() {
-    if (!followTarget) return;
-    if (followTarget.kind === 'pilot' && !remotePilots.has(followTarget.id)) {
-      followTarget = null;
-      notify('FOLLOW RELEASED');
-      return;
-    }
-    const target = followTarget;
-    const back = new THREE.Vector3();
-    let pitch, yaw;
-    if (target.kind === 'boid') {
-      back.copy(target.velocity);
-      if (back.lengthSq() < 0.01) back.set(0, 0, 1);
-      const dx = target.velocity.x || 0.01, dy = target.velocity.y, dz = target.velocity.z || 0.01;
-      pitch = Math.atan2(dy, Math.hypot(dx, dz));
-      yaw = Math.atan2(-dx, -dz);
-    } else {
-      const rotation = target.entity.object3D.rotation;
-      back.set(0, 0, -1).applyEuler(rotation);
-      pitch = rotation.x;
-      yaw = rotation.y;
-    }
-    // Sit behind and slightly above so we are not inside the avatar
-    back.normalize().multiplyScalar(-6);
-    back.y += 2.2;
-    rig.object3D.position.copy(target.position).add(back);
-    const cameraEl = document.querySelector('#camera');
-    cameraEl.object3D.rotation.set(pitch, yaw, 0);
-    const lookControls = cameraEl.components['look-controls'];
-    if (lookControls && lookControls.yawObject && lookControls.pitchObject) {
-      lookControls.yawObject.rotation.y = yaw;
-      lookControls.pitchObject.rotation.x = pitch;
-    }
-  }
-
-  document.querySelector('#minimap-clone')?.addEventListener('click', () => {
-    const target = selectedTarget();
-    if (!target) return;
-    followTarget = target;
-    applyFollow();
-    closeMap();
-    notify(`FOLLOWING ${target.name.toUpperCase()} — PRESS ESC TO RELEASE`);
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.code === 'Escape' && followTarget) {
-      followTarget = null;
-      notify('FOLLOW RELEASED');
-    }
-  });
-  setInterval(() => { drawTopo(); applyFollow(); }, 50);
+  document.querySelector('#minimap-clone')?.addEventListener('click', () => window.glideMap.follow());
+  setInterval(drawTopo, 50);
 
   function limit(vec, max) {
     if (vec.lengthSq() > max * max) vec.setLength(max);
@@ -1874,7 +2154,7 @@ function createBoidSchool() {
   }
 
   function tickBoids() {
-    const userPos = rig.object3D.position;
+    const userPos = playerPosition();
     const interest = Math.sin(performance.now() * 0.0004) * 0.5 + 0.5; // pulses of curiosity
 
     for (const boid of boids) {
@@ -2143,6 +2423,7 @@ function paintDesktopMenu() {
   menu.querySelectorAll('button[data-action]').forEach((button) => {
     const choice = button.dataset.action;
     if (choice === 'release') button.hidden = !following;
+    button.disabled = Boolean(cloneView) && !GlideCloneView.actionAllowed(choice);
     if (choice === 'gravity') button.textContent = gravityOn ? 'GRAVITY: ON' : 'GRAVITY: OFF';
     if (choice === 'quick-gaze') {
       const gazeSec = (activeDwellMs() / 1000).toFixed(1).replace(/\.0$/, '');
@@ -2212,6 +2493,10 @@ function toggleVrMenu(view) {
 
 function vrMenuAction(choice) {
   const map = window.glideMap;
+  if (cloneView && !GlideCloneView.actionAllowed(choice)) {
+    showVrNotice('RELEASE CLONE VIEW FIRST');
+    return;
+  }
   if (choice === 'mode-manual') {
     rollController.setMode('manual');
     detachHarpoon();
@@ -2263,11 +2548,10 @@ function vrMenuAction(choice) {
     map?.follow();
     closeVrMenu();
     closeDesktopMenu();
-    playVrSound('select');
   } else if (choice === 'release') {
     map?.release();
-    playVrSound('select');
-    showVrNotice('FOLLOW RELEASED');
+    closeVrMenu();
+    closeDesktopMenu();
   } else if (choice === 'reset') {
     action('reset');
     playVrSound('select');
