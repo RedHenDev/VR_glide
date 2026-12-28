@@ -4,6 +4,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const VALID_SIDES = new Set(['left', 'right']);
   const VALID_MODES = new Set(['manual', 'constant', 'harpoon']);
+  const VALID_SKIES = new Set(['day', 'night']);
   const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
   const DEFAULTS = Object.freeze({
@@ -39,6 +40,8 @@
     defaultQuickGaze: false,
     normalDwellMs: 1500,
     quickDwellMs: 600,
+
+    defaultSky: 'day',
 
     soundsEnabled: true,
     soundVolume: 0.25,
@@ -121,6 +124,9 @@
       } else if (key === 'defaultMode') {
         const mode = raw.toLowerCase();
         if (VALID_MODES.has(mode)) cfg[key] = mode;
+      } else if (key === 'defaultSky') {
+        const sky = raw.toLowerCase();
+        if (VALID_SKIES.has(sky)) cfg[key] = sky;
       } else if (BOOL_KEYS.has(key)) {
         const flag = parseBool(raw);
         if (flag !== null) cfg[key] = flag;

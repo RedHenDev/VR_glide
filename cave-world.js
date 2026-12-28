@@ -28,7 +28,7 @@ AFRAME.registerComponent('cave-world', {
       else if (this.loading) this.loading.textContent = text;
     };
     this.rig = document.querySelector('#rig');
-    this.night = window.glideNight !== false;
+    this.night = Boolean(window.glideNight);
     this.sky = GlideAtmosphere.createSky(THREE);
     this.sky.setNight(this.night);
     this.rig.object3D.add(this.sky.mesh);
@@ -141,6 +141,27 @@ AFRAME.registerComponent('cave-world', {
     if (window.GlideVegetation) {
       this.vegetation = GlideVegetation.createVegetation(THREE, this.el.object3D);
     }
+    this.applyFog();
+  },
+
+  applyFog() {
+    const fogLook = GlideLighting && GlideLighting.FOG;
+    if (!fogLook) return;
+    const sceneEl = this.el.sceneEl;
+    const scene = sceneEl && sceneEl.object3D;
+    const fog = scene && scene.fog;
+    if (fog && fog.isFog && fog.near === fogLook.near && fog.far === fogLook.far && fog.color.getHex() === fogLook.color) return;
+    const color = (GlideLighting.fogCssColor && GlideLighting.fogCssColor()) || '#6ec9c4';
+    if (sceneEl && sceneEl.setAttribute) {
+      sceneEl.setAttribute('fog', { type: 'linear', color, near: fogLook.near, far: fogLook.far });
+    }
+    if (!scene) return;
+    if (!scene.fog || !scene.fog.isFog) scene.fog = new THREE.Fog(fogLook.color, fogLook.near, fogLook.far);
+    else {
+      scene.fog.color.setHex(fogLook.color);
+      scene.fog.near = fogLook.near;
+      scene.fog.far = fogLook.far;
+    }
   },
 
   syncStreamingBuffers() {
@@ -222,13 +243,7 @@ AFRAME.registerComponent('cave-world', {
     this.atmosphere.copy(this.skyColor).lerp(this.caveColor, caveDark);
     const scene = this.el.sceneEl.object3D;
     if (scene.background && scene.background.isColor) scene.background.copy(this.atmosphere);
-    const fogLook = GlideLighting.FOG;
-    if (!scene.fog || !scene.fog.isFog) scene.fog = new THREE.Fog(fogLook.color, fogLook.near, fogLook.far);
-    else {
-      scene.fog.color.setHex(fogLook.color);
-      scene.fog.near = fogLook.near;
-      scene.fog.far = fogLook.far;
-    }
+    this.applyFog();
     const center = [position.x, position.y, position.z].map((value) => Math.floor(value / this.size));
     const centerKey = center.join(',');
     if (centerKey !== this.lastCenter) {

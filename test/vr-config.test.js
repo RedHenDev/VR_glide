@@ -25,6 +25,8 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
     [gaze]
     defaultQuickGaze = on
     quickDwellMs = 500
+    [sky]
+    defaultSky = night
     [palette]
     accentColor = #112233
     panelBg = not-a-color
@@ -39,6 +41,9 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
   assert.equal(DEFAULTS.defaultGravity, true);
   assert.equal(parsed.defaultQuickGaze, true);
   assert.equal(parsed.quickDwellMs, 500);
+  assert.equal(parsed.defaultSky, 'night');
+  assert.equal(DEFAULTS.defaultSky, 'day');
   assert.equal(parsed.accentColor, '#112233');
   assert.equal(parsed.panelBg, DEFAULTS.panelBg);
+  assert.equal(parse('defaultSky = twilight').defaultSky, 'day');
 });
