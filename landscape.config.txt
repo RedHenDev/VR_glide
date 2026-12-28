@@ -5,7 +5,7 @@
 
 [presence]
 # Turn scattered features on or off without changing their other settings
-rocks = 1
+rocks = 0
 moss = true
 trees = 0
 vines = true
@@ -13,14 +13,14 @@ caveFormations = true
 
 [terrain]
 # Broad rolling height and detail
-broadAmplitude = 240
+broadAmplitude = 24
 broadScale = 330
 midAmplitude = 15
 midScale = 150
 ridgeAmplitude = 15
 ridgeScale = 90
 detailAmplitude = 9
-detailOctaves = 3
+detailOctaves = 8
 detailScale = 38
 bumpHeight = 34
 bumpScale = 65
