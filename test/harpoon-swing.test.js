@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { attach, step, releaseMomentum, decayRelease, momentumActive, DEFAULTS } = require('../harpoon-swing');
+const { attach, step, releaseMomentum, decayRelease, momentumActive, shouldDetachOnCollision, DEFAULTS } = require('../harpoon-swing');
 
 test('attach keeps incoming velocity and sets rope length from the anchor distance', () => {
   const tether = attach({
@@ -92,6 +92,21 @@ test('jump release copies swing velocity and then damps leftover horizontal mome
   assert.equal(settled.x, 0);
   assert.equal(settled.z, 0);
   assert.equal(momentumActive(settled), false);
+});
+
+test('collision while tethered detaches the harpoon immediately', () => {
+  assert.equal(shouldDetachOnCollision({ active: true, collided: true }), true);
+  assert.equal(shouldDetachOnCollision({ active: true, flyerHit: true }), true);
+  assert.equal(shouldDetachOnCollision({ active: true, collided: false, flyerHit: false }), false);
+  assert.equal(shouldDetachOnCollision({ active: false, collided: true }), false);
+});
+
+test('gravity-off release can keep vertical leftover momentum', () => {
+  const later = decayRelease({ x: 8, y: 6, z: -4 }, 0.2, 4.5, { keepVertical: true });
+  assert.ok(Math.abs(later.y) > 0);
+  assert.ok(Math.abs(later.y) < 6);
+  const walking = decayRelease({ x: 8, y: 6, z: -4 }, 0.2, 4.5);
+  assert.equal(walking.y, 0);
 });
 
 test('arrival is reported once the swing enters the arrival radius', () => {

@@ -77,8 +77,8 @@
 
           <a-plane class="vr-menu-item" data-group="main" data-row="0" data-action="mode-manual" width="0.33" height="0.11" color="#7a6a38" position="-0.36 0.19 0.01" material="shader: flat"></a-plane>
           <a-text class="vr-menu-label" data-for="mode-manual" value="MANUAL" align="center" width="1.05" color="#f4faf8" position="-0.36 0.19 0.02"></a-text>
-          <a-plane class="vr-menu-item" data-group="main" data-row="0" data-action="mode-constant" width="0.33" height="0.11" color="#7a6a38" position="0 0.19 0.01" material="shader: flat"></a-plane>
-          <a-text class="vr-menu-label" data-for="mode-constant" value="CONSTANT" align="center" width="1.05" color="#f4faf8" position="0 0.19 0.02"></a-text>
+          <a-plane class="vr-menu-item" data-group="main" data-row="0" data-action="mode-auto" width="0.33" height="0.11" color="#7a6a38" position="0 0.19 0.01" material="shader: flat"></a-plane>
+          <a-text class="vr-menu-label" data-for="mode-auto" value="AUTO" align="center" width="1.05" color="#f4faf8" position="0 0.19 0.02"></a-text>
           <a-plane class="vr-menu-item" data-group="main" data-row="0" data-action="mode-harpoon" width="0.33" height="0.11" color="#7a6a38" position="0.36 0.19 0.01" material="shader: flat"></a-plane>
           <a-text class="vr-menu-label" data-for="mode-harpoon" value="HARPOON" align="center" width="1.05" color="#f4faf8" position="0.36 0.19 0.02"></a-text>
 
@@ -159,7 +159,7 @@
         <div class="desktop-menu-rows">
           <div class="desktop-menu-row" data-row="0">
             <button type="button" data-action="mode-manual">MANUAL</button>
-            <button type="button" data-action="mode-constant">CONSTANT</button>
+            <button type="button" data-action="mode-auto">AUTO</button>
             <button type="button" data-action="mode-harpoon">HARPOON</button>
           </div>
           <div class="desktop-menu-row" data-row="1">
@@ -216,7 +216,7 @@
     </aside>
     <footer class="flightbar">
       <div class="flight-controls"><button id="desktop-menu-open" class="secondary-control" type="button" title="Open menu">MENU</button><button id="minimap-open" class="secondary-control" type="button" title="Open minimap">MAP</button><button id="thrust-button" class="primary-control" aria-pressed="false"><i data-lucide="zap"></i><span>HOLD TO THRUST</span><kbd>W / ↑</kbd></button><button id="jump-button" class="secondary-control" type="button" title="Jump">JUMP</button><button id="reset-button" class="icon-button reset-button" aria-label="Reset flight" title="Reset flight"><i data-lucide="rotate-ccw"></i></button></div>
-      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>CLICK TO LOOK <b>·</b> ESC RELEASES MOUSE <b>·</b> WASD / ARROWS TO MOVE <b>·</b> SHIFT JUMPS WITH GRAVITY ON, OR RELEASES THE HARPOON <b>·</b> CLICK / SPACE FIRES HARPOON WITH GRAVITY ON <b>·</b> MENU FOR MODES <b>·</b> SEED 123 · TUNNEL GATE</span></div>
+      <div class="flight-hint"><i data-lucide="mouse-pointer-2"></i><span>CLICK TO LOOK <b>·</b> ESC RELEASES MOUSE <b>·</b> WASD / ARROWS TO MOVE <b>·</b> SHIFT JUMPS WITH GRAVITY ON, OR RELEASES THE HARPOON <b>·</b> CLICK / SPACE FIRES HARPOON <b>·</b> MENU FOR MODES <b>·</b> SEED 123 · TUNNEL GATE</span></div>
       <button id="vr-button" class="vr-button"><i data-lucide="glasses"></i><span>ENTER VR</span><i data-lucide="arrow-up-right"></i></button>
     </footer>
   </main>
@@ -238,7 +238,7 @@
       </div>
     </form>
     <form id="seed-form"><label for="world-seed">WORLD SEED</label><div class="server-input"><input id="world-seed" type="text" placeholder="3 numbers or 3 emojis" maxlength="16"><button type="submit">SET SEED</button></div></form>
-    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. Desktop click captures the mouse for look; Esc releases it. Desktop and mobile use MENU for modes, gravity, day and night, and map. The world starts in day. Set defaultSky in vr.config.txt to start in night instead. Desktop manual holds thrust with W or arrows; constant toggles thrust with a press; Shift hops while gravity is on and you are grounded, or releases an active harpoon and keeps the swing momentum; a click or Space fires the harpoon only while gravity is on. Non-VR mobile uses the HOLD TO THRUST and JUMP buttons, and a tap on the view fires the harpoon. While a harpoon is locked, JUMP releases it with the current swing speed. In VR, roll right to open the menu and roll left for the active locomotion mode. Gravity starts on for walking. The harpoon cannot fire while gravity is off. In manual mode, roll past 30° and hold to fire the harpoon. Defaults and angles can be customized in vr.config.txt.</p>
+    <p class="settings-note">Use 3 numbers (e.g. 42 7 9), 3 characters such as 123, or 3 emojis. Clear the seed to return to the default world. Desktop click captures the mouse for look; Esc releases it. Desktop and mobile use MENU for modes, gravity, day and night, and map. The world starts in day. Set defaultSky in vr.config.txt to start in night instead. Desktop manual holds thrust with W or arrows; auto toggles thrust with a press; Shift hops while gravity is on and you are grounded, or releases an active harpoon and keeps the swing momentum; a click or Space fires the harpoon. Non-VR mobile uses the HOLD TO THRUST and JUMP buttons, and a tap on the view fires the harpoon. While a harpoon is locked, JUMP releases it with the current swing speed. In VR, a near right roll fires the harpoon and a far right roll opens the menu; roll left for the active locomotion mode. Gravity starts on for walking. The harpoon works with gravity on or off. Defaults and angles can be customized in vr.config.txt.</p>
   </dialog>
 </body>
 </html>

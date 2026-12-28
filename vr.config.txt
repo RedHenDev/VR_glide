@@ -6,25 +6,29 @@
 # Which head-roll side triggers the menu vs locomotion: left or right
 menuRollSide = right
 locomotionRollSide = left
-# Menu toggle roll angles (degrees)
+# Far menu-side roll opens or closes the VR menu (degrees)
 menuTriggerDeg = 30
 menuResetDeg = 15
+# Near menu-side roll fires the harpoon after returning toward level.
+# A far roll that continues to menuTriggerDeg does not fire.
+harpoonRollDeg = 5
+harpoonRollResetDeg = 2
 # Disable head-roll triggers when looking nearly straight up/down (0..1)
 verticalLookLimit = 0.85
 
 [locomotion]
-# Starting locomotive mode: manual, constant, or harpoon
+# Starting locomotive mode: manual, auto, or harpoon
 defaultMode = manual
 # Manual mode: scaled roll thrust starting gently at manualDeadzoneDeg
-# Rolling past manualFullDeg charges the harpoon (hold harpoonHoldMs to fire)
+# Full cruise is reached at manualFullDeg. Harpoon fire is a near menu-side roll.
 manualDeadzoneDeg = 2
 manualFullDeg = 30
 manualMaxThrust = 1
-# Constant mode: roll past constantTriggerDeg to toggle constant cruise
-constantTriggerDeg = 15
-constantResetDeg = 8
-constantThrust = 0.5
-# Harpoon mode: hold roll past harpoonTriggerDeg for harpoonHoldMs to fire
+# Auto mode: roll past autoTriggerDeg to toggle half-maximum cruise
+autoTriggerDeg = 15
+autoResetDeg = 8
+autoThrust = 0.5
+# Legacy left-roll harpoon hold keys. VR harpoon now uses harpoonRollDeg.
 harpoonTriggerDeg = 15
 harpoonResetDeg = 8
 harpoonHoldMs = 600
@@ -42,7 +46,8 @@ harpoonReleaseDamp = 4.5
 [gravity]
 # Starting gravity state: on (grounded / walking) or off (flying)
 defaultGravity = on
-# Downward acceleration in m/s^2 when gravity is on
+# Downward acceleration in m/s^2 when gravity is on.
+# The harpoon swing also uses this value while gravity is off.
 gravityAccel = 18
 # Terminal fall speed in m/s
 maxFallSpeed = 360

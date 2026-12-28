@@ -144,6 +144,7 @@
         tone(audio, 523.25, 0, 0.09, 0.32, 'sine');
         tone(audio, 659.25, 0.05, 0.13, 0.34, 'triangle');
         break;
+      case 'modeAuto':
       case 'modeConstant':
         tone(audio, 587.33, 0, 0.16, 0.3, 'triangle');
         tone(audio, 880, 0.02, 0.18, 0.26, 'sine');

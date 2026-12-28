@@ -151,17 +151,24 @@
     };
   }
 
-  function decayRelease(momentum, dt, damp) {
+  function decayRelease(momentum, dt, damp, options) {
     const seconds = Math.max(0, Number.isFinite(dt) ? dt : 0);
     const rate = Number.isFinite(damp) ? Math.max(0, damp) : DEFAULTS.releaseDamp;
     const blend = Math.min(1, seconds * rate);
     const x = (momentum?.x || 0) * (1 - blend);
+    const keepVertical = Boolean(options && options.keepVertical);
+    const y = keepVertical ? (momentum?.y || 0) * (1 - blend) : 0;
     const z = (momentum?.z || 0) * (1 - blend);
     return {
       x: Math.abs(x) < 0.04 ? 0 : x,
-      y: 0,
+      y: keepVertical && Math.abs(y) >= 0.04 ? y : 0,
       z: Math.abs(z) < 0.04 ? 0 : z
     };
+  }
+
+  function shouldDetachOnCollision(state) {
+    if (!state || !state.active) return false;
+    return Boolean(state.collided || state.flyerHit);
   }
 
   function momentumActive(momentum) {
@@ -175,6 +182,7 @@
     releaseMomentum,
     decayRelease,
     momentumActive,
-    clampSpeed
+    clampSpeed,
+    shouldDetachOnCollision
   };
 });

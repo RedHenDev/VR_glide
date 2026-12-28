@@ -3,24 +3,31 @@
   else root.GlideVrConfig = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const VALID_SIDES = new Set(['left', 'right']);
-  const VALID_MODES = new Set(['manual', 'constant', 'harpoon']);
+  const VALID_MODES = new Set(['manual', 'auto', 'harpoon']);
   const VALID_SKIES = new Set(['day', 'night']);
   const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+  const KEY_ALIASES = {
+    constantTriggerDeg: 'autoTriggerDeg',
+    constantResetDeg: 'autoResetDeg',
+    constantThrust: 'autoThrust'
+  };
 
   const DEFAULTS = Object.freeze({
     menuRollSide: 'right',
     locomotionRollSide: 'left',
     menuTriggerDeg: 30,
     menuResetDeg: 15,
+    harpoonRollDeg: 5,
+    harpoonRollResetDeg: 2,
     verticalLookLimit: 0.85,
 
     defaultMode: 'manual',
     manualDeadzoneDeg: 2,
     manualFullDeg: 30,
     manualMaxThrust: 1,
-    constantTriggerDeg: 15,
-    constantResetDeg: 8,
-    constantThrust: 0.5,
+    autoTriggerDeg: 15,
+    autoResetDeg: 8,
+    autoThrust: 0.5,
     harpoonTriggerDeg: 15,
     harpoonResetDeg: 8,
     harpoonHoldMs: 600,
@@ -64,13 +71,15 @@
   const NUMBER_LIMITS = {
     menuTriggerDeg: [1, 80],
     menuResetDeg: [0, 75],
+    harpoonRollDeg: [1, 40],
+    harpoonRollResetDeg: [0, 30],
     verticalLookLimit: [0.1, 0.99],
     manualDeadzoneDeg: [0, 45],
     manualFullDeg: [2, 80],
     manualMaxThrust: [0.1, 2],
-    constantTriggerDeg: [1, 80],
-    constantResetDeg: [0, 75],
-    constantThrust: [0.05, 1.5],
+    autoTriggerDeg: [1, 80],
+    autoResetDeg: [0, 75],
+    autoThrust: [0.05, 1.5],
     harpoonTriggerDeg: [1, 80],
     harpoonResetDeg: [0, 75],
     harpoonHoldMs: [100, 6000],
@@ -108,6 +117,10 @@
     return { ...DEFAULTS };
   }
 
+  function resolveKey(key) {
+    return KEY_ALIASES[key] || key;
+  }
+
   function parse(text, base) {
     const cfg = { ...DEFAULTS, ...(base || {}) };
     if (typeof text !== 'string') return cfg;
@@ -116,15 +129,16 @@
       if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('[')) continue;
       const eq = trimmed.indexOf('=');
       if (eq < 1) continue;
-      const key = trimmed.slice(0, eq).trim();
+      const rawKey = trimmed.slice(0, eq).trim();
+      const key = resolveKey(rawKey);
       const raw = trimmed.slice(eq + 1).trim();
-      if (!key || !raw || !(key in DEFAULTS)) continue;
+      if (!rawKey || !raw || !(key in DEFAULTS)) continue;
 
       if (key === 'menuRollSide' || key === 'locomotionRollSide') {
         const side = raw.toLowerCase();
         if (VALID_SIDES.has(side)) cfg[key] = side;
       } else if (key === 'defaultMode') {
-        const mode = raw.toLowerCase();
+        const mode = raw.toLowerCase() === 'constant' ? 'auto' : raw.toLowerCase();
         if (VALID_MODES.has(mode)) cfg[key] = mode;
       } else if (key === 'defaultSky') {
         const sky = raw.toLowerCase();
@@ -142,8 +156,10 @@
     }
     if (cfg.manualFullDeg <= cfg.manualDeadzoneDeg) cfg.manualFullDeg = cfg.manualDeadzoneDeg + 1;
     if (cfg.menuResetDeg >= cfg.menuTriggerDeg) cfg.menuResetDeg = Math.max(0, cfg.menuTriggerDeg - 1);
-    if (cfg.constantResetDeg >= cfg.constantTriggerDeg) cfg.constantResetDeg = Math.max(0, cfg.constantTriggerDeg - 1);
+    if (cfg.autoResetDeg >= cfg.autoTriggerDeg) cfg.autoResetDeg = Math.max(0, cfg.autoTriggerDeg - 1);
     if (cfg.harpoonResetDeg >= cfg.harpoonTriggerDeg) cfg.harpoonResetDeg = Math.max(0, cfg.harpoonTriggerDeg - 1);
+    if (cfg.harpoonRollDeg >= cfg.menuTriggerDeg) cfg.harpoonRollDeg = Math.max(1, cfg.menuTriggerDeg - 1);
+    if (cfg.harpoonRollResetDeg >= cfg.harpoonRollDeg) cfg.harpoonRollResetDeg = Math.max(0, cfg.harpoonRollDeg - 1);
     return cfg;
   }
 
