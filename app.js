@@ -4,7 +4,6 @@ const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
 const pilots = document.querySelector('#pilots');
 const thrustButton = document.querySelector('#thrust-button');
-const harpoonButton = document.querySelector('#harpoon-button');
 const jumpButton = document.querySelector('#jump-button');
 const status = document.querySelector('#connection-status');
 const statusDot = document.querySelector('#status-dot');
@@ -614,12 +613,6 @@ function updateControls() {
     : (thrust ? 'THRUST' : 'HOLD TO THRUST');
   const hint = thrustButton.querySelector('kbd');
   if (hint) hint.textContent = constant ? 'W' : 'W / ↑';
-  if (harpoonButton) {
-    const inVr = scene.is('vr-mode');
-    harpoonButton.hidden = !showActions;
-    harpoonButton.disabled = inVr || !gravityOn;
-    harpoonButton.title = gravityOn ? 'Fire harpoon' : 'Harpoon needs gravity';
-  }
   refreshJumpButton();
   paintDesktopMenu();
 }
@@ -735,11 +728,6 @@ thrustButton.addEventListener('pointerdown', (e) => {
 thrustButton.addEventListener('pointerup', () => { if (!desktopConstantMode()) setManualThrust(false); });
 thrustButton.addEventListener('pointerleave', () => { if (!desktopConstantMode()) setManualThrust(false); });
 document.querySelector('#reset-button').addEventListener('click', () => action('reset'));
-harpoonButton?.addEventListener('pointerdown', (event) => {
-  event.preventDefault();
-  if (scene.is('vr-mode')) return;
-  fireHarpoon();
-});
 jumpButton?.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   tryJump();
@@ -794,20 +782,74 @@ function releaseMouseLook() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
-let pyramidPointer = null;
-document.querySelector('#scene').addEventListener('pointerdown', (event) => {
-  pyramidPointer = {
+let viewPointer = null;
+const viewTouches = new Set();
+
+function trackViewPointer(event) {
+  if (!viewPointer || event.pointerId !== viewPointer.id) return;
+  viewPointer.moved = Math.max(viewPointer.moved, Math.hypot(event.clientX - viewPointer.x, event.clientY - viewPointer.y));
+}
+
+function releaseViewPointer(event) {
+  viewTouches.delete(event.pointerId);
+  if (!viewPointer || event.pointerId !== viewPointer.id) return null;
+  trackViewPointer(event);
+  const pointer = viewPointer;
+  viewPointer = null;
+  return pointer;
+}
+
+function tapView() {
+  if (cloneView || dialog.open || desktopMenuOpen()) return;
+  const map = document.querySelector('#minimap-screen');
+  if (map && !map.hidden) return;
+  const world = document.querySelector('#world').components['cave-world'];
+  if (world && !world.ready) return;
+  const pyramid = window.GlidePyramid;
+  if (pyramid && (pyramid.transitioning() || pyramid.hoverPrompt())) {
+    firePyramidRay();
+    return;
+  }
+  if (gravityOn) fireHarpoon();
+}
+
+scene.addEventListener('pointerdown', (event) => {
+  const mouse = event.pointerType === 'mouse';
+  if (!mouse) {
+    if (event.isPrimary) viewTouches.clear();
+    viewTouches.add(event.pointerId);
+    if (viewTouches.size > 1) {
+      viewPointer = null;
+      return;
+    }
+  }
+  viewPointer = {
+    id: event.pointerId,
+    mouse,
     x: event.clientX,
     y: event.clientY,
-    captureLook: event.pointerType === 'mouse' && !document.pointerLockElement
+    moved: 0,
+    at: event.timeStamp,
+    primary: !mouse || event.button === 0,
+    onCanvas: !scene.canvas || event.target === scene.canvas,
+    captureLook: mouse && !document.pointerLockElement
   };
 });
-document.querySelector('#scene').addEventListener('pointerup', (event) => {
-  if (!pyramidPointer) return;
-  const captureLook = pyramidPointer.captureLook;
-  const allowed = !window.GlidePyramidAim || GlidePyramidAim.clickAllowed(event.clientX - pyramidPointer.x, event.clientY - pyramidPointer.y);
-  pyramidPointer = null;
-  if (!captureLook && allowed) firePyramidRay();
+scene.addEventListener('pointermove', trackViewPointer);
+scene.addEventListener('pointercancel', releaseViewPointer);
+scene.addEventListener('pointerup', (event) => {
+  const pointer = releaseViewPointer(event);
+  if (!pointer || pointer.captureLook) return;
+  if (scene.is('vr-mode')) {
+    if (!window.GlidePyramidAim || GlidePyramidAim.clickAllowed(event.clientX - pointer.x, event.clientY - pointer.y)) firePyramidRay();
+    return;
+  }
+  if (!pointer.primary || !pointer.onCanvas) return;
+  if (pointer.mouse) {
+    if (document.pointerLockElement) tapView();
+    return;
+  }
+  if (GlideFlightControls.isTap(pointer.moved, event.timeStamp - pointer.at)) tapView();
 });
 ['#left-hand', '#right-hand'].forEach((selector) => {
   const hand = document.querySelector(selector);
@@ -2511,7 +2553,7 @@ function vrMenuAction(choice) {
     rollController.setMode('harpoon');
     playVrSound('modeHarpoon');
     showVrNotice(gravityOn
-      ? (scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : 'LOCOMOTION: HARPOON (SPACE OR HARPOON BUTTON)')
+      ? (scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (HOLD LEFT ROLL 0.6S)' : (touchFlightUi() ? 'LOCOMOTION: HARPOON (TAP THE VIEW)' : 'LOCOMOTION: HARPOON (CLICK OR SPACE)'))
       : 'LOCOMOTION: HARPOON (NEEDS GRAVITY)');
   } else if (choice === 'gravity') {
     gravityOn = !gravityOn;

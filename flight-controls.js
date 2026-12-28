@@ -275,6 +275,13 @@
     return Number.isFinite(startY) && Number.isFinite(endY) && endY > startY - drop + margin;
   }
 
+  const TAP_SLACK = 12;
+  const TAP_MAX_MS = 400;
+
+  function isTap(moved, heldMs) {
+    return moved <= TAP_SLACK && heldMs <= TAP_MAX_MS;
+  }
+
   return {
     HEAD_ROLL,
     orientation,
@@ -286,6 +293,7 @@
     GROUND_SLACK,
     canJump,
     applyJump,
-    groundedAfterProbe
+    groundedAfterProbe,
+    isTap
   };
 });

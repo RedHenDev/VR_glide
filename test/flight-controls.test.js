@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { HEAD_ROLL, orientation, leftRollThrust, createRollController, canJump, applyJump, groundedAfterProbe } = require('../flight-controls');
+const { HEAD_ROLL, orientation, leftRollThrust, createRollController, canJump, applyJump, groundedAfterProbe, isTap } = require('../flight-controls');
 
 function roll(degrees) {
   const angle = degrees * Math.PI / 360;
@@ -180,6 +180,13 @@ test('ground probe treats a blocked downward step as standing on the ground', ()
   assert.equal(groundedAfterProbe(10, 10, 0.25, 0.06), true);
   assert.equal(groundedAfterProbe(10, 9.75, 0.25, 0.06), false);
   assert.equal(groundedAfterProbe(10, 9.82, 0.25, 0.06), true);
+});
+
+test('only a short, still touch counts as a tap', () => {
+  assert.equal(isTap(0, 80), true);
+  assert.equal(isTap(12, 400), true);
+  assert.equal(isTap(20, 80), false);
+  assert.equal(isTap(0, 600), false);
 });
 
 test('near-vertical views ignore roll triggers', () => {
