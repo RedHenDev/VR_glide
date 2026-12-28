@@ -6,7 +6,6 @@
     day: Object.freeze({
       sky: 0x6ec9c4,
       cave: 0x1d343c,
-      fogDensity: 0.0015,
       hemiSky: '#d7efe4',
       hemiGround: '#4d6460',
       hemiIntensity: 0.78,
@@ -20,7 +19,6 @@
     night: Object.freeze({
       sky: 0x000000,
       cave: 0x07090d,
-      fogDensity: 0.0022,
       hemiSky: '#6f86b0',
       hemiGround: '#121722',
       hemiIntensity: 0.34,
@@ -31,6 +29,13 @@
       lampColor: '#9fd4ea',
       lampScale: 1
     })
+  });
+
+  // Day and night share one linear fog. Colour stays the daytime sky.
+  const FOG = Object.freeze({
+    color: 0x6ec9c4,
+    near: 220,
+    far: 1700
   });
 
   const LAMP_COLORS = Object.freeze([0x7ec8ff, 0xffc48a, 0xd7a0ff, 0x8ee0c8, 0xffb0c8, 0xffe6a8]);
@@ -193,5 +198,5 @@
     };
   }
 
-  return { nearbyOpening, createCaveLighting, createAtmosphereFx, lookFor, LOOKS, lampAt, nearbyLamps, LAMP_SPACING };
+  return { nearbyOpening, createCaveLighting, createAtmosphereFx, lookFor, LOOKS, FOG, lampAt, nearbyLamps, LAMP_SPACING };
 });

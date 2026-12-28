@@ -65,25 +65,30 @@
     return `${ix},${iz}`;
   }
 
-  // 1 when the slice stack is edge-on to the camera, 0 when its faces are visible.
-  function billboardStrength(facing) {
-    const edge = 0.22;
-    const face = 0.58;
-    if (facing <= edge) return 1;
-    if (facing >= face) return 0;
-    return (face - facing) / (face - edge);
-  }
-
-  // Card fades in before the near stack hands off, so the ship never blinks out.
-  function lodBillboard(distance, nearDistance = 150) {
-    const start = nearDistance * 0.72;
-    if (distance >= nearDistance) return 1;
-    if (distance <= start) return 0;
-    return (distance - start) / (nearDistance - start);
-  }
-
-  function impostorFade(facing, distance, nearDistance) {
-    return Math.max(billboardStrength(facing), lodBillboard(distance, nearDistance));
+  // Tip a slice stack toward the camera when its planes would be seen edge-on.
+  function presentationTurn(normal, view, minFacing = 0.42) {
+    const nl = hypot3(normal.x, normal.y, normal.z) || 1;
+    const vl = hypot3(view.x, view.y, view.z) || 1;
+    const nx = normal.x / nl;
+    const ny = normal.y / nl;
+    const nz = normal.z / nl;
+    const vx = view.x / vl;
+    const vy = view.y / vl;
+    const vz = view.z / vl;
+    const facing = nx * vx + ny * vy + nz * vz;
+    if (Math.abs(facing) >= minFacing) return null;
+    let ax = ny * vz - nz * vy;
+    let ay = nz * vx - nx * vz;
+    let az = nx * vy - ny * vx;
+    const al = hypot3(ax, ay, az);
+    if (al < 1e-6) return null;
+    ax /= al;
+    ay /= al;
+    az /= al;
+    const current = Math.acos(Math.min(1, Math.abs(facing)));
+    const goal = Math.acos(minFacing);
+    const sign = facing < 0 ? -1 : 1;
+    return { x: ax, y: ay, z: az, angle: sign * (current - goal) };
   }
 
   function flockDistance(flock, user) {
@@ -509,9 +514,7 @@
     tick,
     syncStream,
     nearby,
-    billboardStrength,
-    lodBillboard,
-    impostorFade,
+    presentationTurn,
     flockDistance,
     avoidTerrain,
     lodForDistance,

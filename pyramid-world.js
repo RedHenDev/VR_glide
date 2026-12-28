@@ -633,7 +633,8 @@
       const active = chambers[wanted];
       if (active) {
         const fog = !inside && sceneEl.object3D.fog;
-        active.shared.uFogDensity.value = fog ? fog.density : 0;
+        active.shared.uFogNear.value = fog && fog.isFog ? fog.near : 1e6;
+        active.shared.uFogFar.value = fog && fog.isFog ? fog.far : 1e6 + 1;
         if (fog) active.shared.uFogColor.value.copy(fog.color);
       }
 
