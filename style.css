@@ -551,8 +551,8 @@ a-scene {
   display: grid;
   place-items: center;
   z-index: 20;
-  background: #06101c;
-  color: #eef6ff;
+  background: #000000;
+  color: #f2fff4;
   text-shadow: none;
   font-size: 10px;
   font-weight: 700;
@@ -577,8 +577,8 @@ a-scene {
 }
 .world-loading-label {
   margin: 0;
-  color: #eef6ff;
-  text-shadow: 0 1px 12px rgba(6, 16, 28, 0.85);
+  color: #f2fff4;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85);
 }
 .world-loading-hex {
   width: min(264px, 58vw);

@@ -8,6 +8,17 @@
     [1, 1], [-1, 1], [1, -1], [-1, -1],
     [1, 0], [-1, 0], [0, 1], [0, -1]
   ];
+  const BACKGROUND = '#000000';
+  const NEON = '#39ff5a';
+  const FLIGHT_SPEED = 7;
+  const ROWS = 18;
+  const NEAR = 1.6;
+  const CAMERA_HEIGHT = 3.1;
+  const TERRAIN_AMPLITUDE = 4.2;
+
+  let targetProgress = 0;
+  let shownProgress = 0;
+  let redraw = null;
 
   (function seedPerm() {
     const p = new Uint8Array(256);
@@ -52,20 +63,6 @@
     return lerp(x1, x2, v);
   }
 
-  function fbm(x, y) {
-    let sum = 0;
-    let amp = 0.5;
-    let freq = 1;
-    let norm = 0;
-    for (let i = 0; i < 4; i++) {
-      sum += amp * perlin2(x * freq, y * freq);
-      norm += amp;
-      amp *= 0.5;
-      freq *= 2;
-    }
-    return sum / norm;
-  }
-
   function heartbeat(seconds) {
     const cycle = ((seconds % 1.08) + 1.08) % 1.08;
     const pulse = (center, width) => {
@@ -87,39 +84,92 @@
     ctx.closePath();
   }
 
-  function landscapeHeight(x, scroll, seed, amplitude) {
-    const n = perlin2(x * 0.009 + scroll, seed) * 0.72 + perlin2(x * 0.018 + scroll, seed + 3.1) * 0.28;
+  function landscapeHeight(x, z, amplitude = TERRAIN_AMPLITUDE) {
+    const n = perlin2(x * 0.14 + 0.37, z * 0.14 + 0.61) * 0.8 + perlin2(x * 0.29 + 7.3, z * 0.29 + 3.1) * 0.2;
     return n * amplitude;
   }
 
-  function drawLandscape(ctx, cx, cy, radius, scroll) {
-    const left = cx - radius;
-    const right = cx + radius;
-    const step = 8;
-    const layers = [
-      { seed: 2.1, speed: 0.14, amp: radius * 0.11, base: cy - radius * 0.02, fill: '#1d5a96', line: '#8ec4f0' },
-      { seed: 8.4, speed: 0.22, amp: radius * 0.13, base: cy + radius * 0.16, fill: '#4b8fd4', line: '#d4ebff' },
-      { seed: 14.7, speed: 0.32, amp: radius * 0.15, base: cy + radius * 0.34, fill: '#e8f4ff', line: '#ffffff' }
-    ];
-    for (const layer of layers) {
-      ctx.beginPath();
-      ctx.moveTo(left, cy + radius);
-      for (let x = left; x <= right; x += step) {
-        const h = landscapeHeight(x, scroll * layer.speed, layer.seed, layer.amp);
-        ctx.lineTo(x, layer.base - h);
+  function cellThreshold(x, z) {
+    let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(z | 0, 0x165667b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    h ^= h >>> 13;
+    const scatter = (h >>> 0) / 4294967296;
+    const patch = Math.min(1, Math.max(0, 0.5 + perlin2(x * 0.21 + 40.5, z * 0.21 + 11.5) * 1.4));
+    return scatter * 0.4 + patch * 0.6;
+  }
+
+  function cellFilled(x, z, progress) {
+    return progress > 0 && cellThreshold(x, z) < progress;
+  }
+
+  function drawLandscape(ctx, cx, cy, radius, travel, progress) {
+    const focal = radius * 0.95;
+    const horizon = cy - radius * 0.5;
+    const base = Math.floor(travel);
+    const offset = travel - base;
+    let camera = CAMERA_HEIGHT + landscapeHeight(0, travel + 3) * 0.8;
+    for (let z = 0; z <= 4; z++) {
+      for (let x = -2; x <= 2; x++) camera = Math.max(camera, landscapeHeight(x, travel + z) + 1.2);
+    }
+    const halfWidth = radius * 0.9;
+
+    const rows = [];
+    for (let index = 0; index <= ROWS; index++) {
+      rows.push({ z: base + index, depth: NEAR + index - offset, points: new Map() });
+    }
+    const vertex = (entry, x) => {
+      let point = entry.points.get(x);
+      if (!point) {
+        const h = landscapeHeight(x, entry.z);
+        const s = focal / entry.depth;
+        point = { x: cx + x * s, y: horizon + (camera - h) * s, h };
+        entry.points.set(x, point);
       }
-      ctx.lineTo(right, cy + radius);
-      ctx.closePath();
-      ctx.fillStyle = layer.fill;
-      ctx.fill();
-      ctx.beginPath();
-      for (let x = left; x <= right; x += step) {
-        const h = landscapeHeight(x, scroll * layer.speed, layer.seed, layer.amp);
-        if (x === left) ctx.moveTo(x, layer.base - h);
-        else ctx.lineTo(x, layer.base - h);
+      return point;
+    };
+
+    for (let index = ROWS - 1; index >= 0; index--) {
+      const near = rows[index];
+      const far = rows[index + 1];
+      const reach = Math.min(18, Math.ceil((halfWidth * far.depth) / focal) + 1);
+      const fadeOut = Math.max(0, 1 - near.depth / (NEAR + ROWS));
+      const alpha = Math.min(1, Math.pow(fadeOut, 1.3) * 1.8);
+
+      for (let x = -reach; x < reach; x++) {
+        const a = vertex(near, x);
+        const b = vertex(near, x + 1);
+        const c = vertex(far, x + 1);
+        const d = vertex(far, x);
+        if (Math.max(a.x, b.x, c.x, d.x) < cx - radius || Math.min(a.x, b.x, c.x, d.x) > cx + radius) continue;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.lineTo(d.x, d.y);
+        ctx.closePath();
+        if (cellFilled(x, near.z, progress)) {
+          const slope = (d.h - a.h) * 0.9 + (b.h - a.h) * 0.6;
+          const height = (a.h + b.h + c.h + d.h) / 4;
+          const light = Math.min(1, Math.max(0, 0.45 + slope * 0.8 + height * 0.12));
+          const level = (0.15 + 0.85 * fadeOut) * (0.3 + 0.7 * light);
+          ctx.fillStyle = 'rgb(' + Math.round(8 + 30 * level) + ',' + Math.round(30 + 150 * level) + ',' + Math.round(14 + 40 * level) + ')';
+        } else {
+          ctx.fillStyle = BACKGROUND;
+        }
+        ctx.fill();
       }
-      ctx.strokeStyle = layer.line;
-      ctx.lineWidth = 1.5;
+
+      ctx.beginPath();
+      for (let x = -reach; x <= reach; x++) {
+        const a = vertex(near, x);
+        const d = vertex(far, x);
+        if (x === -reach) ctx.moveTo(a.x, a.y);
+        else ctx.lineTo(a.x, a.y);
+        ctx.lineTo(d.x, d.y);
+        ctx.moveTo(a.x, a.y);
+      }
+      ctx.strokeStyle = 'rgba(57,255,90,' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = 0.6 + fadeOut * 0.9;
       ctx.stroke();
     }
   }
@@ -157,6 +207,13 @@
     else overlay.textContent = text;
   }
 
+  function setProgress(value) {
+    if (!Number.isFinite(value)) return targetProgress;
+    targetProgress = Math.max(targetProgress, Math.min(1, value));
+    if (redraw) redraw();
+    return targetProgress;
+  }
+
   function mount() {
     const overlay = document.querySelector('#world-loading');
     if (!overlay || overlay.dataset.graphicMounted === 'true') return null;
@@ -178,7 +235,7 @@
     let raf = 0;
     let running = false;
     let last = 0;
-    let scroll = 0;
+    let travel = 0;
     let width = 0;
     let height = 0;
 
@@ -196,13 +253,12 @@
 
     function draw(now) {
       const t = now / 1000;
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#06101c';
+      ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, width, height);
 
+      ctx.fillStyle = '#ffffff';
       for (const star of stars) {
         ctx.globalAlpha = star.a;
-        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
         ctx.fill();
@@ -212,11 +268,12 @@
       for (const shot of shooters) {
         const fadeOut = 1 - shot.age / shot.life;
         const tail = 78;
-        const nx = shot.vx / Math.hypot(shot.vx, shot.vy);
-        const ny = shot.vy / Math.hypot(shot.vx, shot.vy);
+        const speed = Math.hypot(shot.vx, shot.vy);
+        const nx = shot.vx / speed;
+        const ny = shot.vy / speed;
         const gradient = ctx.createLinearGradient(shot.x, shot.y, shot.x - nx * tail, shot.y - ny * tail);
         gradient.addColorStop(0, 'rgba(255,255,255,' + (0.95 * fadeOut) + ')');
-        gradient.addColorStop(1, 'rgba(120,180,255,0)');
+        gradient.addColorStop(1, 'rgba(57,255,90,0)');
         ctx.strokeStyle = gradient;
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -236,23 +293,20 @@
       ctx.save();
       hexPath(ctx, cx, cy, radius - 1.5);
       ctx.clip();
-      const sky = ctx.createLinearGradient(cx, cy - radius, cx, cy + radius);
-      sky.addColorStop(0, '#123056');
-      sky.addColorStop(1, '#071525');
-      ctx.fillStyle = sky;
+      ctx.fillStyle = BACKGROUND;
       ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-      drawLandscape(ctx, cx, cy, radius, scroll);
+      drawLandscape(ctx, cx, cy, radius, travel, shownProgress);
       ctx.restore();
 
       ctx.save();
-      ctx.shadowColor = beat > 0.15 ? '#7ec4ff' : '#4d8fd6';
+      ctx.shadowColor = NEON;
       ctx.shadowBlur = 10 + beat * 18;
       hexPath(ctx, cx, cy, pulseRadius);
-      ctx.strokeStyle = beat > 0.35 ? '#ffffff' : '#d7ecff';
+      ctx.strokeStyle = beat > 0.35 ? '#eaffec' : NEON;
       ctx.lineWidth = 2.2 + beat * 2.4;
       ctx.stroke();
       hexPath(ctx, cx, cy, pulseRadius - 4);
-      ctx.strokeStyle = 'rgba(90, 168, 255,' + (0.35 + beat * 0.45) + ')';
+      ctx.strokeStyle = 'rgba(57,255,90,' + (0.35 + beat * 0.45) + ')';
       ctx.lineWidth = 1.1;
       ctx.stroke();
       ctx.restore();
@@ -262,22 +316,26 @@
       if (!running) return;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
-      if (!reduceMotion) {
-        scroll += dt * 7;
-        nextShot -= dt;
-        if (nextShot <= 0 && shooters.length < 3) {
-          shooters.push(spawnShooter(width, height));
-          nextShot = 0.9 + Math.random() * 1.8;
-        }
-        for (const shot of shooters) {
-          shot.age += dt;
-          shot.x += shot.vx * dt;
-          shot.y += shot.vy * dt;
-        }
-        shooters = shooters.filter((shot) => shot.age < shot.life && shot.x > -40 && shot.x < width + 40 && shot.y < height + 40);
+      travel += dt * FLIGHT_SPEED;
+      shownProgress += (targetProgress - shownProgress) * Math.min(1, dt * 6);
+      nextShot -= dt;
+      if (nextShot <= 0 && shooters.length < 3) {
+        shooters.push(spawnShooter(width, height));
+        nextShot = 0.9 + Math.random() * 1.8;
       }
+      for (const shot of shooters) {
+        shot.age += dt;
+        shot.x += shot.vx * dt;
+        shot.y += shot.vy * dt;
+      }
+      shooters = shooters.filter((shot) => shot.age < shot.life && shot.x > -40 && shot.x < width + 40 && shot.y < height + 40);
       draw(now);
       raf = requestAnimationFrame(frame);
+    }
+
+    function drawStill() {
+      shownProgress = targetProgress;
+      draw(0);
     }
 
     function start() {
@@ -285,19 +343,21 @@
       running = true;
       last = 0;
       resize();
-      if (!reduceMotion && shooters.length === 0) {
-        shooters.push(spawnShooter(width, height));
-        shooters.push(spawnShooter(width, height));
-      }
       if (reduceMotion) {
-        draw(0);
+        redraw = drawStill;
+        drawStill();
         return;
+      }
+      if (shooters.length === 0) {
+        shooters.push(spawnShooter(width, height));
+        shooters.push(spawnShooter(width, height));
       }
       raf = requestAnimationFrame(frame);
     }
 
     function stop() {
       running = false;
+      redraw = null;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
     }
@@ -310,26 +370,20 @@
     window.addEventListener('resize', () => {
       if (!overlay.hidden) {
         resize();
-        if (reduceMotion) draw(0);
+        if (reduceMotion) drawStill();
       }
     });
     start();
-    return { start, stop, setMessage };
+    return { start, stop, setMessage, setProgress };
   }
 
   return {
     perlin2,
-    fbm,
     heartbeat,
     landscapeHeight,
+    cellFilled,
     setMessage,
-    mount,
-    NIGHT_SKY: Object.freeze({
-      background: '#06101c',
-      star: '#ffffff',
-      shooterHead: 'rgba(255,255,255,0.95)',
-      shooterTail: 'rgba(120,180,255,0)',
-      shooterTailRgb: Object.freeze([120, 180, 255])
-    })
+    setProgress,
+    mount
   };
 });

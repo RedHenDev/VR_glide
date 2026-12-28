@@ -1,12 +1,12 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./loading-graphic'));
-  else root.GlideAtmosphere = factory(root.GlideLoadingGraphic);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (loadingGraphic) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.GlideAtmosphere = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const NIGHT_SKY = Object.freeze({
     background: '#000000',
     star: '#ffffff',
     glow: '#8eb6ff',
-    shooterTailRgb: (loadingGraphic && loadingGraphic.NIGHT_SKY && loadingGraphic.NIGHT_SKY.shooterTailRgb) || [120, 180, 255]
+    shooterTailRgb: Object.freeze([120, 180, 255])
   });
 
   function hash(x, y) {
