@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -203,7 +203,7 @@ function raycastHarpoon(origin, dir, sampleTerrain, world, maxRange) {
         origin,
         dir,
         boid.position,
-        GlidePlayerCollision.DEFAULTS.harpoonRadius,
+        GlidePlayerCollision.DEFAULTS.harpoonRadius * (boid.scale || 1),
         bestT
       );
       if (!hit) return;
@@ -430,13 +430,14 @@ function applyShove(normal, distance) {
 
 function knockBoid(boid, dir, force) {
   if (!boid) return;
-  if (!boid.knockVel) boid.knockVel = new THREE.Vector3();
+  if (!boid.knockVel) boid.knockVel = { x: 0, y: 0, z: 0 };
   boid.knockVel.x += dir.x * force;
   boid.knockVel.y += dir.y * force;
   boid.knockVel.z += dir.z * force;
   const shoved = GlidePlayerCollision.shovePoint(boid.position, dir);
-  boid.position.set(shoved.x, shoved.y, shoved.z);
-  if (boid.entity) boid.entity.object3D.position.copy(boid.position);
+  boid.position.x = shoved.x;
+  boid.position.y = shoved.y;
+  boid.position.z = shoved.z;
 }
 
 function applyPendingKnocks() {
@@ -522,7 +523,8 @@ function resolvePlayerBumps(loop, time, seconds) {
     });
   });
   glideBoids.forEach((boid) => {
-    const bump = resolveFlyerHit(self, selfVel, boid.position, boid.velocity, boid, now, radius);
+    const boidRadius = boid.radius || radius;
+    const bump = resolveFlyerHit(self, selfVel, boid.position, boid.velocity, boid, now, (radius + boidRadius) * 0.5);
     if (!bump) return;
     knockBoid(boid, { x: -bump.normal.x, y: -bump.normal.y, z: -bump.normal.z }, bump.force);
   });
@@ -1403,8 +1405,9 @@ function paintCloneFx(fx, time) {
 }
 
 function targetViewAngles(target) {
-  if (target.kind === 'boid' && target.velocity.lengthSq() > 0.01) {
-    return GlideCloneView.viewAngles(target.velocity.x, target.velocity.y, target.velocity.z);
+  if (target.kind === 'boid') {
+    const speedSq = target.velocity.x * target.velocity.x + target.velocity.y * target.velocity.y + target.velocity.z * target.velocity.z;
+    if (speedSq > 0.01) return GlideCloneView.viewAngles(target.velocity.x, target.velocity.y, target.velocity.z);
   }
   cloneForward.set(0, 0, -1).applyQuaternion(target.entity.object3D.quaternion);
   return GlideCloneView.viewAngles(cloneForward.x, cloneForward.y, cloneForward.z);
@@ -1416,7 +1419,12 @@ function headYaw() {
 }
 
 function setCloneTargetVisible(target, visible) {
-  if (target && target.entity) target.entity.object3D.visible = visible;
+  if (!target) return;
+  if (target.kind === 'boid') {
+    target.hidden = !visible;
+    return;
+  }
+  if (target.entity) target.entity.object3D.visible = visible;
 }
 
 function enterTargetView() {
@@ -1582,6 +1590,7 @@ function applyClonePose(seconds) {
 function tickCloneView(loop, time, delta, seconds) {
   const view = cloneView;
   if (view.phase !== 'exit' && view.target.kind === 'pilot' && !remotePilots.has(view.target.id)) stopCloneView();
+  if (view.phase !== 'exit' && view.target.kind === 'boid' && !glideBoids.includes(view.target)) stopCloneView();
   if (view.phase !== 'view') {
     view.elapsed += Math.min(delta, 100);
     const fx = GlideCloneView.transition(view.elapsed);
@@ -1902,48 +1911,163 @@ const bootParams = new URLSearchParams(location.search);
 if (bootParams.get('capture')) document.body.classList.add('capture');
 if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
 
-// Local boid school of Falcons for solo testing
+function boidWorldSample(x, y, z) {
+  const loop = scene.components['flight-loop'];
+  if (loop && loop.sampleWorld) return loop.sampleWorld(x, y, z);
+  if (window.GlideCaveField && window.GlideCaveField.baseDensity) return window.GlideCaveField.baseDensity(x, y, z);
+  return -20;
+}
+
+function boidSurfaceHeight(x, z) {
+  return window.GlideCaveField && window.GlideCaveField.surfaceHeight
+    ? window.GlideCaveField.surfaceHeight(x, z)
+    : 0;
+}
+
+function makeBoidTintMaterial(texture) {
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    alphaTest: 0.12,
+    side: THREE.DoubleSide,
+    fog: false,
+    depthWrite: true
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 instanceTint;\nvarying vec3 vTint;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = instanceTint;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;');
+  };
+  return material;
+}
+
+function createBoidRenderer() {
+  const group = new THREE.Group();
+  scene.object3D.add(group);
+  const maxNear = 32;
+  const maxFar = GlideBoids.DEFAULTS.count;
+  const spacing = (FALCON_STACK.worldSize / FALCON_STACK.size) * 0.68;
+  const mid = (FALCON_STACK.slices - 1) / 2;
+  const sliceMeshes = (falconTextures || []).map((texture, i) => {
+    const geometry = new THREE.PlaneGeometry(FALCON_STACK.worldSize, FALCON_STACK.worldSize);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, (i - mid) * spacing, 0);
+    geometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(maxNear * 3), 3));
+    const mesh = new THREE.InstancedMesh(geometry, makeBoidTintMaterial(texture), maxNear);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    group.add(mesh);
+    return mesh;
+  });
+  const impostorGeometry = new THREE.PlaneGeometry(FALCON_STACK.worldSize, FALCON_STACK.worldSize);
+  impostorGeometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(maxFar * 3), 3));
+  const impostors = new THREE.InstancedMesh(
+    impostorGeometry,
+    makeBoidTintMaterial((falconTextures || [])[Math.floor((falconTextures || []).length / 2)] || null),
+    maxFar
+  );
+  impostors.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  impostors.frustumCulled = false;
+  impostors.count = 0;
+  group.add(impostors);
+
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const back = new THREE.Vector3();
+  const cameraQuat = new THREE.Quaternion();
+
+  function writeTint(mesh, index, color) {
+    tint.set(color || '#ffffff');
+    mesh.geometry.getAttribute('instanceTint').setXYZ(index, tint.r, tint.g, tint.b);
+  }
+
+  return {
+    sync(boids, cameraPos) {
+      const ranked = [];
+      for (const boid of boids) {
+        if (boid.hidden) continue;
+        const dx = boid.position.x - cameraPos.x;
+        const dy = boid.position.y - cameraPos.y;
+        const dz = boid.position.z - cameraPos.z;
+        ranked.push({ boid, distSq: dx * dx + dy * dy + dz * dz });
+      }
+      ranked.sort((a, b) => a.distSq - b.distSq);
+      const nearLimit = 150 * 150;
+      let nearCount = 0;
+      while (nearCount < maxNear && nearCount < ranked.length && ranked[nearCount].distSq <= nearLimit) {
+        nearCount += 1;
+      }
+      for (let i = 0; i < nearCount; i += 1) {
+        const boid = ranked[i].boid;
+        dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
+        dummy.scale.setScalar(0.9 * (boid.scale || 1));
+        const speedSq = boid.velocity.x * boid.velocity.x + boid.velocity.y * boid.velocity.y + boid.velocity.z * boid.velocity.z;
+        if (speedSq > 0.1) {
+          back.set(boid.position.x - boid.velocity.x, boid.position.y - boid.velocity.y, boid.position.z - boid.velocity.z);
+          dummy.lookAt(back);
+        }
+        dummy.updateMatrix();
+        sliceMeshes.forEach((mesh) => {
+          mesh.setMatrixAt(i, dummy.matrix);
+          writeTint(mesh, i, boid.color);
+        });
+      }
+      sliceMeshes.forEach((mesh) => {
+        mesh.count = nearCount;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.geometry.getAttribute('instanceTint').needsUpdate = true;
+      });
+
+      scene.camera.getWorldQuaternion(cameraQuat);
+      let farCount = 0;
+      for (let i = nearCount; i < ranked.length && farCount < maxFar; i += 1) {
+        const boid = ranked[i].boid;
+        dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
+        dummy.quaternion.copy(cameraQuat);
+        dummy.scale.setScalar(0.9 * (boid.scale || 1));
+        dummy.updateMatrix();
+        impostors.setMatrixAt(farCount, dummy.matrix);
+        writeTint(impostors, farCount, boid.color);
+        farCount += 1;
+      }
+      impostors.count = farCount;
+      impostors.instanceMatrix.needsUpdate = true;
+      impostors.geometry.getAttribute('instanceTint').needsUpdate = true;
+    }
+  };
+}
+
+function cameraViewState() {
+  const position = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  scene.camera.getWorldPosition(position);
+  scene.camera.getWorldDirection(forward);
+  return { x: position.x, y: position.y, z: position.z, fx: forward.x, fy: forward.y, fz: forward.z };
+}
+
+// Local boid flocks of Falcons, streamed around the flyer
 function createBoidSchool() {
-  const COUNT = 12;
-  const NAMES = GlideMultiplayer.uniqueNames(COUNT);
-  const COLORS = ['#e85d4c', '#f4a261', '#e9c46a', '#2a9d8f', '#4cc9f0', '#7209b7', '#f72585', '#90be6d', '#43aa8b', '#577590', '#f94144', '#f3722c'];
-  const boids = [];
+  const world = GlideBoids.createWorld({
+    seed: worldSeed,
+    count: GlideBoids.DEFAULTS.count,
+    sample: boidWorldSample,
+    surfaceHeight: boidSurfaceHeight
+  });
+  const boids = world.boids;
   glideBoids = boids;
-  const separationDist = 8;
-  const alignmentDist = 18;
-  const cohesionDist = 28;
-  const interestRadius = 40;
-  const maxSpeed = 14;
-  const maxForce = 0.6;
+  const renderer = createBoidRenderer();
   let selected = 0;
 
-  function rand(min, max) { return min + Math.random() * (max - min); }
-
-  for (let i = 0; i < COUNT; i++) {
-    const entity = createFalconAvatar();
-    const angle = (i / COUNT) * Math.PI * 2;
-    const radius = 15 + Math.random() * 20;
-    const color = COLORS[i % COLORS.length];
-    entity.setAttribute('position', {
-      x: Math.cos(angle) * radius,
-      y: 70 + Math.random() * 30,
-      z: 100 + Math.sin(angle) * radius
-    });
-    // Tint the stack planes
-    entity.querySelectorAll('a-plane').forEach((plane) => {
-      plane.setAttribute('color', color);
-    });
-    pilots.appendChild(entity);
-    boids.push({
-      kind: 'boid',
-      entity,
-      name: NAMES[i],
-      color,
-      position: new THREE.Vector3(Math.cos(angle) * radius, 70 + Math.random() * 30, 100 + Math.sin(angle) * radius),
-      velocity: new THREE.Vector3(rand(-4, 4), rand(-2, 2), rand(-4, 4)),
-      acceleration: new THREE.Vector3(),
-      glideSeenApart: true
-    });
+  function nameNewBoids() {
+    for (const boid of boids) {
+      if (boid.named) continue;
+      boid.name = GlideMultiplayer.generateName();
+      boid.named = true;
+    }
   }
 
   const screen = document.querySelector('#minimap-screen');
@@ -1967,7 +2091,8 @@ function createBoidSchool() {
         entity
       });
     });
-    boids.forEach((boid) => targets.push(boid));
+    const user = playerPosition();
+    GlideBoids.nearby(world, user, 280).forEach((boid) => targets.push(boid));
     return targets;
   }
 
@@ -2181,94 +2306,22 @@ function createBoidSchool() {
   document.querySelector('#minimap-clone')?.addEventListener('click', () => window.glideMap.follow());
   setInterval(drawTopo, 50);
 
-  function limit(vec, max) {
-    if (vec.lengthSq() > max * max) vec.setLength(max);
-    return vec;
-  }
-
-  function seek(boid, target, weight = 1) {
-    const desired = target.clone().sub(boid.position);
-    if (desired.lengthSq() < 0.01) return;
-    desired.setLength(maxSpeed);
-    const steer = desired.sub(boid.velocity);
-    limit(steer, maxForce);
-    boid.acceleration.add(steer.multiplyScalar(weight));
-  }
-
-  function tickBoids() {
+  let lastTick = performance.now();
+  function tickBoids(now) {
+    const dt = Math.min(0.05, Math.max(0.008, (now - lastTick) / 1000));
+    lastTick = now;
     const userPos = playerPosition();
-    const interest = Math.sin(performance.now() * 0.0004) * 0.5 + 0.5; // pulses of curiosity
-
-    for (const boid of boids) {
-      boid.acceleration.set(0, 0, 0);
-      let sep = new THREE.Vector3();
-      let ali = new THREE.Vector3();
-      let coh = new THREE.Vector3();
-      let sepCount = 0, aliCount = 0, cohCount = 0;
-
-      for (const other of boids) {
-        if (other === boid) continue;
-        const diff = boid.position.clone().sub(other.position);
-        const dist = diff.length();
-        if (dist < separationDist && dist > 0.01) {
-          diff.normalize().divideScalar(dist);
-          sep.add(diff);
-          sepCount++;
-        }
-        if (dist < alignmentDist) {
-          ali.add(other.velocity);
-          aliCount++;
-        }
-        if (dist < cohesionDist) {
-          coh.add(other.position);
-          cohCount++;
-        }
-      }
-
-      if (sepCount) seek(boid, boid.position.clone().add(sep.multiplyScalar(1 / sepCount)), 1.4);
-      if (aliCount) {
-        ali.divideScalar(aliCount).setLength(maxSpeed);
-        const steer = ali.sub(boid.velocity);
-        limit(steer, maxForce);
-        boid.acceleration.add(steer.multiplyScalar(0.8));
-      }
-      if (cohCount) seek(boid, coh.divideScalar(cohCount), 0.6);
-
-      // Delighted interest in the user
-      if (interest > 0.35) {
-        const toUser = userPos.clone().sub(boid.position);
-        const distToUser = toUser.length();
-        if (distToUser < interestRadius * 1.6) {
-          seek(boid, userPos.clone().add(new THREE.Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6))), 0.9 * interest);
-        }
-      }
-
-      // Gentle wander
-      boid.acceleration.add(new THREE.Vector3(rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2)));
-
-      boid.velocity.add(boid.acceleration);
-      limit(boid.velocity, maxSpeed);
-      boid.position.add(boid.velocity.clone().multiplyScalar(0.016));
-      if (boid.knockVel && window.GlidePlayerCollision) {
-        boid.position.addScaledVector(boid.knockVel, 0.016);
-        const decayed = GlidePlayerCollision.decay(boid.knockVel, 0.016);
-        boid.knockVel.set(decayed.x, decayed.y, decayed.z);
-      }
-
-      // Keep roughly near the user so they stay visible
-      const offset = boid.position.clone().sub(userPos);
-      const knocking = boid.knockVel && boid.knockVel.length() > 2;
-      if (!knocking && offset.length() > 80) {
-        boid.position.copy(userPos).add(offset.setLength(60));
-      }
-
-      boid.entity.object3D.position.copy(boid.position);
-      if (boid.velocity.lengthSq() > 0.1) {
-        // A-Frame/camera forward is -Z; Object3D.lookAt aims +Z at the target.
-        const back = boid.position.clone().sub(boid.velocity);
-        boid.entity.object3D.lookAt(back);
-      }
-    }
+    const camera = cameraViewState();
+    const interest = Math.sin(now * 0.0004) * 0.5 + 0.5;
+    GlideBoids.tick(world, dt, {
+      user: userPos,
+      camera,
+      sample: boidWorldSample,
+      surfaceHeight: boidSurfaceHeight,
+      interest
+    });
+    nameNewBoids();
+    renderer.sync(boids, camera);
     requestAnimationFrame(tickBoids);
   }
   requestAnimationFrame(tickBoids);
