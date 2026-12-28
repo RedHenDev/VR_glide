@@ -2050,7 +2050,9 @@ function boidSurfaceHeight(x, z) {
 function makeBoidTintMaterial(texture) {
   const material = new THREE.MeshBasicMaterial({
     map: texture,
-    transparent: true,
+    // Cutout sprites stay in the opaque pass so one instanced batch is not
+    // sorted as a single transparent blob against terrain and horizon.
+    transparent: false,
     alphaTest: 0.12,
     side: THREE.DoubleSide,
     fog: false,
@@ -2072,8 +2074,9 @@ function makeBoidTintMaterial(texture) {
 
 function createBoidRenderer() {
   const group = new THREE.Group();
+  group.frustumCulled = false;
   scene.object3D.add(group);
-  const maxNear = 32;
+  const maxNear = 64;
   const maxFar = GlideBoids.DEFAULTS.count;
   const spacing = (FALCON_STACK.worldSize / FALCON_STACK.size) * 0.68;
   const mid = (FALCON_STACK.slices - 1) / 2;
@@ -2179,13 +2182,16 @@ function createBoidRenderer() {
         mesh.count = nearCount;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.geometry.getAttribute('instanceTint').needsUpdate = true;
+        mesh.computeBoundingSphere();
       });
 
       let cardCount = 0;
       for (let i = nearCount; i < ranked.length && cardCount < maxFar; i += 1) {
+        const fade = GlideBoids.visibilityFade(Math.sqrt(ranked[i].distSq));
+        if (fade < 0.04) continue;
         const boid = ranked[i].boid;
         dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
-        dummy.scale.setScalar(0.9 * (boid.scale || 1));
+        dummy.scale.setScalar(0.9 * (boid.scale || 1) * fade);
         dummy.rotation.set(0, 0, 0);
         faceCamera(dummy);
         dummy.updateMatrix();
@@ -2196,6 +2202,7 @@ function createBoidRenderer() {
       impostors.count = cardCount;
       impostors.instanceMatrix.needsUpdate = true;
       impostors.geometry.getAttribute('instanceTint').needsUpdate = true;
+      impostors.computeBoundingSphere();
     }
   };
 }

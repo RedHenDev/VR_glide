@@ -8,10 +8,12 @@
     minScale: 0.5,
     maxScale: 3,
     cellSize: 148,
-    streamRadius: 820,
+    streamRadius: 1480,
     nearRadius: 210,
     midRadius: 460,
-    protectRadius: 640,
+    protectRadius: 1280,
+    fadeStart: 920,
+    fadeEnd: 1180,
     separationDist: 8,
     alignmentDist: 18,
     cohesionDist: 28,
@@ -102,6 +104,13 @@
 
   function protectDistance(world) {
     return Math.min(DEFAULTS.protectRadius, world.streamRadius * 0.85);
+  }
+
+  // 1 while a ship is close enough to read, then shrinks out before the stream edge.
+  function visibilityFade(distance, start = DEFAULTS.fadeStart, end = DEFAULTS.fadeEnd) {
+    if (!(distance > start)) return 1;
+    if (distance >= end) return 0;
+    return 1 - (distance - start) / Math.max(1e-6, end - start);
   }
 
   function findOpenHeight(sample, surfaceHeight, x, z, random) {
@@ -515,6 +524,7 @@
     syncStream,
     nearby,
     presentationTurn,
+    visibilityFade,
     flockDistance,
     avoidTerrain,
     lodForDistance,

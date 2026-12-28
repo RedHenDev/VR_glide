@@ -7,7 +7,9 @@ const {
   syncStream,
   presentationTurn,
   avoidTerrain,
-  lodForDistance
+  lodForDistance,
+  visibilityFade,
+  flockDistance
 } = require('../boids');
 
 function floorSample(x, y) {
@@ -181,6 +183,33 @@ test('a full visible set is not cleared in one stream update', () => {
   assert.ok(population > 0);
   syncStream(world, { x: Number.NaN, y: 70, z: 0 }, camera);
   assert.equal(world.boids.length, population);
+});
+
+test('a short flight keeps flocks that are still inside the protect radius', () => {
+  const world = createWorld({
+    seed: 7,
+    sample: () => -20,
+    surfaceHeight: () => 0
+  });
+  const start = { x: 0, y: 75, z: 120 };
+  syncStream(world, start);
+  const kept = [...world.flocks.values()].filter((flock) => flockDistance(flock, start) < DEFAULTS.protectRadius - 220);
+  assert.ok(kept.length > 8, 'expected a neighbourhood of protected flocks');
+  const moved = { x: 0, y: 75, z: -80 };
+  syncStream(world, moved);
+  for (const flock of kept) {
+    if (flockDistance(flock, moved) <= DEFAULTS.protectRadius) {
+      assert.equal(world.flocks.has(flock.key), true, `flock ${flock.key} vanished while still protected`);
+    }
+  }
+});
+
+test('distance fade hides a ship before its flock can leave the stream', () => {
+  assert.equal(visibilityFade(DEFAULTS.fadeStart), 1);
+  assert.equal(visibilityFade(DEFAULTS.fadeEnd), 0);
+  assert.ok(visibilityFade((DEFAULTS.fadeStart + DEFAULTS.fadeEnd) / 2) > 0.4);
+  assert.ok(DEFAULTS.fadeEnd < DEFAULTS.protectRadius);
+  assert.ok(DEFAULTS.protectRadius < DEFAULTS.streamRadius);
 });
 
 test('simulation keeps nearby boids out of a solid floor', () => {
