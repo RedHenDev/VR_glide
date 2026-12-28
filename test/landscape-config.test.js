@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parse, apply } = require('../landscape-config');
-const { config, applyConfig, rockAt, mossAt } = require('../cave-field');
+const { config, applyConfig, rockAt, mossAt, surfaceHeight, canyonCenter } = require('../cave-field');
 const { buildChunk } = require('../cave-mesh');
 
 test('landscape.config.txt parses mapped keys and presence defaults', () => {
@@ -18,7 +18,21 @@ test('landscape.config.txt parses mapped keys and presence defaults', () => {
   assert.equal(parsed.chunkSize, config.chunkSize);
   assert.equal(parsed.mountainHeight, config.mountainHeight);
   assert.equal(parsed.cliffHeight, config.cliffHeight);
-  assert.equal(parsed.broadAmplitude, undefined);
+  assert.equal(parsed.terrainBroadAmplitude, config.terrainBroadAmplitude);
+  assert.equal(parsed.terrainBroadScale, config.terrainBroadScale);
+  assert.equal(parsed.terrainMidAmplitude, config.terrainMidAmplitude);
+  assert.equal(parsed.terrainMidScale, config.terrainMidScale);
+  assert.equal(parsed.terrainRidgeAmplitude, config.terrainRidgeAmplitude);
+  assert.equal(parsed.terrainRidgeScale, config.terrainRidgeScale);
+  assert.equal(parsed.mountainScale, config.mountainScale);
+  assert.equal(parsed.mountainPower, config.mountainPower);
+  assert.equal(parsed.mountainThreshold, config.mountainThreshold);
+  assert.equal(parsed.canyonAmplitude, config.canyonAmplitude);
+  assert.equal(parsed.canyonFrequency, config.canyonFrequency);
+  assert.equal(parsed.canyonHarmonic, config.canyonHarmonic);
+  assert.equal(parsed.canyonHarmonicFrequency, config.canyonHarmonicFrequency);
+  assert.equal(parsed.cliffInner, config.cliffInner);
+  assert.equal(parsed.cliffOuter, config.cliffOuter);
 });
 
 test('presence flags accept true false on off and 1 0', () => {
@@ -66,6 +80,40 @@ test('disabled presence flags omit rocks moss trees vines and cave formations', 
     const chunk = buildChunk([0, 0, 0], 96, 12);
     assert.deepEqual(chunk.rocks, []);
     assert.deepEqual(chunk.plants, []);
+  } finally {
+    applyConfig(previous);
+  }
+});
+
+test('formerly hardcoded landscape keys change terrain generation', () => {
+  const previous = { ...config };
+  const height = () => surfaceHeight(80, 140);
+  const canyon = () => canyonCenter(220);
+  try {
+    const baselineHeight = height();
+    const baselineCanyon = canyon();
+    const mutations = [
+      ['terrainBroadAmplitude', 0, height, baselineHeight],
+      ['terrainBroadScale', 80, height, baselineHeight],
+      ['terrainMidAmplitude', 0, height, baselineHeight],
+      ['terrainMidScale', 40, height, baselineHeight],
+      ['terrainRidgeAmplitude', 0, height, baselineHeight],
+      ['terrainRidgeScale', 30, height, baselineHeight],
+      ['mountainScale', 80, height, baselineHeight],
+      ['mountainPower', 3, height, baselineHeight],
+      ['mountainThreshold', 0.9, height, baselineHeight],
+      ['cliffInner', 4, height, baselineHeight],
+      ['cliffOuter', 20, height, baselineHeight],
+      ['canyonAmplitude', 80, canyon, baselineCanyon],
+      ['canyonFrequency', 0.02, canyon, baselineCanyon],
+      ['canyonHarmonic', 40, canyon, baselineCanyon],
+      ['canyonHarmonicFrequency', 0.03, canyon, baselineCanyon]
+    ];
+    for (const [key, value, sample, baseline] of mutations) {
+      applyConfig(previous);
+      applyConfig({ [key]: value });
+      assert.notEqual(sample(), baseline, key);
+    }
   } finally {
     applyConfig(previous);
   }

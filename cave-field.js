@@ -4,6 +4,12 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (formations) {
   const WORLD_CONFIG = {
     seed: 0,
+    terrainBroadAmplitude: 24,
+    terrainBroadScale: 330,
+    terrainMidAmplitude: 15,
+    terrainMidScale: 150,
+    terrainRidgeAmplitude: 15,
+    terrainRidgeScale: 90,
     terrainDetailAmplitude: 9,
     terrainDetailOctaves: 3,
     terrainDetailScale: 38,
@@ -26,7 +32,16 @@
     maxPixelRatio: 1.5,
     collisionRadius: 1.5,
     cliffHeight: 72,
+    cliffInner: 34,
+    cliffOuter: 88,
+    canyonAmplitude: 32,
+    canyonFrequency: 0.003,
+    canyonHarmonic: 14,
+    canyonHarmonicFrequency: 0.009,
     mountainHeight: 45,
+    mountainScale: 240,
+    mountainPower: 1.4,
+    mountainThreshold: 0.35,
     spireSpacing: 340,
     spireHeight: 190,
     spireChance: 0.8,
@@ -85,7 +100,7 @@
   }
 
   function canyonCenter(z) {
-    return 32 * Math.sin(z * 0.003) + 14 * Math.sin(z * 0.009);
+    return WORLD_CONFIG.canyonAmplitude * Math.sin(z * WORLD_CONFIG.canyonFrequency) + WORLD_CONFIG.canyonHarmonic * Math.sin(z * WORLD_CONFIG.canyonHarmonicFrequency);
   }
 
   function spireAt(gridX, gridZ) {
@@ -112,15 +127,15 @@
 
   function surfaceHeight(x, z) {
     const distance = Math.abs(x - canyonCenter(z));
-    const cliffs = WORLD_CONFIG.cliffHeight * smoothstep(34, 88, distance);
-    const broad = 24 * noise(x / 330, z / 330) + 15 * noise(x / 150, z / 150);
-    const ridges = 15 * Math.abs(noise(x / 90, z / 90));
+    const cliffs = WORLD_CONFIG.cliffHeight * smoothstep(WORLD_CONFIG.cliffInner, WORLD_CONFIG.cliffOuter, distance);
+    const broad = WORLD_CONFIG.terrainBroadAmplitude * noise(x / WORLD_CONFIG.terrainBroadScale, z / WORLD_CONFIG.terrainBroadScale) + WORLD_CONFIG.terrainMidAmplitude * noise(x / WORLD_CONFIG.terrainMidScale, z / WORLD_CONFIG.terrainMidScale);
+    const ridges = WORLD_CONFIG.terrainRidgeAmplitude * Math.abs(noise(x / WORLD_CONFIG.terrainRidgeScale, z / WORLD_CONFIG.terrainRidgeScale));
     let detail = 0;
     for (let octave = 0; octave < WORLD_CONFIG.terrainDetailOctaves; octave++) {
       const frequency = 2 ** octave / WORLD_CONFIG.terrainDetailScale;
       detail += WORLD_CONFIG.terrainDetailAmplitude / (2 ** octave) * noise(x * frequency, z * frequency);
     }
-    const mountains = WORLD_CONFIG.mountainHeight * Math.pow(Math.max(0, noise(x / 240 + 5, z / 240 - 7) + 0.35), 1.4);
+    const mountains = WORLD_CONFIG.mountainHeight * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.mountainScale + 5, z / WORLD_CONFIG.mountainScale - 7) + WORLD_CONFIG.mountainThreshold), WORLD_CONFIG.mountainPower);
     const bumps = WORLD_CONFIG.terrainBumpHeight * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.terrainBumpScale + 17, z / WORLD_CONFIG.terrainBumpScale - 23) + 0.2), 1.7);
     const spireX = Math.round((x - 85) / WORLD_CONFIG.spireSpacing);
     const spireZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
