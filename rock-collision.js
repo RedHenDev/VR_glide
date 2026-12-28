@@ -130,7 +130,7 @@
   }
 
   function collidable(rock) {
-    return rock && !rock.moss;
+    return Boolean(rock);
   }
 
   function collect(world) {

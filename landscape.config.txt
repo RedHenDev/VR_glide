@@ -5,6 +5,7 @@
 
 [presence]
 # Turn scattered features on or off without changing their other settings
+# rocks covers every ground rock, including mossy ones
 rocks = 0
 moss = true
 trees = 0
@@ -74,9 +75,8 @@ spacing = 30
 chance = 0.7
 size = 5
 maxSlope = 0.8
-mossSpacing = 24
+# Fraction of scattered rocks that grow moss
 mossChance = 0.58
-mossSize = 2.4
 
 [streaming]
 # default chunkSize = 96
