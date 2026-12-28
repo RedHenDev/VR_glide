@@ -29,8 +29,15 @@ harpoonTriggerDeg = 15
 harpoonResetDeg = 8
 harpoonHoldMs = 600
 harpoonRange = 512
+# Reel-in speed in m/s. The tether shortens at this rate while you swing.
 harpoonSpeed = 68
 harpoonArrivalRadius = 3.5
+# Air drag while swinging. Lower values keep more arc momentum.
+harpoonSwingDrag = 0.28
+# Cap on swing speed in m/s so a long arc cannot run away
+harpoonMaxSwingSpeed = 120
+# How quickly leftover swing momentum fades after a jump-release (matches walking blend)
+harpoonReleaseDamp = 4.5
 
 [gravity]
 # Starting gravity state: on (grounded / walking) or off (flying)
