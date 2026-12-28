@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { HEAD_ROLL, orientation, leftRollThrust, createRollController, canJump, applyJump, groundedAfterProbe, isTap } = require('../flight-controls');
+const { HEAD_ROLL, orientation, leftRollThrust, createRollController, canJump, applyJump, queueJump, jumpBuffered, groundedAfterProbe, isTap } = require('../flight-controls');
 
 function roll(degrees) {
   const angle = degrees * Math.PI / 360;
@@ -174,6 +174,14 @@ test('non-VR jump is allowed only while gravity is on and the flyer is grounded'
   assert.equal(blocked.jumped, false);
   assert.equal(blocked.verticalVelocity, -4);
   assert.equal(blocked.grounded, false);
+});
+
+test('jump presses stay buffered briefly so a landing hop is immediate', () => {
+  const until = queueJump(1000, 140);
+  assert.equal(until, 1140);
+  assert.equal(jumpBuffered(until, 1100), true);
+  assert.equal(jumpBuffered(until, 1140), true);
+  assert.equal(jumpBuffered(until, 1141), false);
 });
 
 test('ground probe treats a blocked downward step as standing on the ground', () => {

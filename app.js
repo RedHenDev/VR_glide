@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -70,6 +70,9 @@ let nightOn = false;
 window.glideNight = false;
 let verticalVelocity = 0;
 let grounded = false;
+let walkGrounded = false;
+let jumpQueuedUntil = 0;
+let justJumped = false;
 let wasHarpoonCharging = false;
 const harpoonState = {
   active: false,
@@ -676,7 +679,7 @@ function refreshJumpButton() {
   const ready = jumpReady();
   const releasing = canReleaseHarpoon();
   jumpButton.hidden = !showTouchActionButtons();
-  jumpButton.disabled = inVr || !ready;
+  jumpButton.disabled = inVr || (!releasing && !gravityOn);
   jumpButton.title = releasing ? 'Release harpoon' : (ready ? 'Jump' : (gravityOn ? 'Jump when grounded' : 'Jump needs gravity'));
   jumpButton.textContent = releasing ? 'RELEASE' : 'JUMP';
 }
@@ -699,29 +702,41 @@ function releaseHarpoonWithMomentum() {
   return true;
 }
 
-function tryJump() {
-  if (cloneView) return false;
-  if (canReleaseHarpoon()) return releaseHarpoonWithMomentum();
+function applyQueuedJump(now) {
+  if (!GlideFlightControls.jumpBuffered(jumpQueuedUntil, now)) return false;
   const result = GlideFlightControls.applyJump({
     vr: scene.is('vr-mode'),
     gravityOn,
-    grounded,
+    grounded: grounded || walkGrounded,
     harpoonActive: harpoonState.active,
     verticalVelocity,
     jumpSpeed: vrConfig.jumpSpeed
   });
   if (!result.jumped) return false;
+  jumpQueuedUntil = 0;
+  justJumped = true;
   verticalVelocity = result.verticalVelocity;
   grounded = result.grounded;
+  walkGrounded = false;
   document.body.classList.add('in-flight');
   refreshJumpButton();
   return true;
+}
+
+function tryJump() {
+  if (cloneView) return false;
+  if (canReleaseHarpoon()) return releaseHarpoonWithMomentum();
+  if (scene.is('vr-mode') || !gravityOn || harpoonState.active) return false;
+  jumpQueuedUntil = GlideFlightControls.queueJump(performance.now());
+  return applyQueuedJump(performance.now());
 }
 
 function refreshGrounded(loop, pyramid) {
   const wasGrounded = grounded;
   if (!gravityOn || harpoonState.active || scene.is('vr-mode') || verticalVelocity > 0.2) {
     grounded = false;
+  } else if (walkGrounded) {
+    grounded = true;
   } else {
     scene.camera.getWorldPosition(loop.headPosition);
     const start = { x: loop.headPosition.x, y: loop.headPosition.y, z: loop.headPosition.z };
@@ -768,6 +783,9 @@ function action(name) {
     speed = 0;
     verticalVelocity = 0;
     grounded = false;
+    walkGrounded = false;
+    jumpQueuedUntil = 0;
+    justJumped = false;
     thrust = false;
     reverse = false;
     strafe = 0;
@@ -1865,7 +1883,14 @@ AFRAME.registerComponent('flight-loop', {
       }
       const accel = vrConfig.gravityAccel || 18;
       const maxFall = vrConfig.maxFallSpeed || 36;
-      verticalVelocity = Math.max(-maxFall, verticalVelocity - accel * seconds);
+      applyQueuedJump(performance.now());
+      if (justJumped) {
+        justJumped = false;
+      } else if (!(walkGrounded && verticalVelocity <= 0.2)) {
+        verticalVelocity = Math.max(-maxFall, verticalVelocity - accel * seconds);
+      } else {
+        verticalVelocity = 0;
+      }
       this.displacement.y = verticalVelocity * seconds;
       if (releaseMomentumActive()) {
         this.displacement.x += releaseMomentum.x * seconds;
@@ -1931,18 +1956,40 @@ AFRAME.registerComponent('flight-loop', {
       scene.camera.getWorldPosition(this.headPosition);
       const expectedY = this.headPosition.y + this.displacement.y;
       const ignoreTerrain = pyramid && GlidePyramidSpace.ignoresTerrain(this.headPosition);
+      const useWalk = gravityOn && !harpoonState.active && !ignoreTerrain && window.GlideWalkMotion;
       const motion = ignoreTerrain
         ? { position: { x: this.headPosition.x + this.displacement.x, y: expectedY, z: this.headPosition.z + this.displacement.z }, collided: false }
-        : GlideCollision.move(this.headPosition, this.displacement, this.sampleWorld, this.collisionOptions);
+        : useWalk
+          ? GlideWalkMotion.move({
+            start: { x: this.headPosition.x, y: this.headPosition.y, z: this.headPosition.z },
+            wish: { x: this.displacement.x, z: this.displacement.z },
+            verticalVelocity,
+            seconds,
+            grounded: walkGrounded && verticalVelocity <= 0.2,
+            stick: !knockActive() && !releaseMomentumActive(),
+            sample: this.sampleWorld,
+            radius: this.collisionOptions.radius,
+            standSlopeDeg: vrConfig.standSlopeDeg || 42,
+            accel: vrConfig.gravityAccel || 18,
+            maxFall: vrConfig.maxFallSpeed || 36
+          })
+          : GlideCollision.move(this.headPosition, this.displacement, this.sampleWorld, this.collisionOptions);
       rig.object3D.position.x += motion.position.x - this.headPosition.x;
       rig.object3D.position.y += motion.position.y - this.headPosition.y;
       rig.object3D.position.z += motion.position.z - this.headPosition.z;
-      if (gravityOn && !harpoonState.active && verticalVelocity < 0 && motion.position.y > expectedY + 0.005) {
-        verticalVelocity = 0;
+      if (useWalk) {
+        verticalVelocity = motion.verticalVelocity;
+        walkGrounded = Boolean(motion.grounded);
+      } else {
+        walkGrounded = false;
+        if (gravityOn && !harpoonState.active && verticalVelocity < 0 && motion.position.y > expectedY + 0.005) {
+          verticalVelocity = 0;
+        }
       }
       this.collided = motion.collided;
     } else {
       this.collided = false;
+      if (!gravityOn || harpoonState.active) walkGrounded = false;
     }
     if (pyramid) {
       const beforeY = rig.object3D.position.y;
@@ -2819,6 +2866,8 @@ function vrMenuAction(choice) {
     gravityOn = !gravityOn;
     verticalVelocity = 0;
     grounded = false;
+    walkGrounded = false;
+    jumpQueuedUntil = 0;
     if (!gravityOn) {
       detachHarpoon();
       clearReleaseMomentum();
@@ -2977,7 +3026,7 @@ window.glideVr = {
   mode: () => rollController.mode(),
   setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
   gravity: () => gravityOn,
-  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; grounded = false; if (!gravityOn) { detachHarpoon(); clearReleaseMomentum(); } paintVrMenuButtons(); updateControls(); },
+  setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; grounded = false; walkGrounded = false; jumpQueuedUntil = 0; if (!gravityOn) { detachHarpoon(); clearReleaseMomentum(); } paintVrMenuButtons(); updateControls(); },
   quickGaze: () => quickGaze,
   setQuickGaze: (on) => { quickGaze = Boolean(on); syncGazeDwell(); paintVrMenuButtons(); },
   night: () => nightOn,

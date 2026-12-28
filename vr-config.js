@@ -36,6 +36,7 @@
     maxFallSpeed: 36,
     gravityMoveSpeed: 16,
     jumpSpeed: 8.5,
+    standSlopeDeg: 42,
 
     defaultQuickGaze: false,
     normalDwellMs: 1500,
@@ -83,6 +84,7 @@
     maxFallSpeed: [4, 150],
     gravityMoveSpeed: [2, 80],
     jumpSpeed: [2, 40],
+    standSlopeDeg: [8, 75],
     normalDwellMs: [150, 5000],
     quickDwellMs: [100, 3000],
     soundVolume: [0, 1]

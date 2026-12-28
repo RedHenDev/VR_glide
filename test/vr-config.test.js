@@ -22,6 +22,7 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
     harpoonRange = 1500
     [gravity]
     defaultGravity = on
+    standSlopeDeg = 36
     [gaze]
     defaultQuickGaze = on
     quickDwellMs = 500
@@ -38,7 +39,9 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
   assert.equal(parsed.manualDeadzoneDeg, 5);
   assert.equal(parsed.harpoonRange, 1500);
   assert.equal(parsed.defaultGravity, true);
+  assert.equal(parsed.standSlopeDeg, 36);
   assert.equal(DEFAULTS.defaultGravity, true);
+  assert.equal(DEFAULTS.standSlopeDeg, 42);
   assert.equal(parsed.defaultQuickGaze, true);
   assert.equal(parsed.quickDwellMs, 500);
   assert.equal(parsed.defaultSky, 'night');

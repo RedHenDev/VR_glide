@@ -50,6 +50,8 @@ maxFallSpeed = 360
 gravityMoveSpeed = 16
 # Upward jump speed in m/s for non-VR walking (Shift or the JUMP button)
 jumpSpeed = 8.5
+# Stand securely on slopes up to this gradient in degrees; steeper ground slides
+standSlopeDeg = 42
 
 [gaze]
 # Starting quick-gaze state: off (normalDwellMs) or on (quickDwellMs)

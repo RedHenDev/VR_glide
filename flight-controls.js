@@ -254,6 +254,7 @@
   const DEFAULT_JUMP_SPEED = 8.5;
   const GROUND_PROBE = 0.25;
   const GROUND_SLACK = 0.06;
+  const JUMP_BUFFER_MS = 140;
 
   function canJump(state) {
     if (!state) return false;
@@ -267,6 +268,16 @@
       return { jumped: false, verticalVelocity, grounded: Boolean(state && state.grounded) };
     }
     return { jumped: true, verticalVelocity: jumpSpeed, grounded: false };
+  }
+
+  function queueJump(now, bufferMs = JUMP_BUFFER_MS) {
+    const stamp = Number.isFinite(now) ? now : 0;
+    const windowMs = Number.isFinite(bufferMs) ? Math.max(0, bufferMs) : JUMP_BUFFER_MS;
+    return stamp + windowMs;
+  }
+
+  function jumpBuffered(until, now) {
+    return Number.isFinite(until) && Number.isFinite(now) && now <= until;
   }
 
   function groundedAfterProbe(startY, endY, probeDrop, slack) {
@@ -291,8 +302,11 @@
     DEFAULT_JUMP_SPEED,
     GROUND_PROBE,
     GROUND_SLACK,
+    JUMP_BUFFER_MS,
     canJump,
     applyJump,
+    queueJump,
+    jumpBuffered,
     groundedAfterProbe,
     isTap
   };
