@@ -11,8 +11,7 @@
     streamRadius: 820,
     nearRadius: 210,
     midRadius: 460,
-    hideDistance: 540,
-    viewDot: 0.08,
+    protectRadius: 640,
     separationDist: 8,
     alignmentDist: 18,
     cohesionDist: 28,
@@ -66,50 +65,38 @@
     return `${ix},${iz}`;
   }
 
-  function inView(position, camera, options = {}) {
-    if (!position || !camera) return false;
-    const dx = position.x - camera.x;
-    const dy = position.y - camera.y;
-    const dz = position.z - camera.z;
-    const dist = hypot3(dx, dy, dz);
-    const hide = options.hideDistance === undefined ? DEFAULTS.hideDistance : options.hideDistance;
-    if (dist > hide) return false;
-    if (dist < 2) return true;
-    const inv = 1 / dist;
-    const dot = (dx * camera.fx + dy * camera.fy + dz * camera.fz) * inv;
-    const minDot = options.viewDot === undefined ? DEFAULTS.viewDot : options.viewDot;
-    return dot >= minDot;
+  // 1 when the slice stack is edge-on to the camera, 0 when its faces are visible.
+  function billboardStrength(facing) {
+    const edge = 0.22;
+    const face = 0.58;
+    if (facing <= edge) return 1;
+    if (facing >= face) return 0;
+    return (face - facing) / (face - edge);
   }
 
-  function flockVisible(flock, camera, options) {
-    if (!flock || !camera) return false;
-    if (inView(flock.home, camera, options)) return true;
+  // Card fades in before the near stack hands off, so the ship never blinks out.
+  function lodBillboard(distance, nearDistance = 150) {
+    const start = nearDistance * 0.72;
+    if (distance >= nearDistance) return 1;
+    if (distance <= start) return 0;
+    return (distance - start) / (nearDistance - start);
+  }
+
+  function impostorFade(facing, distance, nearDistance) {
+    return Math.max(billboardStrength(facing), lodBillboard(distance, nearDistance));
+  }
+
+  function flockDistance(flock, user) {
+    let best = hypot3(flock.home.x - user.x, flock.home.y - user.y, flock.home.z - user.z);
     for (const boid of flock.members) {
-      if (inView(boid.position, camera, options)) return true;
+      const dist = hypot3(boid.position.x - user.x, boid.position.y - user.y, boid.position.z - user.z);
+      if (dist < best) best = dist;
     }
-    return false;
+    return best;
   }
 
-  // Slide a point back along the view until it sits past the fog.
-  function retreatFromView(point, camera) {
-    const placed = { x: point.x, y: point.y, z: point.z };
-    if (!camera || !inView(placed, camera)) return placed;
-    const fx = camera.fx || 0;
-    const fy = camera.fy || 0;
-    const fz = camera.fz || 0;
-    const length = Math.hypot(fx, fy, fz) || 1;
-    const reach = { hideDistance: DEFAULTS.hideDistance + 50, viewDot: 0.02 };
-    for (let step = 0; step < 10 && inView(placed, camera, reach); step += 1) {
-      placed.x -= (fx / length) * 200;
-      placed.y -= (fy / length) * 30;
-      placed.z -= (fz / length) * 200;
-    }
-    return placed;
-  }
-
-  function nearViewer(point, viewer, radius) {
-    if (!point || !viewer) return false;
-    return hypot3(point.x - viewer.x, point.y - viewer.y, point.z - viewer.z) <= radius;
+  function protectDistance(world) {
+    return Math.min(DEFAULTS.protectRadius, world.streamRadius * 0.85);
   }
 
   function findOpenHeight(sample, surfaceHeight, x, z, random) {
@@ -163,7 +150,13 @@
     return boid;
   }
 
-  function spawnFlock(world, ix, iz, sample, surfaceHeight, camera) {
+  function cellSkipsFlock(world, ix, iz) {
+    if (world.flocks.has(cellKey(ix, iz))) return true;
+    const random = mulberry32(hashCell(world.seed, ix, iz));
+    return random() > 0.94 && world.flocks.size > 8;
+  }
+
+  function spawnFlock(world, ix, iz, sample, surfaceHeight) {
     const key = cellKey(ix, iz);
     if (world.flocks.has(key)) return world.flocks.get(key);
     const hashed = hashCell(world.seed, ix, iz);
@@ -182,7 +175,7 @@
       ix,
       iz,
       home,
-      anchor: retreatFromView(home, camera),
+      anchor: home,
       members: [],
       pending: false
     };
@@ -218,16 +211,16 @@
       nextFlock: 1,
       frame: 0,
       lastCellX: null,
-      lastCellZ: null,
-      bootstrapped: false
+      lastCellZ: null
     };
   }
 
-  function syncStream(world, user, camera) {
+  function syncStream(world, user) {
     const sample = world.sample;
     const surfaceHeight = world.surfaceHeight;
     const size = world.cellSize;
     const radius = world.streamRadius;
+    const protect = protectDistance(world);
     const minX = cellCoord(user.x - radius, size);
     const maxX = cellCoord(user.x + radius, size);
     const minZ = cellCoord(user.z - radius, size);
@@ -235,31 +228,50 @@
     const needed = new Set();
     const missing = [];
 
+    if (!Number.isFinite(user.x) || !Number.isFinite(user.y) || !Number.isFinite(user.z)) return;
+
     for (let iz = minZ; iz <= maxZ; iz += 1) {
       for (let ix = minX; ix <= maxX; ix += 1) {
         const cx = (ix + 0.5) * size;
         const cz = (iz + 0.5) * size;
-        if (hypot3(cx - user.x, 0, cz - user.z) > radius) continue;
+        const dist = hypot3(cx - user.x, 0, cz - user.z);
+        if (dist > radius) continue;
         const key = cellKey(ix, iz);
         needed.add(key);
-        if (!world.flocks.has(key)) missing.push([ix, iz]);
+        if (!world.flocks.has(key)) missing.push({ ix, iz, dist });
       }
     }
+    missing.sort((a, b) => a.dist - b.dist);
 
-    const keepRadius = DEFAULTS.hideDistance + 180;
-    const viewer = camera || user;
     for (const flock of [...world.flocks.values()]) {
       if (needed.has(flock.key)) continue;
-      if (nearViewer(flock.home, viewer, keepRadius)) continue;
-      if (flock.members.some((boid) => nearViewer(boid.position, viewer, keepRadius))) continue;
-      if (camera && flockVisible(flock, camera, { hideDistance: keepRadius, viewDot: -0.05 })) continue;
+      if (flockDistance(flock, user) <= protect) continue;
       removeFlock(world, flock);
     }
 
-    for (const [ix, iz] of missing) {
-      spawnFlock(world, ix, iz, sample, surfaceHeight, world.bootstrapped ? camera : null);
+    function farthestEvictable() {
+      let pick = null;
+      let best = protect;
+      for (const flock of world.flocks.values()) {
+        const dist = flockDistance(flock, user);
+        if (dist <= protect) continue;
+        if (!pick || dist > best) {
+          pick = flock;
+          best = dist;
+        }
+      }
+      return pick;
     }
-    world.bootstrapped = true;
+
+    for (const cell of missing) {
+      if (cellSkipsFlock(world, cell.ix, cell.iz)) continue;
+      while (world.boids.length >= world.targetCount) {
+        const victim = farthestEvictable();
+        if (!victim) return;
+        removeFlock(world, victim);
+      }
+      spawnFlock(world, cell.ix, cell.iz, sample, surfaceHeight);
+    }
   }
 
   function seek(boid, tx, ty, tz, weight, maxSpeed, maxForce) {
@@ -422,10 +434,9 @@
       }
 
       if (!Number.isFinite(boid.position.x) || !Number.isFinite(boid.position.y) || !Number.isFinite(boid.position.z)) {
-        const safe = retreatFromView(flock.home, ctx.camera);
-        boid.position.x = safe.x;
-        boid.position.y = safe.y;
-        boid.position.z = safe.z;
+        boid.position.x = flock.home.x;
+        boid.position.y = flock.home.y;
+        boid.position.z = flock.home.z;
         boid.velocity.x = 0;
         boid.velocity.y = 0;
         boid.velocity.z = 0;
@@ -447,7 +458,6 @@
   function tick(world, dt, ctx = {}) {
     const seconds = Math.max(0.008, Math.min(0.05, dt || 0.016));
     const user = ctx.user || { x: 0, y: 70, z: 0 };
-    const camera = ctx.camera || null;
     world.frame += 1;
     if (world.sample !== ctx.sample && ctx.sample) world.sample = ctx.sample;
     if (world.surfaceHeight !== ctx.surfaceHeight && ctx.surfaceHeight) world.surfaceHeight = ctx.surfaceHeight;
@@ -455,7 +465,7 @@
     const cellX = cellCoord(user.x, world.cellSize);
     const cellZ = cellCoord(user.z, world.cellSize);
     if (world.lastCellX !== cellX || world.lastCellZ !== cellZ || world.frame % 20 === 1) {
-      syncStream(world, user, camera);
+      syncStream(world, user);
       world.lastCellX = cellX;
       world.lastCellZ = cellZ;
     }
@@ -473,7 +483,7 @@
       if (lod === 'far' && (world.frame + flock.id) % 8 !== 0) continue;
       if (lod === 'mid' && (world.frame + flock.id) % 3 !== 0) continue;
       const step = lod === 'far' ? seconds * 8 : lod === 'mid' ? seconds * 3 : seconds;
-      tickFlock(world, flock, step, { user, interest, random, camera });
+      tickFlock(world, flock, step, { user, interest, random });
       for (const boid of flock.members) {
         avoidTerrain(boid, sample, boid.radius);
       }
@@ -499,9 +509,10 @@
     tick,
     syncStream,
     nearby,
-    inView,
-    flockVisible,
-    retreatFromView,
+    billboardStrength,
+    lodBillboard,
+    impostorFade,
+    flockDistance,
     avoidTerrain,
     lodForDistance,
     findOpenHeight,

@@ -5,7 +5,8 @@ const {
   createWorld,
   tick,
   syncStream,
-  inView,
+  billboardStrength,
+  impostorFade,
   avoidTerrain,
   lodForDistance
 } = require('../boids');
@@ -75,7 +76,7 @@ test('open-air flight skips extra terrain correction', () => {
   assert.equal(boid.position.y, 40);
 });
 
-test('flocks leave the stream only when they are out of view', () => {
+test('looking away does not remove flocks around the flyer', () => {
   const world = createWorld({
     seed: 3,
     count: 80,
@@ -84,25 +85,14 @@ test('flocks leave the stream only when they are out of view', () => {
     sample: () => -20,
     surfaceHeight: () => 0
   });
-  const camera = { x: 0, y: 70, z: 0, fx: 0, fy: 0, fz: -1 };
-  syncStream(world, { x: 0, y: 70, z: 0 }, camera);
-  const start = world.flocks.size;
-  assert.ok(start > 0);
-
-  const watched = [...world.flocks.values()].find((flock) => inView(flock.home, camera));
-  syncStream(world, { x: 900, y: 70, z: 0 }, camera);
-  if (watched) {
-    assert.equal(world.flocks.has(watched.key), true);
-  }
-
-  const lookAway = { x: 1600, y: 70, z: 0, fx: 1, fy: 0, fz: 0 };
-  syncStream(world, { x: 1600, y: 70, z: 0 }, lookAway);
-  if (watched) {
-    assert.equal(world.flocks.has(watched.key), false);
-  }
+  syncStream(world, { x: 0, y: 70, z: 0 });
+  const keys = [...world.flocks.keys()];
+  assert.ok(keys.length > 0);
+  syncStream(world, { x: 0, y: 70, z: 0 }, { x: 0, y: 70, z: 0, fx: 1, fy: 0, fz: 0 });
+  for (const key of keys) assert.equal(world.flocks.has(key), true);
 });
 
-test('new flocks that would appear in view start beyond the fog', () => {
+test('new flocks spawn at their homes instead of beyond the fog', () => {
   const world = createWorld({
     seed: 19,
     count: 120,
@@ -111,18 +101,68 @@ test('new flocks that would appear in view start beyond the fog', () => {
     sample: () => -20,
     surfaceHeight: () => 0
   });
-  const lookAway = { x: 0, y: 40, z: 0, fx: 0, fy: 0, fz: 1 };
-  syncStream(world, { x: 0, y: 40, z: 0 }, lookAway);
-  const before = world.boids.length;
-  const camera = { x: 0, y: 40, z: -400, fx: 0, fy: 0, fz: -1 };
-  syncStream(world, { x: 0, y: 40, z: -400 }, camera);
-  assert.ok(world.boids.length >= before);
+  syncStream(world, { x: 0, y: 40, z: -400 }, { x: 0, y: 40, z: -400, fx: 0, fy: 0, fz: -1 });
+  assert.ok(world.boids.length > 0);
   for (const flock of world.flocks.values()) {
-    if (!inView(flock.home, camera)) continue;
     for (const boid of flock.members) {
-      assert.equal(inView(boid.position, camera), false);
+      const dist = Math.hypot(boid.position.x - flock.home.x, boid.position.z - flock.home.z);
+      assert.ok(dist < 40, `boid spawned ${dist} from its flock home`);
     }
   }
+});
+
+test('a full budget fills the nearer cells first', () => {
+  const world = createWorld({
+    seed: 3,
+    count: 24,
+    streamRadius: 500,
+    cellSize: 90,
+    sample: () => -20,
+    surfaceHeight: () => 0
+  });
+  syncStream(world, { x: 0, y: 40, z: 0 });
+  assert.ok(world.boids.length > 0);
+  assert.ok(world.boids.length <= 24);
+  let nearest = Infinity;
+  let farthest = 0;
+  for (const flock of world.flocks.values()) {
+    const dist = Math.hypot(flock.home.x, flock.home.z);
+    nearest = Math.min(nearest, dist);
+    farthest = Math.max(farthest, dist);
+  }
+  assert.ok(nearest < 120, `nearest flock stayed out at ${nearest}`);
+  assert.ok(farthest < 320, `budget was spent far away at ${farthest}`);
+});
+
+test('flocks outside the protected radius leave after a long move', () => {
+  const world = createWorld({
+    seed: 3,
+    count: 80,
+    streamRadius: 180,
+    cellSize: 90,
+    sample: () => -20,
+    surfaceHeight: () => 0
+  });
+  syncStream(world, { x: 0, y: 70, z: 0 });
+  const originKeys = new Set(world.flocks.keys());
+  assert.ok(originKeys.size > 0);
+  syncStream(world, { x: 2500, y: 70, z: 0 });
+  for (const key of originKeys) assert.equal(world.flocks.has(key), false);
+  let nearest = Infinity;
+  for (const flock of world.flocks.values()) {
+    nearest = Math.min(nearest, Math.hypot(flock.home.x - 2500, flock.home.z));
+  }
+  assert.ok(nearest < 160, `new neighbourhood stayed empty, nearest at ${nearest}`);
+});
+
+test('cards cover edge-on stacks and stay on past the near handoff', () => {
+  assert.equal(billboardStrength(0), 1);
+  assert.equal(billboardStrength(1), 0);
+  assert.ok(billboardStrength(0.4) > 0 && billboardStrength(0.4) < 1);
+  assert.equal(impostorFade(1, 40, 150), 0);
+  assert.equal(impostorFade(0, 40, 150), 1);
+  assert.equal(impostorFade(1, 150, 150), 1);
+  assert.ok(impostorFade(1, 130, 150) > 0);
 });
 
 test('a full visible set is not cleared in one stream update', () => {
