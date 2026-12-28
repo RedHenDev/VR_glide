@@ -5,9 +5,9 @@
 
 [presence]
 # Turn scattered features on or off without changing their other settings
-rocks = true
+rocks = 0
 moss = true
-trees = true
+trees = 0
 vines = true
 caveFormations = true
 
