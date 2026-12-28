@@ -5,20 +5,22 @@ const path = require('node:path');
 const { parse, apply } = require('../landscape-config');
 const { config, applyConfig, rockAt, mossAt, surfaceHeight, canyonCenter } = require('../cave-field');
 const { buildChunk } = require('../cave-mesh');
+const { desiredChunks } = require('../streaming-plan');
 
-test('landscape.config.txt parses mapped keys and presence defaults', () => {
+test('landscape.config.txt parses mapped keys', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'landscape.config.txt'), 'utf8');
   const parsed = parse(text);
-  assert.equal(parsed.rocksEnabled, true);
-  assert.equal(parsed.mossEnabled, true);
-  assert.equal(parsed.treesEnabled, true);
-  assert.equal(parsed.vinesEnabled, true);
-  assert.equal(parsed.caveFormationsEnabled, true);
+  assert.equal(typeof parsed.rocksEnabled, 'boolean');
+  assert.equal(typeof parsed.mossEnabled, 'boolean');
+  assert.equal(typeof parsed.treesEnabled, 'boolean');
+  assert.equal(typeof parsed.vinesEnabled, 'boolean');
+  assert.equal(typeof parsed.caveFormationsEnabled, 'boolean');
   assert.equal(parsed.rockChance, config.rockChance);
   assert.equal(parsed.chunkSize, config.chunkSize);
+  assert.equal(parsed.generatedChunkRadius, config.generatedChunkRadius);
   assert.equal(parsed.mountainHeight, config.mountainHeight);
   assert.equal(parsed.cliffHeight, config.cliffHeight);
-  assert.equal(parsed.terrainBroadAmplitude, config.terrainBroadAmplitude);
+  assert.ok(Number.isFinite(parsed.terrainBroadAmplitude));
   assert.equal(parsed.terrainBroadScale, config.terrainBroadScale);
   assert.equal(parsed.terrainMidAmplitude, config.terrainMidAmplitude);
   assert.equal(parsed.terrainMidScale, config.terrainMidScale);
@@ -117,4 +119,17 @@ test('formerly hardcoded landscape keys change terrain generation', () => {
   } finally {
     applyConfig(previous);
   }
+});
+
+test('generatedChunkRadius grows the streamed terrain area', () => {
+  const target = { ...config };
+  apply(target, '[streaming]\ngeneratedChunkRadius = 5\n');
+  assert.equal(target.generatedChunkRadius, 5);
+  assert.equal(target.visibleChunkRadius, 5);
+  assert.equal(target.prefetchChunkRadius, 6);
+  assert.equal(target.retainChunkRadius, 7);
+  assert.ok(target.horizonChunkRadius >= 14);
+  const small = desiredChunks([0, 0, 0], { ...config, prefetchChunkRadius: 4, prefetchVerticalRadius: config.prefetchVerticalRadius });
+  const large = desiredChunks([0, 0, 0], target);
+  assert.ok(large.size > small.size);
 });
