@@ -86,7 +86,7 @@ cellsPerChunk = 28
 # Defaults...
 # generatedChunkRadius = 3
 # visibleChunkRadius = 3
-generatedChunkRadius = 7
+generatedChunkRadius = 3
 visibleChunkRadius = 7
 visibleVerticalRadius = 2
 prefetchChunkRadius = 4
