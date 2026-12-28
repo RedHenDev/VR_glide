@@ -2022,7 +2022,8 @@ function createBoidRenderer() {
         mesh.geometry.getAttribute('instanceTint').needsUpdate = true;
       });
 
-      scene.camera.getWorldQuaternion(cameraQuat);
+      const viewCamera = activeCamera();
+      if (viewCamera && viewCamera.getWorldQuaternion) viewCamera.getWorldQuaternion(cameraQuat);
       let farCount = 0;
       for (let i = nearCount; i < ranked.length && farCount < maxFar; i += 1) {
         const boid = ranked[i].boid;
@@ -2041,12 +2042,35 @@ function createBoidRenderer() {
   };
 }
 
+function activeCamera() {
+  return scene.camera || (camera && camera.object3D) || null;
+}
+
 function cameraViewState() {
+  const cam = activeCamera();
   const position = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  scene.camera.getWorldPosition(position);
-  scene.camera.getWorldDirection(forward);
+  const forward = new THREE.Vector3(0, 0, -1);
+  if (cam && cam.getWorldPosition) {
+    cam.getWorldPosition(position);
+    if (cam.getWorldDirection) cam.getWorldDirection(forward);
+  } else {
+    const fallback = playerPosition();
+    position.set(fallback.x, fallback.y, fallback.z);
+  }
   return { x: position.x, y: position.y, z: position.z, fx: forward.x, fy: forward.y, fz: forward.z };
+}
+
+function whenSceneCameraReady(callback) {
+  if (scene.camera) {
+    callback();
+    return;
+  }
+  const wait = () => {
+    if (scene.camera) callback();
+    else requestAnimationFrame(wait);
+  };
+  if (scene.hasLoaded) wait();
+  else scene.addEventListener('loaded', wait, { once: true });
 }
 
 // Local boid flocks of Falcons, streamed around the flyer
@@ -2326,7 +2350,9 @@ function createBoidSchool() {
   }
   requestAnimationFrame(tickBoids);
 }
-falconStackReady.then(createBoidSchool).catch(() => notify('FALCON SPRITES UNAVAILABLE'));
+falconStackReady
+  .then(() => whenSceneCameraReady(createBoidSchool))
+  .catch(() => notify('FALCON SPRITES UNAVAILABLE'));
 
 const vrMenuAnchor = document.querySelector('#vr-menu-anchor');
 const vrMenu = document.querySelector('#vr-menu');
