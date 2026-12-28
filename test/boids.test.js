@@ -5,8 +5,7 @@ const {
   createWorld,
   tick,
   syncStream,
-  billboardStrength,
-  impostorFade,
+  presentationTurn,
   avoidTerrain,
   lodForDistance
 } = require('../boids');
@@ -155,14 +154,16 @@ test('flocks outside the protected radius leave after a long move', () => {
   assert.ok(nearest < 160, `new neighbourhood stayed empty, nearest at ${nearest}`);
 });
 
-test('cards cover edge-on stacks and stay on past the near handoff', () => {
-  assert.equal(billboardStrength(0), 1);
-  assert.equal(billboardStrength(1), 0);
-  assert.ok(billboardStrength(0.4) > 0 && billboardStrength(0.4) < 1);
-  assert.equal(impostorFade(1, 40, 150), 0);
-  assert.equal(impostorFade(0, 40, 150), 1);
-  assert.equal(impostorFade(1, 150, 150), 1);
-  assert.ok(impostorFade(1, 130, 150) > 0);
+test('an edge-on stack is tipped until its faces meet the camera', () => {
+  assert.equal(presentationTurn({ x: 0, y: 1, z: 0 }, { x: 0, y: 4, z: 0 }), null);
+  const turn = presentationTurn({ x: 0, y: 1, z: 0 }, { x: 8, y: 0, z: 0 }, 0.42);
+  assert.ok(turn);
+  const c = Math.cos(turn.angle);
+  const s = Math.sin(turn.angle);
+  const nx = s;
+  const ny = c;
+  const facing = Math.abs(nx);
+  assert.ok(facing > 0.4, `stack still edge-on at ${facing}`);
 });
 
 test('a full visible set is not cleared in one stream update', () => {

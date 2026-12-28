@@ -222,9 +222,12 @@ AFRAME.registerComponent('cave-world', {
     this.atmosphere.copy(this.skyColor).lerp(this.caveColor, caveDark);
     const scene = this.el.sceneEl.object3D;
     if (scene.background && scene.background.isColor) scene.background.copy(this.atmosphere);
-    if (scene.fog) {
-      scene.fog.color.copy(this.atmosphere);
-      scene.fog.density = THREE.MathUtils.lerp(look.fogDensity, 0.018, caveDark);
+    const fogLook = GlideLighting.FOG;
+    if (!scene.fog || !scene.fog.isFog) scene.fog = new THREE.Fog(fogLook.color, fogLook.near, fogLook.far);
+    else {
+      scene.fog.color.setHex(fogLook.color);
+      scene.fog.near = fogLook.near;
+      scene.fog.far = fogLook.far;
     }
     const center = [position.x, position.y, position.z].map((value) => Math.floor(value / this.size));
     const centerKey = center.join(',');
