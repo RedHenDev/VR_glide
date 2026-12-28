@@ -42,7 +42,7 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <a-scene id="scene" background="color: #000000" fog="type: exponential; color: #000000; density: 0.0022" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
+  <a-scene id="scene" background="color: #000000" fog="type: linear; color: #6ec9c4; near: 220; far: 1700" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
     <a-entity id="sky-light" light="type: hemisphere; color: #6f86b0; groundColor: #121722; intensity: 0.34"></a-entity>
     <a-entity id="sun-light" light="type: directional; color: #b7c8ea; intensity: 0.28" position="36 92 -28"></a-entity>
     <a-entity id="fill-light" light="type: directional; color: #8a6aa8; intensity: 0.1" position="-28 28 22"></a-entity>

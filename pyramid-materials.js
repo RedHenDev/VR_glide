@@ -48,7 +48,7 @@
     uniform sampler2D uMap, uNormal, uLightMap, uProbe;
     uniform vec3 uBoxMin, uBoxMax, uProbePos, uKey, uHaze, uFogColor, uTint;
     uniform vec3 uAmbient, uKeyColor;
-    uniform float uLimit, uRough, uMetal, uHazeDensity, uFogDensity, uRelief, uProbeLimit, uScale;
+    uniform float uLimit, uRough, uMetal, uHazeDensity, uFogNear, uFogFar, uRelief, uProbeLimit, uScale;
     varying vec2 vUv, vUv2;
     varying vec3 vLocal, vNormalL, vLight, vEye;
 
@@ -115,7 +115,7 @@
         float alpha = 1.0;
       #endif
       vec3 outc = filmic(col);
-      float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist * uScale * uScale);
+      float fog = clamp((dist * uScale - uFogNear) / max(1.0, uFogFar - uFogNear), 0.0, 1.0);
       outc = mix(outc, uFogColor, fog) + (grain(gl_FragCoord.xy) - 0.5) / 255.0;
       gl_FragColor = vec4(outc, alpha);
       #include <colorspace_fragment>
@@ -267,7 +267,8 @@
         uAmbient: { value: new THREE.Vector3(...(look.ambient || [0.5, 0.4, 0.27])) },
         uKeyColor: { value: new THREE.Vector3(...(look.keyColor || [1.6, 1.2, 0.72])) },
         uFogColor: { value: new THREE.Color(0, 0, 0) },
-        uFogDensity: { value: 0 },
+        uFogNear: { value: 1e6 },
+        uFogFar: { value: 1e6 + 1 },
         uScale: { value: 1 },
         uToRoom: { value: new THREE.Matrix4() }
       };

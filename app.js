@@ -1924,24 +1924,24 @@ function boidSurfaceHeight(x, z) {
     : 0;
 }
 
-function makeBoidTintMaterial(texture, billboard) {
+function makeBoidTintMaterial(texture) {
   const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
-    alphaTest: billboard ? 0.02 : 0.12,
+    alphaTest: 0.12,
     side: THREE.DoubleSide,
     fog: false,
-    depthWrite: !billboard
+    depthWrite: true
   });
   material.fog = false;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 instanceTint;\nattribute float instanceFade;\nvarying vec3 vTint;\nvarying float vFade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = instanceTint;\nvFade = instanceFade;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 instanceTint;\nvarying vec3 vTint;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = instanceTint;')
       .replace('#include <fog_vertex>', '');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying float vFade;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;\ndiffuseColor.a *= vFade;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTint;')
       .replace('#include <fog_fragment>', '');
   };
   return material;
@@ -1959,8 +1959,7 @@ function createBoidRenderer() {
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, (i - mid) * spacing, 0);
     geometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(maxNear * 3), 3));
-    geometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(maxNear).fill(1), 1));
-    const mesh = new THREE.InstancedMesh(geometry, makeBoidTintMaterial(texture, false), maxNear);
+    const mesh = new THREE.InstancedMesh(geometry, makeBoidTintMaterial(texture), maxNear);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
@@ -1969,10 +1968,9 @@ function createBoidRenderer() {
   });
   const impostorGeometry = new THREE.PlaneGeometry(FALCON_STACK.worldSize, FALCON_STACK.worldSize);
   impostorGeometry.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(maxFar * 3), 3));
-  impostorGeometry.setAttribute('instanceFade', new THREE.InstancedBufferAttribute(new Float32Array(maxFar).fill(1), 1));
   const impostors = new THREE.InstancedMesh(
     impostorGeometry,
-    makeBoidTintMaterial((falconTextures || [])[Math.floor((falconTextures || []).length / 2)] || null, true),
+    makeBoidTintMaterial((falconTextures || [])[Math.floor((falconTextures || []).length / 2)] || null),
     maxFar
   );
   impostors.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1984,10 +1982,28 @@ function createBoidRenderer() {
   const tint = new THREE.Color();
   const back = new THREE.Vector3();
 
-  function writeTint(mesh, index, color, fade) {
+  function writeTint(mesh, index, color) {
     tint.set(color || '#ffffff');
     mesh.geometry.getAttribute('instanceTint').setXYZ(index, tint.r, tint.g, tint.b);
-    mesh.geometry.getAttribute('instanceFade').setX(index, fade === undefined ? 1 : fade);
+  }
+
+  function aimAlongVelocity(target, boid) {
+    target.up.set(0, 1, 0);
+    const speedSq = boid.velocity.x * boid.velocity.x + boid.velocity.y * boid.velocity.y + boid.velocity.z * boid.velocity.z;
+    if (speedSq <= 0.1) return;
+    if (boid.velocity.x * boid.velocity.x + boid.velocity.z * boid.velocity.z < 0.0001) target.up.set(0, 0, 1);
+    back.set(boid.position.x - boid.velocity.x, boid.position.y - boid.velocity.y, boid.position.z - boid.velocity.z);
+    target.lookAt(back);
+  }
+
+  function keepStackVisible(target, view) {
+    target.updateMatrix();
+    stackNormal.set(target.matrix.elements[4], target.matrix.elements[5], target.matrix.elements[6]);
+    toCamera.set(view.x - target.position.x, view.y - target.position.y, view.z - target.position.z);
+    const turn = GlideBoids.presentationTurn(stackNormal, toCamera);
+    if (!turn) return;
+    tiltAxis.set(turn.x, turn.y, turn.z);
+    target.rotateOnWorldAxis(tiltAxis, turn.angle);
   }
 
   function faceCamera(target) {
@@ -2002,6 +2018,7 @@ function createBoidRenderer() {
 
   const stackNormal = new THREE.Vector3();
   const toCamera = new THREE.Vector3();
+  const tiltAxis = new THREE.Vector3();
   let cameraPos = { x: 0, y: 0, z: 0 };
 
   return {
@@ -2022,41 +2039,27 @@ function createBoidRenderer() {
       while (nearCount < maxNear && nearCount < ranked.length && ranked[nearCount].distSq <= nearLimit) {
         nearCount += 1;
       }
-      const fades = new Array(ranked.length);
       for (let i = 0; i < nearCount; i += 1) {
         const boid = ranked[i].boid;
         dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
         dummy.scale.setScalar(0.9 * (boid.scale || 1));
         dummy.rotation.set(0, 0, 0);
-        dummy.up.set(0, 1, 0);
-        const speedSq = boid.velocity.x * boid.velocity.x + boid.velocity.y * boid.velocity.y + boid.velocity.z * boid.velocity.z;
-        if (speedSq > 0.1) {
-          back.set(boid.position.x - boid.velocity.x, boid.position.y - boid.velocity.y, boid.position.z - boid.velocity.z);
-          dummy.lookAt(back);
-        }
+        aimAlongVelocity(dummy, boid);
+        keepStackVisible(dummy, cameraPos);
         dummy.updateMatrix();
-        stackNormal.set(dummy.matrix.elements[4], dummy.matrix.elements[5], dummy.matrix.elements[6]);
-        toCamera.set(cameraPos.x - boid.position.x, cameraPos.y - boid.position.y, cameraPos.z - boid.position.z);
-        const normalLength = stackNormal.length() || 1;
-        const viewLength = toCamera.length() || 1;
-        const facing = Math.abs(stackNormal.dot(toCamera) / (normalLength * viewLength));
-        fades[i] = GlideBoids.impostorFade(facing, Math.sqrt(ranked[i].distSq), nearDistance);
         sliceMeshes.forEach((mesh) => {
           mesh.setMatrixAt(i, dummy.matrix);
-          writeTint(mesh, i, boid.color, 1);
+          writeTint(mesh, i, boid.color);
         });
       }
       sliceMeshes.forEach((mesh) => {
         mesh.count = nearCount;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.geometry.getAttribute('instanceTint').needsUpdate = true;
-        mesh.geometry.getAttribute('instanceFade').needsUpdate = true;
       });
 
       let cardCount = 0;
-      for (let i = 0; i < ranked.length && cardCount < maxFar; i += 1) {
-        const fade = i < nearCount ? fades[i] : 1;
-        if (fade <= 0.001) continue;
+      for (let i = nearCount; i < ranked.length && cardCount < maxFar; i += 1) {
         const boid = ranked[i].boid;
         dummy.position.set(boid.position.x, boid.position.y, boid.position.z);
         dummy.scale.setScalar(0.9 * (boid.scale || 1));
@@ -2064,13 +2067,12 @@ function createBoidRenderer() {
         faceCamera(dummy);
         dummy.updateMatrix();
         impostors.setMatrixAt(cardCount, dummy.matrix);
-        writeTint(impostors, cardCount, boid.color, fade);
+        writeTint(impostors, cardCount, boid.color);
         cardCount += 1;
       }
       impostors.count = cardCount;
       impostors.instanceMatrix.needsUpdate = true;
       impostors.geometry.getAttribute('instanceTint').needsUpdate = true;
-      impostors.geometry.getAttribute('instanceFade').needsUpdate = true;
     }
   };
 }
