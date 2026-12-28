@@ -82,7 +82,7 @@ mossChance = 0.58
 # default chunkSize = 96
 chunkSize = 96
 # default cellsPerChunk = 28
-cellsPerChunk = 14
+cellsPerChunk = 28
 # Detailed terrain radius in chunks. 3 keeps a 7x7 chunk square, 672 m across.
 # Prefetch, retain, and horizon grow with this value. Raise it to test larger areas.
 # Defaults...
