@@ -50,3 +50,21 @@ test('vr-config overrides valid values and falls back on invalid ones', () => {
   assert.equal(parsed.panelBg, DEFAULTS.panelBg);
   assert.equal(parse('defaultSky = twilight').defaultSky, 'day');
 });
+
+test('legacy constant keys and mode names parse as auto', () => {
+  const parsed = parse(`
+    defaultMode = constant
+    constantTriggerDeg = 18
+    constantResetDeg = 9
+    constantThrust = 0.4
+  `);
+  assert.equal(parsed.defaultMode, 'auto');
+  assert.equal(parsed.autoTriggerDeg, 18);
+  assert.equal(parsed.autoResetDeg, 9);
+  assert.equal(parsed.autoThrust, 0.4);
+  assert.equal(DEFAULTS.defaultMode, 'manual');
+  assert.equal(DEFAULTS.autoTriggerDeg, 15);
+  assert.equal(DEFAULTS.harpoonRollDeg, 5);
+  assert.equal(DEFAULTS.harpoonRollResetDeg, 2);
+});
+

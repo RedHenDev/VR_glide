@@ -17,7 +17,7 @@ test('clone transition peaks at the midpoint swap and settles', () => {
 });
 
 test('clone view blocks flight actions and keeps exit actions', () => {
-  ['mode-manual', 'mode-constant', 'mode-harpoon', 'gravity', 'reset'].forEach((choice) => {
+  ['mode-manual', 'mode-auto', 'mode-harpoon', 'gravity', 'reset'].forEach((choice) => {
     assert.equal(actionAllowed(choice), false);
   });
   ['release', 'close', 'map', 'follow'].forEach((choice) => assert.equal(actionAllowed(choice), true));

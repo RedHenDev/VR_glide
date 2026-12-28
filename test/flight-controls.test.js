@@ -25,16 +25,17 @@ function rotateRight(quaternion) {
   };
 }
 
-test('default roll thresholds match the new manual, constant, harpoon, and menu specs', () => {
+test('default roll thresholds match the new manual, auto, harpoon, and menu specs', () => {
   assert.equal(HEAD_ROLL.menuRollSide, 'right');
   assert.equal(HEAD_ROLL.locomotionRollSide, 'left');
   assert.equal(HEAD_ROLL.manualDeadzoneDeg, 2);
   assert.equal(HEAD_ROLL.manualFullDeg, 30);
-  assert.equal(HEAD_ROLL.constantTriggerDeg, 15);
-  assert.equal(HEAD_ROLL.harpoonTriggerDeg, 15);
-  assert.equal(HEAD_ROLL.harpoonHoldMs, 600);
+  assert.equal(HEAD_ROLL.autoTriggerDeg, 15);
+  assert.equal(HEAD_ROLL.harpoonRollDeg, 5);
+  assert.equal(HEAD_ROLL.harpoonRollResetDeg, 2);
   assert.equal(HEAD_ROLL.menuTriggerDeg, 30);
   assert.equal(HEAD_ROLL.menuResetDeg, 15);
+  assert.equal(HEAD_ROLL.defaultMode, 'manual');
 });
 
 test('positive roll is the user tilting to their own left', () => {
@@ -66,28 +67,13 @@ test('manual mode starts gently at 2 degrees and scales linearly to 30 degrees',
   assert.equal(controller.thrustLevel(), 0);
 });
 
-test('manual mode charges the harpoon only after rolling past the full-thrust angle', () => {
+test('manual left roll no longer charges or fires the harpoon', () => {
   const controller = createRollController();
-  controller.update(roll(30), 600);
+  controller.update(roll(32), 600);
   assert.equal(controller.takeHarpoonFire(), false);
   assert.equal(controller.harpoonProgress(), 0);
+  assert.equal(controller.harpoonCharging(), false);
   assert.ok(Math.abs(controller.thrustLevel() - 1) < 1e-12);
-
-  controller.update(roll(32), 300);
-  assert.equal(controller.takeHarpoonFire(), false);
-  assert.ok(Math.abs(controller.harpoonProgress() - 0.5) < 1e-6);
-  assert.equal(controller.thrustLevel(), 1);
-
-  controller.update(roll(28), 50);
-  assert.equal(controller.harpoonProgress(), 0);
-
-  controller.update(roll(32), 600);
-  assert.equal(controller.takeHarpoonFire(), true);
-  controller.update(roll(32), 600);
-  assert.equal(controller.takeHarpoonFire(), false);
-  controller.update(roll(20), 50);
-  controller.update(roll(32), 600);
-  assert.equal(controller.takeHarpoonFire(), true);
 });
 
 test('right roll toggles menu once per roll with hysteresis', () => {
@@ -103,51 +89,78 @@ test('right roll toggles menu once per roll with hysteresis', () => {
   assert.equal(controller.takeMenuToggle(), 1);
 });
 
-test('constant mode toggles constant thrust with a 15-degree left roll', () => {
+test('near right-roll fires the harpoon only after returning toward level', () => {
   const controller = createRollController();
-  controller.setMode('constant');
+  controller.update(roll(-6));
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), true);
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-6));
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), true);
+});
+
+test('a far right-roll that opens the menu does not fire the harpoon', () => {
+  const controller = createRollController();
+  controller.update(roll(-6));
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-31));
+  assert.equal(controller.takeMenuToggle(), 1);
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-6));
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), false);
+  controller.update(roll(-14));
+  controller.update(roll(-6));
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), true);
+});
+
+test('auto mode toggles auto thrust with a 15-degree left roll', () => {
+  const controller = createRollController();
+  controller.setMode('auto');
   controller.update(roll(10));
-  assert.equal(controller.constantOn(), false);
-  assert.equal(controller.takeConstantChange(), 0);
+  assert.equal(controller.autoOn(), false);
+  assert.equal(controller.takeAutoChange(), 0);
   controller.update(roll(16));
-  assert.equal(controller.constantOn(), true);
-  assert.equal(controller.takeConstantChange(), 1);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
+  assert.equal(controller.autoOn(), true);
+  assert.equal(controller.takeAutoChange(), 1);
+  assert.equal(controller.thrustLevel(), HEAD_ROLL.autoThrust);
   controller.update(roll(0));
-  assert.equal(controller.constantOn(), true);
-  assert.equal(controller.thrustLevel(), HEAD_ROLL.constantThrust);
+  assert.equal(controller.autoOn(), true);
+  assert.equal(controller.thrustLevel(), HEAD_ROLL.autoThrust);
   controller.update(roll(16));
-  assert.equal(controller.constantOn(), false);
-  assert.equal(controller.takeConstantChange(), -1);
+  assert.equal(controller.autoOn(), false);
+  assert.equal(controller.takeAutoChange(), -1);
   assert.equal(controller.thrustLevel(), 0);
 });
 
-test('harpoon mode charges during a 15-degree left roll and fires at 0.6s', () => {
+test('legacy constant mode names still select auto', () => {
+  const controller = createRollController();
+  assert.equal(controller.setMode('constant'), 'auto');
+  controller.update(roll(16));
+  assert.equal(controller.autoOn(), true);
+  assert.equal(controller.constantOn(), true);
+});
+
+test('harpoon mode left roll does not fire; near right-roll still does', () => {
   const controller = createRollController();
   controller.setMode('harpoon');
-  controller.update(roll(16), 300);
-  assert.equal(controller.takeHarpoonFire(), false);
-  assert.ok(Math.abs(controller.harpoonProgress() - 0.5) < 1e-6);
-  controller.update(roll(16), 300);
-  assert.equal(controller.takeHarpoonFire(), true);
   controller.update(roll(16), 600);
   assert.equal(controller.takeHarpoonFire(), false);
-  controller.update(roll(5), 50);
-  controller.update(roll(16), 600);
+  controller.update(roll(-6));
+  controller.update(roll(-1));
   assert.equal(controller.takeHarpoonFire(), true);
 });
 
-test('harpoon stays idle when gravity has disabled it', () => {
+test('harpoon stays idle when firing is disabled', () => {
   const controller = createRollController();
-  controller.update(roll(32), 600, { harpoonEnabled: false });
+  controller.update(roll(-6), 16, { harpoonEnabled: false });
+  controller.update(roll(-1), 16, { harpoonEnabled: false });
   assert.equal(controller.takeHarpoonFire(), false);
-  assert.equal(controller.harpoonProgress(), 0);
-  assert.equal(controller.thrustLevel(), 1);
-
-  controller.setMode('harpoon');
-  controller.update(roll(16), 600, { harpoonEnabled: false });
-  assert.equal(controller.takeHarpoonFire(), false);
-  assert.equal(controller.harpoonProgress(), 0);
 });
 
 test('configured roll sides can swap menu and locomotion', () => {
@@ -206,4 +219,8 @@ test('near-vertical views ignore roll triggers', () => {
   assert.equal(controller.thrustLevel(), 0);
   controller.update(steepRight);
   assert.equal(controller.takeMenuToggle(), 0);
+  controller.update(roll(-6));
+  controller.update(steepRight);
+  controller.update(roll(-1));
+  assert.equal(controller.takeHarpoonFire(), false);
 });
