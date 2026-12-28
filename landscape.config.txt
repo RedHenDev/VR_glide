@@ -6,7 +6,7 @@
 [presence]
 # Turn scattered features on or off without changing their other settings
 # rocks covers every ground rock, including mossy ones
-rocks = 0
+rocks = true
 moss = true
 trees = 0
 vines = true
