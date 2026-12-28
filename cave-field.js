@@ -17,6 +17,11 @@
     mossSpacing: 24,
     mossChance: 0.58,
     mossSize: 2.4,
+    rocksEnabled: true,
+    mossEnabled: true,
+    treesEnabled: true,
+    vinesEnabled: true,
+    caveFormationsEnabled: true,
     maxVisibleRocks: 600,
     maxPixelRatio: 1.5,
     collisionRadius: 1.5,
@@ -142,8 +147,22 @@
     return { x, z, y: surfaceHeight(x, z), index };
   }
 
+  function applyConfig(next) {
+    if (!next || typeof next !== 'object') return WORLD_CONFIG;
+    for (const key of Object.keys(WORLD_CONFIG)) {
+      if (key === 'seed') continue;
+      const value = next[key];
+      if (typeof WORLD_CONFIG[key] === 'boolean') {
+        if (typeof value === 'boolean') WORLD_CONFIG[key] = value;
+      } else if (typeof WORLD_CONFIG[key] === 'number' && Number.isFinite(value)) {
+        WORLD_CONFIG[key] = value;
+      }
+    }
+    return WORLD_CONFIG;
+  }
+
   function rockAt(gridX, gridZ) {
-    if (hash(gridX + 401, gridZ - 271) >= WORLD_CONFIG.rockChance) return null;
+    if (!WORLD_CONFIG.rocksEnabled || hash(gridX + 401, gridZ - 271) >= WORLD_CONFIG.rockChance) return null;
     const x = (gridX + hash(gridX + 37, gridZ - 91)) * WORLD_CONFIG.rockSpacing;
     const z = (gridZ + hash(gridX - 143, gridZ + 67)) * WORLD_CONFIG.rockSpacing;
     const smallest = WORLD_CONFIG.rockSize * 0.4;
@@ -162,7 +181,7 @@
   }
 
   function mossAt(gridX, gridZ) {
-    if (hash(gridX + 1009, gridZ - 997) >= WORLD_CONFIG.mossChance) return null;
+    if (!WORLD_CONFIG.mossEnabled || hash(gridX + 1009, gridZ - 997) >= WORLD_CONFIG.mossChance) return null;
     const x = (gridX + hash(gridX + 1013, gridZ - 991)) * WORLD_CONFIG.mossSpacing;
     const z = (gridZ + hash(gridX - 983, gridZ + 1019)) * WORLD_CONFIG.mossSpacing;
     const ground = surfaceHeight(x, z);
@@ -327,5 +346,5 @@
     WORLD_CONFIG.seed = value | 0;
   }
 
-  return { config: WORLD_CONFIG, setSeed, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
+  return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, mossAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });

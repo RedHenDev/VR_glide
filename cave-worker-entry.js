@@ -5,6 +5,7 @@ const field = require('./cave-field');
 self.onmessage = ({ data }) => {
   try {
     if (typeof data.seed === 'number') field.setSeed(data.seed);
+    if (data.config) field.applyConfig(data.config);
     const mesh = data.type === 'horizon' ? buildHorizon(data.center, data.size) : buildChunk(data.origin, data.size, data.cells, data.edits, data.type !== 'proxy', data.type === 'proxy');
     mesh.normals = computeVertexNormals(mesh.positions, mesh.indices);
     if (data.type !== 'horizon') mesh.colors = computeChunkColors(mesh.positions, mesh.normals, data.origin);

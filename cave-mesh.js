@@ -78,9 +78,9 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
       }
     }
   };
-  scatter(config.rockSpacing, rockAt);
-  scatter(config.mossSpacing, mossAt);
-  rocks.push(...caveFormations(positions, indices, origin, field));
+  if (config.rocksEnabled) scatter(config.rockSpacing, rockAt);
+  if (config.mossEnabled) scatter(config.mossSpacing, mossAt);
+  if (config.caveFormationsEnabled) rocks.push(...caveFormations(positions, indices, origin, field));
   return { positions, indices, rocks, plants: vegetation ? vegetation.plants : [] };
 }
 

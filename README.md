@@ -71,7 +71,11 @@ Edit `vr.config.txt` in the repository root and reload the client to customize V
 
 ### World Settings
 
-Edit `WORLD_CONFIG` near the top of `cave-field.js`, run `npm run build`, and reload the client. All multiplayer clients must use the same settings and seed to see the same world.
+Edit `landscape.config.txt` in the repository root and reload the client. The page reads that file before terrain generation starts and sends the values to the world worker. If the file is missing or a key is omitted or invalid, the matching `WORLD_CONFIG` fallback in `cave-field.js` is used. All multiplayer clients must use the same settings and seed to see the same world.
+
+`[presence]` uses simple booleans (`true`/`false`, `on`/`off`, or `1`/`0`): `rocks`, `moss`, `trees`, `vines`, and `caveFormations`. Set a flag to `false` to leave that scatter out of the generated world.
+
+A few keys still listed in `landscape.config.txt` are not wired yet: terrain `broadAmplitude`, `broadScale`, `midAmplitude`, `midScale`, `ridgeAmplitude`, and `ridgeScale`; mountain `scale`, `power`, and `threshold`; and valley `canyonAmplitude`, `canyonFrequency`, `canyonHarmonic`, `canyonHarmonicFrequency`, `cliffInner`, and `cliffOuter`. Those shapes stay on the built-in constants in `cave-field.js`.
 
 - `terrainDetailAmplitude`, `terrainDetailOctaves`, and `terrainDetailScale` control surface detail; `terrainBumpHeight` and `terrainBumpScale` control larger bumps. `caveDetailAmplitude`, `caveDetailScale`, and `caveAngularity` control cave-wall relief and angularity. Try 0–5 octaves and angularity from 0 to 1; more detail costs generation time.
 - `rockSpacing`, `rockChance`, `largeRockChance`, `rockSize`, and `rockMaxSlope` control the scattered rocks. The chance values range from 0 to 1; `maxVisibleRocks` limits the shared instance budget.
