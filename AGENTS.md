@@ -26,6 +26,6 @@ Working conventions and architecture notes for agents contributing to **VR Glide
 
 ## Configuration & Docs
 
-- **Human-readable config files.** Keep `vr.config.txt` and `landscape.config.txt` clearly commented with sensible defaults.
-- **Fallbacks & README sync.** Every config key must have a built-in JS fallback matching the config file's default. Whenever VR or landscape defaults or keys change, update the matching section in `README.md`.
+- **Human-readable config files.** Keep `vr.config.txt`, `landscape.config.txt`, and `boids.config.txt` clearly commented with sensible defaults.
+- **Fallbacks & README sync.** Every config key must have a built-in JS fallback matching the config file's default. Whenever VR, landscape, or boid defaults or keys change, update the matching section in `README.md`.
 - **Roadmap context.** See `build_doc.txt` for aesthetic direction and upcoming ideas.
