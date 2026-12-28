@@ -95,14 +95,14 @@ test('flocks leave the stream only when they are out of view', () => {
     assert.equal(world.flocks.has(watched.key), true);
   }
 
-  const lookAway = { x: 900, y: 70, z: 0, fx: 1, fy: 0, fz: 0 };
-  syncStream(world, { x: 900, y: 70, z: 0 }, lookAway);
+  const lookAway = { x: 1600, y: 70, z: 0, fx: 1, fy: 0, fz: 0 };
+  syncStream(world, { x: 1600, y: 70, z: 0 }, lookAway);
   if (watched) {
     assert.equal(world.flocks.has(watched.key), false);
   }
 });
 
-test('new flocks wait to appear if their home is already in view', () => {
+test('new flocks that would appear in view start beyond the fog', () => {
   const world = createWorld({
     seed: 19,
     count: 120,
@@ -113,14 +113,33 @@ test('new flocks wait to appear if their home is already in view', () => {
   });
   const lookAway = { x: 0, y: 40, z: 0, fx: 0, fy: 0, fz: 1 };
   syncStream(world, { x: 0, y: 40, z: 0 }, lookAway);
+  const before = world.boids.length;
   const camera = { x: 0, y: 40, z: -400, fx: 0, fy: 0, fz: -1 };
   syncStream(world, { x: 0, y: 40, z: -400 }, camera);
+  assert.ok(world.boids.length >= before);
   for (const flock of world.flocks.values()) {
-    const dist = Math.hypot(flock.home.x - camera.x, flock.home.z - camera.z);
-    if (dist < DEFAULTS.hideDistance && flock.home.z < -220) {
-      assert.equal(inView(flock.home, camera), false);
+    if (!inView(flock.home, camera)) continue;
+    for (const boid of flock.members) {
+      assert.equal(inView(boid.position, camera), false);
     }
   }
+});
+
+test('a full visible set is not cleared in one stream update', () => {
+  const world = createWorld({
+    seed: 3,
+    count: 80,
+    streamRadius: 180,
+    cellSize: 90,
+    sample: () => -20,
+    surfaceHeight: () => 0
+  });
+  const camera = { x: 0, y: 70, z: 0, fx: 0, fy: 0, fz: -1 };
+  syncStream(world, { x: 0, y: 70, z: 0 }, camera);
+  const population = world.boids.length;
+  assert.ok(population > 0);
+  syncStream(world, { x: Number.NaN, y: 70, z: 0 }, camera);
+  assert.equal(world.boids.length, population);
 });
 
 test('simulation keeps nearby boids out of a solid floor', () => {
