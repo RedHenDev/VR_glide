@@ -42,7 +42,7 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <a-scene id="scene" background="color: #000000" fog="type: exponential; color: #6ec9c4; near: 220; far: 1700" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
+  <a-scene id="scene" background="color: #000000" fog="type: linear; color: #6ec9c4; near: 1; far: 2000" renderer="antialias: true; colorManagement: true" device-orientation-permission-ui="enabled: true" vr-mode-ui="enabled: false">
     <a-entity id="sky-light" light="type: hemisphere; color: #6f86b0; groundColor: #121722; intensity: 0.34"></a-entity>
     <a-entity id="sun-light" light="type: directional; color: #b7c8ea; intensity: 0.28" position="36 92 -28"></a-entity>
     <a-entity id="fill-light" light="type: directional; color: #8a6aa8; intensity: 0.1" position="-28 28 22"></a-entity>
@@ -52,7 +52,7 @@
     <a-entity id="rig" position="0 75 120">
       <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
       <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .pyramid-hand; far: 0.1" line="visible: false" visible="false"></a-entity>
-      <a-entity id="camera" camera="near: 0.1; far: 6000" look-controls="touchEnabled: true; pointerLockEnabled: true" position="0 0 0">
+      <a-entity id="camera" camera="near: 0.1; far: 2000" look-controls="touchEnabled: true; pointerLockEnabled: true" position="0 0 0">
         <a-entity id="cave-light" light="type: point; color: #a4dbe8; intensity: 0.15; distance: 180; decay: 1"></a-entity>
         <a-cursor id="gaze" visible="false" raycaster="enabled: false" color="#c8ec58" geometry="primitive: ring; radiusInner: 0.005; radiusOuter: 0.009"></a-cursor>
         <a-entity id="vr-dwell-hud" visible="false" position="0 0.34 -0.82">
