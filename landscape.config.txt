@@ -28,7 +28,7 @@ bumpScale = 65
 [mountains]
 # Large mountain masses
 height = 45
-scale = 240
+scale = 2400
 power = 1.4
 threshold = 0.35
 
