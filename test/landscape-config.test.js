@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parse, apply } = require('../landscape-config');
-const { config, applyConfig, rockAt, mossAt, surfaceHeight, canyonCenter } = require('../cave-field');
+const { config, applyConfig, rockAt, surfaceHeight, canyonCenter } = require('../cave-field');
 const { buildChunk } = require('../cave-mesh');
 const { desiredChunks } = require('../streaming-plan');
 
@@ -78,7 +78,6 @@ test('disabled presence flags omit rocks moss trees vines and cave formations', 
       caveFormationsEnabled: false
     });
     assert.equal(rockAt(0, 0), null);
-    assert.equal(mossAt(0, 0), null);
     const chunk = buildChunk([0, 0, 0], 96, 12);
     assert.deepEqual(chunk.rocks, []);
     assert.deepEqual(chunk.plants, []);
@@ -116,6 +115,26 @@ test('formerly hardcoded landscape keys change terrain generation', () => {
       applyConfig({ [key]: value });
       assert.notEqual(sample(), baseline, key);
     }
+  } finally {
+    applyConfig(previous);
+  }
+});
+
+test('turning rocks off removes mossy ground rocks too', () => {
+  const previous = {
+    rocksEnabled: config.rocksEnabled,
+    mossEnabled: config.mossEnabled,
+    caveFormationsEnabled: config.caveFormationsEnabled
+  };
+  try {
+    applyConfig({ rocksEnabled: false, mossEnabled: true, caveFormationsEnabled: false });
+    let groundRocks = 0;
+    for (let x = -2; x <= 2; x++) {
+      for (let z = -2; z <= 2; z++) {
+        groundRocks += buildChunk([x * 96, 0, z * 96], 96, 12).rocks.filter((rock) => typeof rock.normalY !== 'number').length;
+      }
+    }
+    assert.equal(groundRocks, 0);
   } finally {
     applyConfig(previous);
   }
