@@ -63,6 +63,7 @@
     rocks_mossSize: 'mossSize',
     streaming_chunkSize: 'chunkSize',
     streaming_cellsPerChunk: 'cellsPerChunk',
+    streaming_generatedChunkRadius: 'generatedChunkRadius',
     streaming_visibleChunkRadius: 'visibleChunkRadius',
     streaming_visibleVerticalRadius: 'visibleVerticalRadius',
     streaming_prefetchChunkRadius: 'prefetchChunkRadius',
@@ -118,6 +119,16 @@
     return parsed;
   }
 
+  function applyGeneratedRadius(config) {
+    const radius = Math.max(1, Math.round(config.generatedChunkRadius));
+    config.generatedChunkRadius = radius;
+    config.visibleChunkRadius = radius;
+    config.prefetchChunkRadius = radius + 1;
+    config.retainChunkRadius = radius + 2;
+    config.horizonChunkRadius = Math.max(config.horizonChunkRadius || 0, radius + 9);
+    return config;
+  }
+
   function apply(config, text) {
     if (!config) return config;
     const parsed = parse(text);
@@ -125,8 +136,11 @@
       if (config[key] === undefined) continue;
       config[key] = parsed[key];
     }
+    if (parsed.generatedChunkRadius !== undefined || config.generatedChunkRadius !== undefined) {
+      applyGeneratedRadius(config);
+    }
     return config;
   }
 
-  return { parse, apply, KEYS };
+  return { parse, apply, applyGeneratedRadius, KEYS };
 });

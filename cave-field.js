@@ -65,6 +65,7 @@
     landmarkSpacing: 480,
     cellsPerChunk: 28,
     chunkSize: 96,
+    generatedChunkRadius: 3,
     visibleChunkRadius: 3,
     visibleVerticalRadius: 2,
     prefetchChunkRadius: 4,
