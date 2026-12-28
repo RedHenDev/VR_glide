@@ -80,7 +80,7 @@ mossChance = 0.58
 
 [streaming]
 # default chunkSize = 96
-chunkSize = 96
+chunkSize = 132
 # default cellsPerChunk = 28
 cellsPerChunk = 28
 # Detailed terrain radius in chunks. 3 keeps a 7x7 chunk square, 672 m across.
