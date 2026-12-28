@@ -4,4 +4,4 @@
 
 [boids]
 # Number of local Falcon boids in the streamed neighbourhood
-numberOfBoids = 1000
+numberOfBoids = 512
