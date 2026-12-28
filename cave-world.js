@@ -372,6 +372,23 @@ AFRAME.registerComponent('cave-world', {
 
   updateReady() {
     const texturesReady = this.texturesReady.stone && this.texturesReady.moss;
+    if (!this.ready && typeof window !== 'undefined' && window.GlideLoadingGraphic && window.GlideLoadingGraphic.setProgress) {
+      const radius = this.config.visibleChunkRadius;
+      const vertical = this.config.visibleVerticalRadius;
+      let loaded = 0;
+      for (let x = -radius; x <= radius; x++) {
+        for (let y = -vertical; y <= vertical; y++) {
+          for (let z = -radius; z <= radius; z++) {
+            const key = [this.center[0] + x, this.center[1] + y, this.center[2] + z].join(',');
+            const chunk = this.chunks.get(key);
+            if (chunk && chunk.revision === (this.revisions.get(key) || 0)) loaded++;
+          }
+        }
+      }
+      const total = (radius * 2 + 1) ** 2 * (vertical * 2 + 1);
+      const extras = (this.texturesReady.stone ? 1 : 0) + (this.texturesReady.moss ? 1 : 0) + (this.horizon ? 1 : 0);
+      window.GlideLoadingGraphic.setProgress((loaded / total) * 0.9 + (extras / 3) * 0.1);
+    }
     let visibleSolid = true;
     if (texturesReady && this.horizon && !GlideStreaming.horizonNeedsRefresh(this.center, this.horizonCenter) && GlideStreaming.visibleReady(this.chunks, this.revisions, this.center, this.config)) {
       for (let x = -this.config.visibleChunkRadius; x <= this.config.visibleChunkRadius && visibleSolid; x++) {
