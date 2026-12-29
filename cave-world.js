@@ -70,7 +70,7 @@ AFRAME.registerComponent('cave-world', {
     this.coverageCenter = new THREE.Vector3();
     this.coverageDirty = true;
     this.syncStreamingBuffers();
-    this.horizonMaterial = new THREE.MeshStandardMaterial({ color: 0x788777, vertexColors: true, transparent: true, depthWrite: true, alphaTest: 0.02, roughness: 1, flatShading: false, side: THREE.DoubleSide });
+    this.horizonMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: true, alphaTest: 0.02, roughness: 1, flatShading: false, side: THREE.DoubleSide });
     this.horizonCoverageActive = { value: 0 };
     this.horizonMaterial.onBeforeCompile = (shader) => {
       this.horizonShader = shader;
@@ -356,6 +356,7 @@ AFRAME.registerComponent('cave-world', {
         geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 4));
         geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
         geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+        geometry.setAttribute('mossMask', new THREE.BufferAttribute(data.mossMask || new Float32Array(data.positions.length / 3).fill(1), 1));
         geometry.computeBoundingSphere();
         this.horizon = new THREE.Mesh(geometry, this.horizonMaterial);
         this.horizon.position.set(...data.origin);
@@ -402,6 +403,7 @@ AFRAME.registerComponent('cave-world', {
     geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+    geometry.setAttribute('mossMask', new THREE.BufferAttribute(data.mossMask || new Float32Array(data.positions.length / 3).fill(1), 1));
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.position.set(...origin);
@@ -733,6 +735,16 @@ AFRAME.registerComponent('cave-world', {
     const chunk = this.chunks.get(key);
     if (chunk && chunk.proxy === proxy) chunk.proxy = null;
     this.coverageDirty = true;
+  },
+
+  refreshTerrain() {
+    this.editRevision++;
+    this.horizonCenter = null;
+    for (const item of this.desired.values()) {
+      this.revisions.set(item.key, (this.revisions.get(item.key) || 0) + 1);
+    }
+    for (const [key, proxy] of this.proxies) this.removeProxy(key, proxy);
+    this.requestNext();
   },
 
   applyEdit(edit) {

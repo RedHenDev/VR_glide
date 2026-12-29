@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./formation-field'));
-  else root.GlideCaveField = factory(root.GlideFormations);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (formations) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./formation-field'), require('./biomes'));
+  else root.GlideCaveField = factory(root.GlideFormations, root.GlideBiomes);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (formations, biomes) {
   const WORLD_CONFIG = {
     seed: 0,
     terrainBroadAmplitude: 24,
@@ -72,7 +72,10 @@
     retainVerticalRadius: 4,
     prefetchAheadChunks: 2,
     chunkFadeMilliseconds: 1600,
-    horizonChunkRadius: 12
+    horizonChunkRadius: 12,
+    biomePreview: -1,
+    biomeCellSize: 780,
+    biomeSpawnRadius: 560
   };
 
   function hash(x, z) {
@@ -125,17 +128,18 @@
   }
 
   function surfaceHeight(x, z) {
+    const geo = biomes.geologyAt(x, z);
     const distance = Math.abs(x - canyonCenter(z));
-    const cliffs = WORLD_CONFIG.cliffHeight * smoothstep(WORLD_CONFIG.cliffInner, WORLD_CONFIG.cliffOuter, distance);
-    const broad = WORLD_CONFIG.terrainBroadAmplitude * noise(x / WORLD_CONFIG.terrainBroadScale, z / WORLD_CONFIG.terrainBroadScale) + WORLD_CONFIG.terrainMidAmplitude * noise(x / WORLD_CONFIG.terrainMidScale, z / WORLD_CONFIG.terrainMidScale);
-    const ridges = WORLD_CONFIG.terrainRidgeAmplitude * Math.abs(noise(x / WORLD_CONFIG.terrainRidgeScale, z / WORLD_CONFIG.terrainRidgeScale));
+    const cliffs = WORLD_CONFIG.cliffHeight * geo.cliff * smoothstep(WORLD_CONFIG.cliffInner, WORLD_CONFIG.cliffOuter, distance);
+    const broad = WORLD_CONFIG.terrainBroadAmplitude * geo.broad * noise(x / WORLD_CONFIG.terrainBroadScale, z / WORLD_CONFIG.terrainBroadScale) + WORLD_CONFIG.terrainMidAmplitude * geo.mid * noise(x / WORLD_CONFIG.terrainMidScale, z / WORLD_CONFIG.terrainMidScale);
+    const ridges = WORLD_CONFIG.terrainRidgeAmplitude * geo.ridge * Math.abs(noise(x / WORLD_CONFIG.terrainRidgeScale, z / WORLD_CONFIG.terrainRidgeScale));
     let detail = 0;
     for (let octave = 0; octave < WORLD_CONFIG.terrainDetailOctaves; octave++) {
       const frequency = 2 ** octave / WORLD_CONFIG.terrainDetailScale;
-      detail += WORLD_CONFIG.terrainDetailAmplitude / (2 ** octave) * noise(x * frequency, z * frequency);
+      detail += WORLD_CONFIG.terrainDetailAmplitude * geo.detail / (2 ** octave) * noise(x * frequency, z * frequency);
     }
-    const mountains = WORLD_CONFIG.mountainHeight * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.mountainScale + 5, z / WORLD_CONFIG.mountainScale - 7) + WORLD_CONFIG.mountainThreshold), WORLD_CONFIG.mountainPower);
-    const bumps = WORLD_CONFIG.terrainBumpHeight * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.terrainBumpScale + 17, z / WORLD_CONFIG.terrainBumpScale - 23) + 0.2), 1.7);
+    const mountains = WORLD_CONFIG.mountainHeight * geo.mountain * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.mountainScale + 5, z / WORLD_CONFIG.mountainScale - 7) + WORLD_CONFIG.mountainThreshold), WORLD_CONFIG.mountainPower);
+    const bumps = WORLD_CONFIG.terrainBumpHeight * geo.bump * Math.pow(Math.max(0, noise(x / WORLD_CONFIG.terrainBumpScale + 17, z / WORLD_CONFIG.terrainBumpScale - 23) + 0.2), 1.7);
     const spireX = Math.round((x - 85) / WORLD_CONFIG.spireSpacing);
     const spireZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
     const spire = spireAt(spireX, spireZ);
@@ -151,8 +155,13 @@
     const mainTerrain = -8 + cliffs + broad + ridges + detail + mountains + bumps + spires;
     const branchIndex = Math.round(z / 620);
     const branchCenter = branchIndex * 620 + 55 * Math.sin(x * 0.004 + branchIndex);
-    const sideCanyon = -3 + 75 * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps + spires;
-    return Math.min(mainTerrain, sideCanyon);
+    const sideCanyon = -3 + 75 * geo.cliff * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps + spires;
+    let height = Math.min(mainTerrain, sideCanyon) + geo.extra;
+    if (geo.terrace > 0.001) {
+      const terraced = Math.round(height / geo.terraceStep) * geo.terraceStep;
+      height = height * (1 - geo.terrace) + terraced * geo.terrace;
+    }
+    return height;
   }
 
   function featureAt(index) {
@@ -172,6 +181,7 @@
         WORLD_CONFIG[key] = value;
       }
     }
+    biomes.applyConfig(WORLD_CONFIG);
     return WORLD_CONFIG;
   }
 
@@ -350,7 +360,10 @@
 
   function setSeed(value) {
     WORLD_CONFIG.seed = value | 0;
+    biomes.setSeed(WORLD_CONFIG.seed);
   }
+
+  biomes.applyConfig(WORLD_CONFIG);
 
   return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt };
 });

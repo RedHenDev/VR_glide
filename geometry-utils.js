@@ -54,26 +54,64 @@ function computeVertexNormals(positions, indices) {
   return normals;
 }
 
-function computeChunkColors(positions, normals, origin) {
-  const linear = (value) => {
-    value /= 255;
-    return value < 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+function linearChannel(value) {
+  value /= 255;
+  return value < 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function biomesApi() {
+  return require('./biomes');
+}
+
+function surfaceTint(worldX, worldZ, height, normalY) {
+  const palette = biomesApi().paletteAt(worldX, worldZ);
+  const rock = palette.rock.map(linearChannel);
+  const grass = palette.cover.map(linearChannel);
+  const cave = palette.cave.map(linearChannel);
+  const moss = 0.75 + 0.25 * Math.sin(worldX * 0.036 + Math.sin(worldZ * 0.025));
+  const blend = height < -25 ? 0 : Math.max(0, Math.min(0.82, (Math.abs(normalY) - 0.52) * 2.2 * moss));
+  const shade = 0.9 + 0.1 * Math.sin(height * 0.11 + worldX * 0.012 + worldZ * 0.009);
+  const base = height < -25 ? cave : rock;
+  return {
+    color: [0, 1, 2].map((channel) => (base[channel] + (grass[channel] - base[channel]) * blend) * shade),
+    moss: palette.moss
   };
-  const rock = [0x8b, 0x89, 0x7f].map(linear);
-  const grass = [0x52, 0x6e, 0x4a].map(linear);
-  const cave = [0x63, 0x79, 0x7c].map(linear);
+}
+
+function computeChunkColors(positions, normals, origin) {
   const colors = new Float32Array(positions.length);
   for (let index = 0; index < positions.length; index += 3) {
     const worldX = positions[index] + origin[0];
     const height = positions[index + 1] + origin[1];
     const worldZ = positions[index + 2] + origin[2];
-    const moss = 0.75 + 0.25 * Math.sin(worldX * 0.036 + Math.sin(worldZ * 0.025));
-    const blend = height < -25 ? 0 : Math.max(0, Math.min(0.82, (Math.abs(normals[index + 1]) - 0.52) * 2.2 * moss));
-    const shade = 0.9 + 0.1 * Math.sin(height * 0.11 + worldX * 0.012 + worldZ * 0.009);
-    const base = height < -25 ? cave : rock;
-    for (let channel = 0; channel < 3; channel++) colors[index + channel] = (base[channel] + (grass[channel] - base[channel]) * blend) * shade;
+    const tint = surfaceTint(worldX, worldZ, height, normals[index + 1]);
+    colors[index] = tint.color[0];
+    colors[index + 1] = tint.color[1];
+    colors[index + 2] = tint.color[2];
   }
   return colors;
 }
 
-module.exports = { weldVertices, computeVertexNormals, computeChunkColors };
+function computeMossMask(positions, origin) {
+  const mask = new Float32Array(positions.length / 3);
+  const biomes = biomesApi();
+  for (let index = 0, vertex = 0; index < positions.length; index += 3, vertex++) {
+    mask[vertex] = biomes.paletteAt(positions[index] + origin[0], positions[index + 2] + origin[2]).moss;
+  }
+  return mask;
+}
+
+function tintHorizonColors(positions, colors, normals, origin) {
+  for (let index = 0, color = 0; index < positions.length; index += 3, color += 4) {
+    const worldX = positions[index] + origin[0];
+    const height = positions[index + 1] + origin[1];
+    const worldZ = positions[index + 2] + origin[2];
+    const tint = surfaceTint(worldX, worldZ, height, normals[index + 1]);
+    colors[color] = tint.color[0];
+    colors[color + 1] = tint.color[1];
+    colors[color + 2] = tint.color[2];
+  }
+  return colors;
+}
+
+module.exports = { weldVertices, computeVertexNormals, computeChunkColors, computeMossMask, tintHorizonColors };

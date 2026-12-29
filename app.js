@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideVoiceCommands, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideVoiceCommands, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideBiomes, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -28,6 +28,7 @@ async function loadLandscapeConfig() {
     const text = await fetch('landscape.config.txt').then((r) => r.text());
     const config = window.GlideCaveField && window.GlideCaveField.config;
     if (config && window.GlideLandscapeConfig) window.GlideLandscapeConfig.apply(config, text);
+    if (config && window.GlideCaveField && window.GlideCaveField.applyConfig) window.GlideCaveField.applyConfig(config);
   } catch (e) { /* keep defaults */ }
   window.glideLandscapeApplied = true;
 }
@@ -1062,7 +1063,9 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyP') action('pyramid');
   if (event.code === 'KeyF') firePyramidRay();
   const warps = { Digit1: 'exterior', Digit2: 'nave', Digit3: 'sieve', Digit4: 'maat', Digit5: 'conjunction', Digit6: 'crossing', Digit7: 'chimney' };
-  if (warps[event.code]) warpTo(warps[event.code]);
+  const biomeKeys = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit7: 7, Digit8: 8, Digit9: 9, Numpad0: 0, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5, Numpad6: 6, Numpad7: 7, Numpad8: 8, Numpad9: 9 };
+  if (pyramidSeed && warps[event.code]) warpTo(warps[event.code]);
+  else if (biomeKeys[event.code] !== undefined) previewBiome(biomeKeys[event.code]);
 });
 document.addEventListener('keyup', (event) => {
   if ((event.code === 'KeyW' || event.code === 'ArrowUp') && !desktopAutoMode()) setManualThrust(false);
@@ -1242,6 +1245,18 @@ function arriveAt(arrive) {
 function setPortalFade(amount) {
   const fade = document.querySelector('#portal-fade');
   if (fade) fade.style.opacity = String(amount || 0);
+}
+
+function previewBiome(index) {
+  const field = window.GlideCaveField;
+  const biomes = window.GlideBiomes;
+  if (!field || !biomes) return;
+  const next = field.config.biomePreview === index ? -1 : index;
+  field.applyConfig({ biomePreview: next });
+  const world = document.querySelector('#world')?.components['cave-world'];
+  if (world && world.refreshTerrain) world.refreshTerrain();
+  const biome = biomes.byIndex(index);
+  notify(next < 0 ? 'BIOMES RESTORED' : `${index}  ${biome.name.toUpperCase()}`);
 }
 
 function warpTo(name) {
@@ -2590,6 +2605,7 @@ function createBoidSchool() {
     // Height field
     const res = 80;
     const heights = [];
+    const biomeIds = [];
     let minH = Infinity, maxH = -Infinity;
     for (let j = 0; j < res; j++) {
       for (let i = 0; i < res; i++) {
@@ -2597,6 +2613,7 @@ function createBoidSchool() {
         const z = user.z + (j / (res - 1) - 0.5) * range * 2;
         const ht = sample(x, z);
         heights.push(ht);
+        biomeIds.push(window.GlideBiomes ? window.GlideBiomes.dominantAt(x, z) : 0);
         if (ht < minH) minH = ht;
         if (ht > maxH) maxH = ht;
       }
@@ -2609,10 +2626,12 @@ function createBoidSchool() {
         const u = w === 1 ? 0 : x / (w - 1) * (res - 1);
         const ht = topo ? topo.sampleGrid(heights, res, res, u, v) : heights[Math.round(v) * res + Math.round(u)];
         const t = (ht - minH) / span;
-        // Aqua topographic ramp
-        const r = Math.round(30 + t * 90);
-        const g = Math.round(70 + t * 110);
-        const b = Math.round(80 + t * 70);
+        const biomeIndex = biomeIds[Math.round(v) * res + Math.round(u)] || 0;
+        const biome = window.GlideBiomes ? window.GlideBiomes.byIndex(biomeIndex) : null;
+        const shade = 0.52 + 0.7 * t;
+        const r = biome ? Math.round(Math.max(0, Math.min(255, biome.map[0] * shade))) : Math.round(30 + t * 90);
+        const g = biome ? Math.round(Math.max(0, Math.min(255, biome.map[1] * shade))) : Math.round(70 + t * 110);
+        const b = biome ? Math.round(Math.max(0, Math.min(255, biome.map[2] * shade))) : Math.round(80 + t * 70);
         const idx = (x + y * w) * 4;
         img.data[idx] = r; img.data[idx+1] = g; img.data[idx+2] = b; img.data[idx+3] = 255;
       }
