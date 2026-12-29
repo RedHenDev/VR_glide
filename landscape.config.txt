@@ -14,7 +14,7 @@ caveFormations = true
 
 [terrain]
 # Broad rolling height and detail
-broadAmplitude = 24
+broadAmplitude = 240
 broadScale = 330
 midAmplitude = 15
 midScale = 150
@@ -90,7 +90,8 @@ cellsPerChunk = 28
 # visibleChunkRadius = 3
 generatedChunkRadius = 3
 visibleChunkRadius = 12
-visibleVerticalRadius = 2
+# visibleVerticalRadius = 2
+visibleVerticalRadius = 3
 prefetchChunkRadius = 4
 retainChunkRadius = 5
 horizonChunkRadius = 12

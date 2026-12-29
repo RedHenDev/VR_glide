@@ -24,7 +24,7 @@ for project (client side will be hosted on
 github pages).
 
 0 Basic framework established with testable
-multiplayer across devices.
+multiplayer across devices. DONE
 
 ## Running multiplayer
 
