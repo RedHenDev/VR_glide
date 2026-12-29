@@ -21,47 +21,47 @@
     {
       id: 1, key: 'ochre', name: 'Ochre Shelf',
       rock: [0xc4, 0xa0, 0x6a], cover: [0xb5, 0x6a, 0x32], cave: [0x8a, 0x5a, 0x3a], map: [176, 112, 52],
-      moss: 0.12, geology: { broad: 0.72, mid: 0.55, ridge: 0.42, detail: 0.7, bump: 0.48, mountain: 0.35, cliff: 0.55, terrace: 0.72, terraceStep: 22 }
+      moss: 0.12, geology: { broad: 0.38, mid: 0.28, ridge: 0.18, detail: 0.4, bump: 0.22, mountain: 0.12, cliff: 0.22, terrace: 0.42, terraceStep: 30 }
     },
     {
       id: 2, key: 'glass', name: 'Glass Dunes',
       rock: [0xd5, 0xdd, 0xd8], cover: [0x9e, 0xc9, 0xc4], cave: [0x7a, 0xa8, 0xb0], map: [168, 206, 198],
-      moss: 0.08, geology: { broad: 0.58, mid: 0.4, ridge: 1.15, detail: 0.55, bump: 0.28, mountain: 0.18, cliff: 0.32, terrace: 0, terraceStep: 18 }
+      moss: 0.08, geology: { broad: 0.34, mid: 0.22, ridge: 1.35, detail: 0.28, bump: 0.12, mountain: 0.06, cliff: 0.08, terrace: 0, terraceStep: 18 }
     },
     {
       id: 3, key: 'violet', name: 'Violet Fault',
       rock: [0x6d, 0x5a, 0x78], cover: [0x8a, 0x4d, 0x7a], cave: [0x4a, 0x3d, 0x58], map: [112, 72, 128],
-      moss: 0.1, geology: { broad: 0.88, mid: 1.05, ridge: 1.55, detail: 1.15, bump: 0.7, mountain: 1.25, cliff: 1.28, terrace: 0, terraceStep: 18 }
+      moss: 0.1, geology: { broad: 0.7, mid: 1.15, ridge: 1.85, detail: 1.05, bump: 0.55, mountain: 1.35, cliff: 0.35, terrace: 0, terraceStep: 18 }
     },
     {
       id: 4, key: 'ashen', name: 'Ashen Caldera',
       rock: [0x4a, 0x45, 0x42], cover: [0x6b, 0x3a, 0x2a], cave: [0x3a, 0x33, 0x30], map: [78, 58, 50],
-      moss: 0.05, geology: { broad: 0.64, mid: 0.5, ridge: 0.62, detail: 0.8, bump: 0.4, mountain: 0.55, cliff: 0.7, terrace: 0.18, terraceStep: 16 }
+      moss: 0.05, geology: { broad: 0.32, mid: 0.28, ridge: 0.35, detail: 0.45, bump: 0.2, mountain: 0.18, cliff: 0.12, terrace: 0, terraceStep: 16 }
     },
     {
       id: 5, key: 'lumen', name: 'Lumen Terrace',
       rock: [0xd8, 0xd0, 0xb8], cover: [0xc4, 0xb0, 0x6a], cave: [0x8a, 0x84, 0x70], map: [196, 178, 112],
-      moss: 0.16, geology: { broad: 0.7, mid: 0.48, ridge: 0.38, detail: 0.45, bump: 0.32, mountain: 0.42, cliff: 0.62, terrace: 0.88, terraceStep: 20 }
+      moss: 0.16, geology: { broad: 0.42, mid: 0.28, ridge: 0.18, detail: 0.22, bump: 0.12, mountain: 0.16, cliff: 0.18, terrace: 0.94, terraceStep: 24 }
     },
     {
       id: 6, key: 'obsidian', name: 'Obsidian Rift',
       rock: [0x2c, 0x31, 0x38], cover: [0x3a, 0x4a, 0x52], cave: [0x1c, 0x24, 0x2c], map: [36, 44, 54],
-      moss: 0.04, geology: { broad: 0.8, mid: 0.95, ridge: 1.7, detail: 1.2, bump: 0.55, mountain: 1.1, cliff: 1.55, terrace: 0, terraceStep: 18 }
+      moss: 0.04, geology: { broad: 0.55, mid: 0.85, ridge: 1.95, detail: 1.05, bump: 0.4, mountain: 0.85, cliff: 0.28, terrace: 0, terraceStep: 18 }
     },
     {
       id: 7, key: 'coral', name: 'Coral Basin',
       rock: [0xd4, 0xa0, 0x90], cover: [0xc4, 0x6b, 0x78], cave: [0x7a, 0x9a, 0xa0], map: [196, 112, 118],
-      moss: 0.22, geology: { broad: 0.5, mid: 0.62, ridge: 0.35, detail: 0.75, bump: 0.85, mountain: 0.22, cliff: 0.4, terrace: 0, terraceStep: 18 }
+      moss: 0.22, geology: { broad: 0.28, mid: 0.4, ridge: 0.18, detail: 0.55, bump: 0.7, mountain: 0.08, cliff: 0.1, terrace: 0, terraceStep: 18 }
     },
     {
       id: 8, key: 'signal', name: 'Signal Mesa',
       rock: [0xb8, 0xc4, 0xc8], cover: [0x3e, 0xc4, 0xc0], cave: [0x2a, 0x6a, 0x72], map: [62, 168, 164],
-      moss: 0.06, geology: { broad: 0.66, mid: 0.42, ridge: 0.5, detail: 0.38, bump: 0.25, mountain: 0.3, cliff: 0.78, terrace: 0.55, terraceStep: 26 }
+      moss: 0.06, geology: { broad: 0.36, mid: 0.24, ridge: 0.28, detail: 0.22, bump: 0.12, mountain: 0.1, cliff: 0.2, terrace: 0.28, terraceStep: 32 }
     },
     {
       id: 9, key: 'gilded', name: 'Gilded Karst',
       rock: [0x8a, 0x7a, 0x48], cover: [0xa0, 0x90, 0x38], cave: [0x5a, 0x54, 0x38], map: [148, 132, 58],
-      moss: 0.28, geology: { broad: 0.76, mid: 1.1, ridge: 0.9, detail: 1.35, bump: 1.45, mountain: 0.7, cliff: 0.85, terrace: 0.12, terraceStep: 14 }
+      moss: 0.28, geology: { broad: 0.48, mid: 0.95, ridge: 0.7, detail: 1.15, bump: 1.55, mountain: 0.35, cliff: 0.22, terrace: 0, terraceStep: 14 }
     }
   ];
 
@@ -229,40 +229,44 @@
     const dist = Math.hypot(x - cx, z - cz);
     const bowl = 1 - smoothstep(radius * 0.18, radius, dist);
     const rim = Math.exp(-(((dist - radius) / 28) ** 2));
-    return rim * 16 - bowl * 28;
+    return rim * 38 - bowl * 62;
   }
 
   function dunes(x, z) {
-    const warpX = x + 40 * noise(x / 180, z / 180, 91);
-    return 11 * Math.sin(warpX * 0.014 + 0.6 * Math.sin(z * 0.009)) + 5 * Math.sin(z * 0.021 + warpX * 0.004);
+    const warpX = x + 70 * noise(x / 180, z / 180, 91);
+    return 28 * Math.sin(warpX * 0.012 + 0.6 * Math.sin(z * 0.008)) + 12 * Math.sin(z * 0.018 + warpX * 0.004);
   }
 
   function karst(x, z) {
     const pits = Math.pow(Math.max(0, noise(x / 34, z / 34, 97)), 2);
     const towers = Math.pow(Math.max(0, noise(x / 46 + 8, z / 46 - 5, 101)), 3);
-    return towers * 26 - pits * 18;
+    return towers * 54 - pits * 38;
   }
 
   function mesas(x, z) {
     const hex = hexDistance(x, z, 78);
-    return (1 - smoothstep(0.18, 0.46, hex)) * 22;
+    return (1 - smoothstep(0.18, 0.46, hex)) * 48;
   }
 
   function faultRidges(x, z) {
-    return 14 * Math.abs(noise(x / 70, z / 70, 107)) + 8 * Math.pow(Math.abs(Math.sin(x * 0.018 + z * 0.011)), 3);
+    return 36 * Math.abs(noise(x / 70, z / 70, 107)) + 22 * Math.pow(Math.abs(Math.sin(x * 0.018 + z * 0.011)), 3);
   }
 
   function riftCuts(x, z) {
     const cut = Math.abs(noise(x / 90, z / 210, 109));
-    return -22 * Math.pow(1 - cut, 3);
+    return -48 * Math.pow(1 - cut, 3);
   }
 
   function coralSwells(x, z) {
-    return 9 * noise(x / 120, z / 120, 113) + 6 * Math.sin(x * 0.02) * Math.cos(z * 0.017);
+    return 16 * noise(x / 120, z / 120, 113) + 11 * Math.sin(x * 0.02) * Math.cos(z * 0.017);
   }
 
   function lumenSteps(x, z) {
-    return 6 * Math.sin(hexDistance(x, z, 64) * Math.PI);
+    return 2.5 * Math.sin(hexDistance(x, z, 64) * Math.PI);
+  }
+
+  function ochreShelves(x, z) {
+    return 18 * Math.pow(Math.max(0, noise(x / 210, z / 210, 141)), 1.4) - 8 * Math.max(0, -noise(x / 150, z / 150, 143));
   }
 
   // Sparse phyllotaxis nuclei: golden-angle spirals make rare, readable landmarks.
@@ -284,7 +288,7 @@
   }
 
   function extraFor(id, x, z) {
-    if (id === 1) return 4 * noise(x / 160, z / 160, 141);
+    if (id === 1) return ochreShelves(x, z);
     if (id === 2) return dunes(x, z);
     if (id === 3) return faultRidges(x, z);
     if (id === 4) return caldera(x, z);
@@ -298,7 +302,7 @@
 
   function geologyAt(x, z) {
     const weights = weightsAt(x, z);
-    const geology = { broad: 0, mid: 0, ridge: 0, detail: 0, bump: 0, mountain: 0, cliff: 0, terrace: 0, terraceStep: 0, extra: 0, moss: 0 };
+    const geology = { broad: 0, mid: 0, ridge: 0, detail: 0, bump: 0, mountain: 0, cliff: 0, terrace: 0, terraceStep: 0, extra: 0, moss: 0, wilds: weights[0], caves: weights[0] + weights[3] + weights[8] };
     for (let i = 0; i < BIOMES.length; i++) {
       const weight = weights[i];
       if (weight <= 0) continue;
@@ -340,6 +344,10 @@
     return palette;
   }
 
+  function cavesAt(x, z) {
+    return geologyAt(x, z).caves >= 0.5;
+  }
+
   function mapColor(x, z, heightT) {
     const palette = paletteAt(x, z);
     const shade = 0.52 + 0.7 * Math.max(0, Math.min(1, heightT));
@@ -360,6 +368,7 @@
     weightsAt,
     dominantAt,
     geologyAt,
+    cavesAt,
     paletteAt,
     mapColor,
     state
