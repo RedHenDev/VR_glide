@@ -1,5 +1,7 @@
 const { marchingCubes } = require('isosurface');
 const { config, createField, surfaceHeight, rockAt, landmarkArchAt, naturalArchAt, spireKnotAt } = require('./cave-field');
+const biomes = require('./biomes');
+const biomeFeatures = require('./biome-formations');
 const { strandCount, strandAt, knotStrandAt, knotStrandEnd, knotStrandRadius } = require('./formation-field');
 const { caveFormations } = require('./cave-formations');
 const { vegetationScatter } = require('./cave-vegetation');
@@ -79,7 +81,7 @@ function buildChunk(origin, size, cells, edits = [], includeDecorations = true, 
     }
   };
   if (config.rocksEnabled) scatter(config.rockSpacing, rockAt);
-  if (config.caveFormationsEnabled) rocks.push(...caveFormations(positions, indices, origin, field));
+  if (config.caveFormationsEnabled && biomes.cavesAt(origin[0] + size * 0.5, origin[2] + size * 0.5)) rocks.push(...caveFormations(positions, indices, origin, field));
   return { positions, indices, rocks, plants: vegetation ? vegetation.plants : [] };
 }
 
@@ -110,7 +112,7 @@ function buildHorizon(center, size) {
   const addArch = (arch) => {
     const horizontalMargin = arch.radiusX * (1 + 0.23 * Math.abs(config.archTwist)) + arch.thickness * config.archThicknessScale;
     const depthMargin = 16 * Math.abs(config.archTwist) + arch.thickness * config.archThicknessScale;
-    if (!arch.enabled || arch.x < origin[0] - horizontalMargin || arch.x > origin[0] + cells * step + horizontalMargin || arch.z < origin[2] - depthMargin || arch.z > origin[2] + cells * step + depthMargin) return;
+    if (!arch.enabled || biomes.geologyAt(arch.x, arch.z).wilds < 0.5 || arch.x < origin[0] - horizontalMargin || arch.x > origin[0] + cells * step + horizontalMargin || arch.z < origin[2] - depthMargin || arch.z > origin[2] + cells * step + depthMargin) return;
     const segments = 24;
     const sides = 5;
     for (let strand = 0; strand < strandCount; strand++) {
@@ -151,7 +153,7 @@ function buildHorizon(center, size) {
   for (let gridX = firstSpireX; gridX <= lastSpireX; gridX++) {
     for (let gridZ = firstSpireZ; gridZ <= lastSpireZ; gridZ++) {
       const knot = spireKnotAt(gridX, gridZ);
-      if (!knot.enabled || knot.x < origin[0] - 90 || knot.x > origin[0] + cells * step + 90 || knot.z < origin[2] - 90 || knot.z > origin[2] + cells * step + 90) continue;
+      if (!knot.enabled || biomes.geologyAt(knot.x, knot.z).wilds < 0.5 || knot.x < origin[0] - 90 || knot.x > origin[0] + cells * step + 90 || knot.z < origin[2] - 90 || knot.z > origin[2] + cells * step + 90) continue;
       const segments = 20;
       const sides = 5;
       for (let strand = 0; strand < strandCount; strand++) {
@@ -173,6 +175,50 @@ function buildHorizon(center, size) {
             indices.push(index, index + sides + 1, index + 1, index + 1, index + sides + 1, index + sides + 2);
           }
         }
+      }
+    }
+  }
+  const addBox = (box) => {
+    const yaw = box.yaw || 0;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const hx = box.sx * 0.5;
+    const hy = box.sy * 0.5;
+    const hz = box.sz * 0.5;
+    const corners = [];
+    for (const ix of [-1, 1]) {
+      for (const iy of [-1, 1]) {
+        for (const iz of [-1, 1]) {
+          const lx = ix * hx;
+          const lz = iz * hz;
+          corners.push([
+            box.x - origin[0] + lx * cy - lz * sy,
+            box.y + iy * hy,
+            box.z - origin[2] + lx * sy + lz * cy
+          ]);
+        }
+      }
+    }
+    const start = positions.length / 3;
+    corners.forEach((point) => {
+      positions.push(point[0], point[1], point[2]);
+      colors.push(1, 1, 1, 1);
+    });
+    const faces = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3];
+    faces.forEach((index) => indices.push(start + index));
+  };
+  for (let biomeId = 1; biomeId <= 9; biomeId++) {
+    const spacing = biomeFeatures.SPACING[biomeId];
+    const firstX = Math.floor((origin[0] - spacing) / spacing);
+    const lastX = Math.ceil((origin[0] + cells * step + spacing) / spacing);
+    const firstZ = Math.floor((origin[2] - spacing) / spacing);
+    const lastZ = Math.ceil((origin[2] + cells * step + spacing) / spacing);
+    for (let gx = firstX; gx <= lastX; gx++) {
+      for (let gz = firstZ; gz <= lastZ; gz++) {
+        const feature = biomeFeatures.featureAt(biomeId, gx, gz, config.seed, surfaceHeight);
+        if (!feature || biomes.dominantAt(feature.x, feature.z) !== biomeId) continue;
+        if (feature.x < origin[0] - 80 || feature.x > origin[0] + cells * step + 80 || feature.z < origin[2] - 80 || feature.z > origin[2] + cells * step + 80) continue;
+        biomeFeatures.horizonBoxes(feature).forEach(addBox);
       }
     }
   }

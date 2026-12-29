@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./formation-field'), require('./biomes'));
-  else root.GlideCaveField = factory(root.GlideFormations, root.GlideBiomes);
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (formations, biomes) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./formation-field'), require('./biomes'), require('./biome-formations'));
+  else root.GlideCaveField = factory(root.GlideFormations, root.GlideBiomes, root.GlideBiomeFormations);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (formations, biomes, biomeFeatures) {
   const WORLD_CONFIG = {
     seed: 0,
     terrainBroadAmplitude: 24,
@@ -130,7 +130,7 @@
   function surfaceHeight(x, z) {
     const geo = biomes.geologyAt(x, z);
     const distance = Math.abs(x - canyonCenter(z));
-    const cliffs = WORLD_CONFIG.cliffHeight * geo.cliff * smoothstep(WORLD_CONFIG.cliffInner, WORLD_CONFIG.cliffOuter, distance);
+    const cliffs = WORLD_CONFIG.cliffHeight * geo.cliff * geo.wilds * smoothstep(WORLD_CONFIG.cliffInner, WORLD_CONFIG.cliffOuter, distance);
     const broad = WORLD_CONFIG.terrainBroadAmplitude * geo.broad * noise(x / WORLD_CONFIG.terrainBroadScale, z / WORLD_CONFIG.terrainBroadScale) + WORLD_CONFIG.terrainMidAmplitude * geo.mid * noise(x / WORLD_CONFIG.terrainMidScale, z / WORLD_CONFIG.terrainMidScale);
     const ridges = WORLD_CONFIG.terrainRidgeAmplitude * geo.ridge * Math.abs(noise(x / WORLD_CONFIG.terrainRidgeScale, z / WORLD_CONFIG.terrainRidgeScale));
     let detail = 0;
@@ -150,12 +150,12 @@
       const core = Math.max(0, 1 - Math.hypot(dx * 1.1, dz));
       const shoulder = Math.max(0, 1 - Math.hypot((dx + 0.37) * 1.9, (dz - 0.16) * 1.7));
       const crest = 0.75 + 0.65 * Math.abs(noise(x / 19, z / 19));
-      spires = spire.height * Math.max(Math.pow(core, 1.45) * crest, Math.pow(shoulder, 1.2) * 0.55);
+      spires = spire.height * geo.wilds * Math.max(Math.pow(core, 1.45) * crest, Math.pow(shoulder, 1.2) * 0.55);
     }
     const mainTerrain = -8 + cliffs + broad + ridges + detail + mountains + bumps + spires;
     const branchIndex = Math.round(z / 620);
     const branchCenter = branchIndex * 620 + 55 * Math.sin(x * 0.004 + branchIndex);
-    const sideCanyon = -3 + 75 * geo.cliff * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps + spires;
+    const sideCanyon = -3 + 75 * geo.cliff * geo.wilds * smoothstep(22, 75, Math.abs(z - branchCenter)) + broad + ridges + detail + bumps + spires;
     let height = Math.min(mainTerrain, sideCanyon) + geo.extra;
     if (geo.terrace > 0.001) {
       const terraced = Math.round(height / geo.terraceStep) * geo.terraceStep;
@@ -265,8 +265,9 @@
     const naturalX = archGridX * WORLD_CONFIG.archGridSpacing + 130 + 20 * (hash(archGridX, archGridZ) - 0.5);
     const naturalZ = archGridZ * WORLD_CONFIG.archGridSpacing + 100;
     const naturalRadius = 35 + 20 * hash(archGridZ, archGridX);
-    const landmark = WORLD_CONFIG.archChance > 0 && hash(featureIndex + 317, 41) < WORLD_CONFIG.archChance && Math.abs(z - archZ) < archDepth ? landmarkArchAt(featureIndex) : null;
-    const natural = hash(archGridX + 113, archGridZ - 53) < WORLD_CONFIG.archChance && Math.abs(x - naturalX) < naturalRadius * (1 + 0.23 * Math.abs(WORLD_CONFIG.archTwist)) + archDepth && Math.abs(z - naturalZ) < archDepth ? naturalArchAt(archGridX, archGridZ) : null;
+    const wilds = biomes.geologyAt(x, z).wilds;
+    const landmark = wilds >= 0.5 && WORLD_CONFIG.archChance > 0 && hash(featureIndex + 317, 41) < WORLD_CONFIG.archChance && Math.abs(z - archZ) < archDepth ? landmarkArchAt(featureIndex) : null;
+    const natural = wilds >= 0.5 && hash(archGridX + 113, archGridZ - 53) < WORLD_CONFIG.archChance && Math.abs(x - naturalX) < naturalRadius * (1 + 0.23 * Math.abs(WORLD_CONFIG.archTwist)) + archDepth && Math.abs(z - naturalZ) < archDepth ? naturalArchAt(archGridX, archGridZ) : null;
     const ribs = [];
     if (Math.abs(x - caveX) < 105 && Math.abs(z - caveZ) < 55) {
       for (let index = 0; index < 2; index++) {
@@ -277,7 +278,9 @@
     const spireGridX = Math.round((x - 85) / WORLD_CONFIG.spireSpacing);
     const spireGridZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
     const spire = spireAt(spireGridX, spireGridZ);
-    const knot = spire.enabled && Math.abs(x - spire.x) < 90 && Math.abs(z - spire.z) < 90 ? spireKnotAt(spireGridX, spireGridZ) : null;
+    const knot = wilds >= 0.5 && spire.enabled && Math.abs(x - spire.x) < 90 && Math.abs(z - spire.z) < 90 ? spireKnotAt(spireGridX, spireGridZ) : null;
+    const biomeId = biomes.dominantAt(x, z);
+    const biomeForms = biomeId === 0 ? [] : biomeFeatures.featuresNear(biomeId, x, z, WORLD_CONFIG.seed, surfaceHeight);
     return {
       passageX: x - passageX,
       passageY: -88 + 15 * Math.sin(z * 0.004),
@@ -299,25 +302,29 @@
       landmark,
       natural,
       ribs,
-      knot
+      knot,
+      biomeForms
     };
   }
 
   function baseDensity(x, y, z, ground = surfaceHeight(x, z), column = prepareColumn(x, z)) {
     let density = ground - y;
-    const passage = caveCrossSection(column.passageX, (y - column.passageY) * 1.1, column.passageRotation) - column.passageRadius;
-    const branch = caveCrossSection(column.branchZ, (y + column.branchY) * 1.15, column.branchRotation) - 25 * WORLD_CONFIG.caveRadiusScale;
-    const chamber = caveChamber(column.chamberX, (y + 95) * 1.05, column.chamberZ) - 65 * WORLD_CONFIG.caveRadiusScale;
-    const crossPassage = caveCrossSection(column.crossX, (y + 100) * 1.1, column.crossXRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
-    const crossBranch = caveCrossSection(column.crossZ, (y + 100) * 1.1, column.crossZRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
-    const crossChamber = caveChamber(column.crossChamberX, y + 100, column.crossChamberZ) - WORLD_CONFIG.caveChamberRadius * WORLD_CONFIG.caveRadiusScale;
-    density = Math.min(density, passage, branch, chamber, crossPassage, crossBranch, crossChamber, Math.max(column.opening, -140 - y), Math.max(column.shaft, -110 - y));
+    const caves = biomes.cavesAt(x, z);
+    if (caves) {
+      const passage = caveCrossSection(column.passageX, (y - column.passageY) * 1.1, column.passageRotation) - column.passageRadius;
+      const branch = caveCrossSection(column.branchZ, (y + column.branchY) * 1.15, column.branchRotation) - 25 * WORLD_CONFIG.caveRadiusScale;
+      const chamber = caveChamber(column.chamberX, (y + 95) * 1.05, column.chamberZ) - 65 * WORLD_CONFIG.caveRadiusScale;
+      const crossPassage = caveCrossSection(column.crossX, (y + 100) * 1.1, column.crossXRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
+      const crossBranch = caveCrossSection(column.crossZ, (y + 100) * 1.1, column.crossZRotation) - 26 * WORLD_CONFIG.caveRadiusScale;
+      const crossChamber = caveChamber(column.crossChamberX, y + 100, column.crossChamberZ) - WORLD_CONFIG.caveChamberRadius * WORLD_CONFIG.caveRadiusScale;
+      density = Math.min(density, passage, branch, chamber, crossPassage, crossBranch, crossChamber, Math.max(column.opening, -140 - y), Math.max(column.shaft, -110 - y));
 
-    if (y < ground - 8 && Math.abs(density) < 20) {
-      const scale = WORLD_CONFIG.caveDetailScale;
-      const fractures = 1 - 2 * Math.abs(noise(x / (scale * 0.55) - z / (scale * 2), y / (scale * 0.7) + z / (scale * 3)));
-      const broad = noise(x / scale + y / (scale * 2), z / scale - y / (scale * 3));
-      density += WORLD_CONFIG.caveDetailAmplitude * (0.65 * broad + 0.35 * fractures);
+      if (y < ground - 8 && Math.abs(density) < 20) {
+        const scale = WORLD_CONFIG.caveDetailScale;
+        const fractures = 1 - 2 * Math.abs(noise(x / (scale * 0.55) - z / (scale * 2), y / (scale * 0.7) + z / (scale * 3)));
+        const broad = noise(x / scale + y / (scale * 2), z / scale - y / (scale * 3));
+        density += WORLD_CONFIG.caveDetailAmplitude * (0.65 * broad + 0.35 * fractures);
+      }
     }
 
     if (column.landmark) {
@@ -329,7 +336,10 @@
       density = Math.max(density, formations.archDensity(arch, x, y, z, WORLD_CONFIG.archTwist, WORLD_CONFIG.archThicknessScale));
     }
     if (column.knot && column.knot.enabled) density = Math.max(density, formations.knotDensity(column.knot, x, y, z));
-    if (y < ground - 20) {
+    if (column.biomeForms) {
+      for (const feature of column.biomeForms) density = Math.max(density, biomeFeatures.density(feature, x, y, z));
+    }
+    if (caves && y < ground - 20) {
       for (const rib of column.ribs) density = Math.max(density, formations.archDensity(rib, x, y, z, WORLD_CONFIG.archTwist, WORLD_CONFIG.archThicknessScale));
       density = Math.min(density, Math.max(column.opening, -140 - y), Math.max(column.shaft, -110 - y));
     }
@@ -365,5 +375,5 @@
 
   biomes.applyConfig(WORLD_CONFIG);
 
-  return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt };
+  return { config: WORLD_CONFIG, setSeed, applyConfig, hash, noise, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, spireKnotAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt, biomeFeatureAt: biomeFeatures.featureAt };
 });

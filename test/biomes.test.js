@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const biomes = require('../biomes');
-const { surfaceHeight, setSeed, applyConfig, config } = require('../cave-field');
+const { surfaceHeight, setSeed, applyConfig, config, baseDensity } = require('../cave-field');
+const biomeFeatures = require('../biome-formations');
 const { computeChunkColors, computeMossMask } = require('../geometry-utils');
 
 test('opening spawn stays the wilds biome', () => {
@@ -52,6 +53,59 @@ test('preview keys force one biome geology and colour', () => {
   applyConfig({ biomePreview: -1 });
   assert.equal(surfaceHeight(40, 20), wild);
   assert.equal(config.biomePreview, -1);
+});
+
+test('caves remain in wilds, violet fault, and signal mesa only', () => {
+  setSeed(0);
+  applyConfig({ biomePreview: 0 });
+  assert.equal(biomes.cavesAt(0, 0), true);
+  assert.ok(baseDensity(0, -100, 0) < 0);
+  applyConfig({ biomePreview: 3 });
+  assert.equal(biomes.cavesAt(40, 20), true);
+  applyConfig({ biomePreview: 8 });
+  assert.equal(biomes.cavesAt(40, 20), true);
+  applyConfig({ biomePreview: 1 });
+  assert.equal(biomes.cavesAt(40, 20), false);
+  assert.ok(baseDensity(40, -100, 20) > 0);
+  applyConfig({ biomePreview: 5 });
+  assert.equal(biomes.cavesAt(40, 20), false);
+  applyConfig({ biomePreview: -1 });
+});
+
+test('lumen terrace keeps broad flat steps', () => {
+  applyConfig({ biomePreview: 5 });
+  let flats = 0;
+  for (let i = 0; i < 24; i++) {
+    const a = surfaceHeight(i * 8, 40);
+    const b = surfaceHeight(i * 8 + 6, 40);
+    if (Math.abs(a - b) < 1.2) flats++;
+  }
+  applyConfig({ biomePreview: -1 });
+  assert.ok(flats >= 8);
+});
+
+test('each new biome places a unique geological feature', () => {
+  setSeed(3);
+  for (let biomeId = 1; biomeId <= 9; biomeId++) {
+    applyConfig({ biomePreview: biomeId });
+    let found = null;
+    for (let gx = -3; gx <= 3 && !found; gx++) {
+      for (let gz = -3; gz <= 3 && !found; gz++) {
+        found = biomeFeatures.featureAt(biomeId, gx, gz, 3, surfaceHeight);
+      }
+    }
+    assert.ok(found, `biome ${biomeId} should place a feature`);
+    let solid = false;
+    for (let dx = -24; dx <= 24 && !solid; dx += 4) {
+      for (let dz = -24; dz <= 24 && !solid; dz += 4) {
+        for (let dy = 4; dy <= 48 && !solid; dy += 4) {
+          if (baseDensity(found.x + dx, found.y + dy, found.z + dz) > 0) solid = true;
+        }
+      }
+    }
+    assert.ok(solid, `biome ${biomeId} feature should add stone`);
+  }
+  applyConfig({ biomePreview: -1 });
 });
 
 test('map colours differ across biomes', () => {

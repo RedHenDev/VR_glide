@@ -1,9 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt } = require('../cave-field');
+const { config, baseDensity, createField, surfaceHeight, canyonCenter, featureAt, spireAt, rockAt, landmarkArchAt, naturalArchAt, caveRibAt, applyConfig } = require('../cave-field');
 const { strandAt } = require('../formation-field');
 
 test('surface, caverns and openings are deterministic at distant coordinates', () => {
+  applyConfig({ biomePreview: 0 });
   for (const index of [-100, -1, 0, 1, 100]) {
     const feature = featureAt(index);
     assert.equal(baseDensity(feature.x, feature.y + 200, feature.z), baseDensity(feature.x, feature.y + 200, feature.z));
@@ -16,6 +17,7 @@ test('surface, caverns and openings are deterministic at distant coordinates', (
     const solidX = feature.x + 180;
     assert.ok(baseDensity(solidX, surfaceHeight(solidX, feature.z) - 10, feature.z) > 0);
   }
+  applyConfig({ biomePreview: -1 });
 });
 
 test('localized edits carve and fill without changing distant points', () => {
@@ -30,12 +32,14 @@ test('localized edits carve and fill without changing distant points', () => {
 });
 
 test('distributed entrances connect to underground chambers', () => {
+  applyConfig({ biomePreview: 0 });
   for (const [gridX, gridZ] of [[-5, 3], [1, -2], [7, 9]]) {
     const x = gridX * 360;
     const z = gridZ * 360;
     assert.ok(baseDensity(x, surfaceHeight(x, z) - 5, z) < 0);
     assert.ok(baseDensity(x, -100, z) < 0);
   }
+  applyConfig({ biomePreview: -1 });
 });
 
 test('terrain detail configuration changes a repeatable landscape', () => {
