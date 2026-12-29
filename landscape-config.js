@@ -69,6 +69,8 @@
     streaming_horizonChunkRadius: 'horizonChunkRadius',
     streaming_chunkFadeMilliseconds: 'chunkFadeMilliseconds',
     streaming_maxVisibleRocks: 'maxVisibleRocks',
+    biomes_cellSize: 'biomeCellSize',
+    biomes_spawnRadius: 'biomeSpawnRadius',
     presence_rocks: 'rocksEnabled',
     presence_moss: 'mossEnabled',
     presence_trees: 'treesEnabled',

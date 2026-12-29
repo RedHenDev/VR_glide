@@ -80,6 +80,11 @@ maxSlope = 0.8
 # Fraction of scattered rocks that grow moss
 mossChance = 0.58
 
+[biomes]
+# Seeded biome cells beyond the opening Wilds. Spawn stays the present landscape.
+cellSize = 780
+spawnRadius = 560
+
 [streaming]
 # default chunkSize = 96
 chunkSize = 132

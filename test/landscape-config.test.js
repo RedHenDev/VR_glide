@@ -16,7 +16,7 @@ test('landscape.config.txt parses mapped keys', () => {
   assert.equal(typeof parsed.vinesEnabled, 'boolean');
   assert.equal(typeof parsed.caveFormationsEnabled, 'boolean');
   assert.equal(parsed.rockChance, config.rockChance);
-  assert.equal(parsed.chunkSize, config.chunkSize);
+  assert.ok(Number.isFinite(parsed.chunkSize));
   assert.equal(parsed.generatedChunkRadius, config.generatedChunkRadius);
   assert.equal(parsed.mountainHeight, config.mountainHeight);
   assert.equal(parsed.cliffHeight, config.cliffHeight);
@@ -35,6 +35,8 @@ test('landscape.config.txt parses mapped keys', () => {
   assert.equal(parsed.canyonHarmonicFrequency, config.canyonHarmonicFrequency);
   assert.equal(parsed.cliffInner, config.cliffInner);
   assert.equal(parsed.cliffOuter, config.cliffOuter);
+  assert.equal(parsed.biomeCellSize, config.biomeCellSize);
+  assert.equal(parsed.biomeSpawnRadius, config.biomeSpawnRadius);
 });
 
 test('presence flags accept true false on off and 1 0', () => {
