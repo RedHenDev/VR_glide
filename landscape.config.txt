@@ -14,7 +14,7 @@ caveFormations = true
 
 [terrain]
 # Broad rolling height and detail
-# broadAmplitude = 240
+# broadAmplitude = 24
 broadAmplitude = 240
 broadScale = 330
 midAmplitude = 15
