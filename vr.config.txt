@@ -69,6 +69,12 @@ quickDwellMs = 600
 # Starting sky: day or night
 defaultSky = day
 
+[voice]
+# Listen for spoken commands when entering VR: on or off
+defaultVoiceVr = on
+# Listen for spoken commands outside VR: on or off
+defaultVoice = off
+
 [audio]
 # Subtle Web Audio feedback for VR menu and locomotion: on or off
 soundsEnabled = on

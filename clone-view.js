@@ -7,7 +7,7 @@
   // Menu choices that stay available while watching another flyer.
   const ALLOWED_ACTIONS = new Set([
     'release', 'close', 'map', 'menu-back', 'prev', 'next', 'follow',
-    'day', 'night', 'quick-gaze', 'rename'
+    'day', 'night', 'quick-gaze', 'rename', 'voice'
   ]);
 
   function actionAllowed(choice) {
