@@ -55,8 +55,8 @@
     shader.uniforms.geologyMap = texture;
     shader.uniforms.geologyRemap = remap;
     shader.uniforms.mossMap = mossTexture;
-    shader.vertexShader = 'varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngeologyPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;\ngeologyNormal = normalize(mat3(modelMatrix) * objectNormal);');
-    shader.fragmentShader = 'uniform sampler2D geologyMap; uniform sampler2D mossMap; uniform vec2 geologyRemap; varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    shader.vertexShader = 'attribute float mossMask; varying float vMossMask; varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMossMask = mossMask;\ngeologyPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;\ngeologyNormal = normalize(mat3(modelMatrix) * objectNormal);');
+    shader.fragmentShader = 'uniform sampler2D geologyMap; uniform sampler2D mossMap; uniform vec2 geologyRemap; varying float vMossMask; varying vec3 geologyPosition; varying vec3 geologyNormal;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   vec3 surfaceNormal = normalize(geologyNormal);
   vec3 geologyWeights = pow(abs(surfaceNormal), vec3(4.0));
   geologyWeights /= max(dot(geologyWeights, vec3(1.0)), 0.0001);
@@ -68,7 +68,7 @@
   vec3 stoneTint = mix(vec3(0.82, 0.84, 0.8), vec3(1.12, 1.08, 0.98), broadStone);
   diffuseColor.rgb *= stoneTint * mix(0.76, 1.16, geology) * mix(0.93, 1.04, layering);
   vec3 mossDetail = texture2D(mossMap, geologyPosition.xz * 0.035).rgb;
-  float moss = smoothstep(0.18, 0.68, abs(surfaceNormal.y)) * (0.35 + 0.65 * smoothstep(0.16, 0.42, mossDetail.g)) * smoothstep(-30.0, -10.0, geologyPosition.y);
+  float moss = vMossMask * smoothstep(0.18, 0.68, abs(surfaceNormal.y)) * (0.35 + 0.65 * smoothstep(0.16, 0.42, mossDetail.g)) * smoothstep(-30.0, -10.0, geologyPosition.y);
   vec3 mossTint = mix(vec3(0.65, 1.05, 0.65), mossDetail * vec3(1.7, 2.0, 1.5), 0.7);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mossTint, moss * 0.7);`);
   }

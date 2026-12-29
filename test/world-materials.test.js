@@ -24,4 +24,6 @@ test('stone shader uses world-space projection and slope-aware moss', () => {
   assert.match(shader.fragmentShader, /surfaceNormal/);
   assert.match(shader.fragmentShader, /broadStone/);
   assert.match(shader.fragmentShader, /moss/);
+  assert.match(shader.vertexShader, /mossMask/);
+  assert.match(shader.fragmentShader, /vMossMask/);
 });
