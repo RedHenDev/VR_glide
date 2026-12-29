@@ -51,6 +51,9 @@
 
     defaultSky: 'day',
 
+    defaultVoiceVr: true,
+    defaultVoice: false,
+
     soundsEnabled: true,
     soundVolume: 0.25,
 
@@ -99,7 +102,7 @@
     soundVolume: [0, 1]
   };
 
-  const BOOL_KEYS = new Set(['defaultGravity', 'defaultQuickGaze', 'soundsEnabled']);
+  const BOOL_KEYS = new Set(['defaultGravity', 'defaultQuickGaze', 'defaultVoiceVr', 'defaultVoice', 'soundsEnabled']);
   const COLOR_KEYS = new Set([
     'panelBg', 'panelBorder', 'buttonBg', 'buttonHover',
     'buttonActive', 'buttonActiveHover', 'textColor', 'accentColor',

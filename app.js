@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideVoiceCommands, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -66,6 +66,9 @@ const vrConfig = GlideVrConfig ? GlideVrConfig.cloneDefaults() : {};
 const rollController = GlideFlightControls.createRollController(vrConfig);
 let gravityOn = Boolean(vrConfig.defaultGravity);
 let quickGaze = Boolean(vrConfig.defaultQuickGaze);
+let voiceOn = false;
+let voiceThrustOn = false;
+let voiceListener = null;
 let nightOn = false;
 window.glideNight = false;
 let verticalVelocity = 0;
@@ -301,6 +304,183 @@ function showVrNotice(message) {
   vrThrustNoticeTimer = setTimeout(() => vrThrustNotice.setAttribute('visible', false), 2200);
 }
 
+function voiceSupported() {
+  return Boolean(window.GlideVoiceCommands && GlideVoiceCommands.supported());
+}
+
+function mapScreenOpen() {
+  const screen = document.querySelector('#minimap-screen');
+  return Boolean(screen && !screen.hidden);
+}
+
+function flightUiOpen() {
+  return isVrMenuOpen() || desktopMenuOpen() || mapScreenOpen();
+}
+
+function ensureVoiceListener() {
+  if (voiceListener || !window.GlideVoiceCommands) return voiceListener;
+  voiceListener = GlideVoiceCommands.createListener({
+    onCommand: (command) => handleVoiceCommand(command),
+    onStatus: (state) => {
+      if (state === 'denied') {
+        voiceOn = false;
+        voiceThrustOn = false;
+        showVrNotice('VOICE PERMISSION NEEDED');
+        paintVrMenuButtons();
+        paintDesktopMenu();
+      } else if (state === 'unsupported') {
+        voiceOn = false;
+      }
+    }
+  });
+  return voiceListener;
+}
+
+function setVoiceEnabled(on, announce) {
+  const want = Boolean(on);
+  if (want && !voiceSupported()) {
+    voiceOn = false;
+    if (announce) showVrNotice('VOICE UNAVAILABLE');
+    paintVrMenuButtons();
+    paintDesktopMenu();
+    return;
+  }
+  voiceOn = want;
+  const listener = ensureVoiceListener();
+  if (listener) {
+    if (voiceOn) listener.start();
+    else listener.stop();
+  }
+  if (!voiceOn) voiceThrustOn = false;
+  if (announce) showVrNotice(voiceOn ? 'VOICE ON' : 'VOICE OFF');
+  paintVrMenuButtons();
+  paintDesktopMenu();
+}
+
+function openVoiceMenu() {
+  if (mapScreenOpen()) window.glideMap?.close();
+  if (scene.is('vr-mode')) {
+    if (!isVrMenuOpen()) {
+      scene.camera.getWorldQuaternion(camera.object3D.quaternion);
+      toggleVrMenu(camera.object3D.quaternion);
+    }
+    return;
+  }
+  if (!desktopMenuOpen()) toggleDesktopMenu();
+}
+
+function openVoiceMap() {
+  if (cloneView && window.GlideCloneView && !GlideCloneView.actionAllowed('map')) return;
+  if (scene.is('vr-mode') && !isVrMenuOpen()) {
+    scene.camera.getWorldQuaternion(camera.object3D.quaternion);
+    toggleVrMenu(camera.object3D.quaternion);
+  }
+  closeDesktopMenu();
+  window.glideMap?.open();
+  playVrSound('select');
+}
+
+function closeVoiceScreens() {
+  if (cloneView) {
+    window.glideMap?.release();
+    closeVrMenu();
+    closeDesktopMenu();
+    return;
+  }
+  if (!flightUiOpen()) return;
+  closeVrMenu();
+  closeDesktopMenu();
+  playVrSound('menuClose');
+}
+
+function setGravityEnabled(on) {
+  const next = Boolean(on);
+  if (gravityOn === next) {
+    showVrNotice(gravityOn ? 'GRAVITY ON' : 'GRAVITY OFF');
+    return;
+  }
+  gravityOn = next;
+  verticalVelocity = 0;
+  grounded = false;
+  walkGrounded = false;
+  jumpQueuedUntil = 0;
+  playVrSound(gravityOn ? 'gravityOn' : 'gravityOff');
+  showVrNotice(gravityOn ? 'GRAVITY ON' : 'GRAVITY OFF');
+  paintVrMenuButtons();
+  paintDesktopMenu();
+  updateControls();
+}
+
+function applyVoiceThrust() {
+  if (cloneView) {
+    showVrNotice('RELEASE CLONE VIEW FIRST');
+    return;
+  }
+  if (flightUiOpen()) return;
+  const mode = rollController.mode();
+  if (scene.is('vr-mode')) {
+    if (mode === 'harpoon') {
+      showVrNotice('HARPOON MODE HAS NO THRUST');
+      return;
+    }
+    if (mode === 'auto') {
+      const next = !rollController.autoOn();
+      rollController.setAuto(next);
+      thrust = next;
+      showVrToggleFeedback(next);
+      playVrSound(next ? 'thrustOn' : 'thrustOff');
+      if (next) document.body.classList.add('in-flight');
+      return;
+    }
+    voiceThrustOn = !voiceThrustOn;
+    playVrSound(voiceThrustOn ? 'thrustOn' : 'thrustOff');
+    showVrNotice(voiceThrustOn ? 'THRUST ON' : 'THRUST OFF');
+    if (voiceThrustOn) document.body.classList.add('in-flight');
+    return;
+  }
+  if (desktopAutoMode()) {
+    toggleAutoThrust();
+    return;
+  }
+  const next = !thrust;
+  setManualThrust(next);
+  playVrSound(next ? 'thrustOn' : 'thrustOff');
+  notify(next ? 'THRUST ON' : 'THRUST OFF');
+}
+
+function handleVoiceCommand(command) {
+  if (!voiceOn) return;
+  if (dialog.open) return;
+  const active = document.activeElement;
+  if (active && /INPUT|TEXTAREA/.test(active.tagName)) return;
+  if (command === 'menu') {
+    openVoiceMenu();
+    return;
+  }
+  if (command === 'map') {
+    openVoiceMap();
+    return;
+  }
+  if (command === 'close') {
+    closeVoiceScreens();
+    return;
+  }
+  if (command === 'harpoon') {
+    if (flightUiOpen()) return;
+    fireHarpoon();
+    return;
+  }
+  if (command === 'gravity-on' || command === 'gravity-off') {
+    if (cloneView) {
+      showVrNotice('RELEASE CLONE VIEW FIRST');
+      return;
+    }
+    setGravityEnabled(command === 'gravity-on');
+    return;
+  }
+  if (command === 'thrust') applyVoiceThrust();
+}
+
 async function loadVrConfig() {
   if (!window.GlideVrConfig) return;
   try {
@@ -313,6 +493,7 @@ async function loadVrConfig() {
     gravityOn = Boolean(vrConfig.defaultGravity);
     quickGaze = Boolean(vrConfig.defaultQuickGaze);
     setNightMode(vrConfig.defaultSky === 'night');
+    if (!scene.is('vr-mode')) setVoiceEnabled(Boolean(vrConfig.defaultVoice), false);
     syncGazeDwell();
     if (window.GlideVrAudio) GlideVrAudio.configure(vrConfig);
     if (typeof applyVrPalette === 'function') applyVrPalette();
@@ -1146,13 +1327,18 @@ document.querySelector('#settings-button').addEventListener('click', () => {
 });
 document.querySelector('#vr-button').addEventListener('click', async () => {
   if (window.GlideVrAudio) GlideVrAudio.unlock();
+  // Ask for the microphone on this tap. A prompt after VR starts can drop the headset session.
+  if (vrConfig.defaultVoiceVr !== false) setVoiceEnabled(true, false);
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       await DeviceOrientationEvent.requestPermission();
     }
     if (cloneView) endCloneViewNow();
     await scene.enterVR();
-  } catch (error) { notify('VR UNAVAILABLE ON THIS DEVICE'); }
+  } catch (error) {
+    if (!scene.is('vr-mode')) setVoiceEnabled(Boolean(vrConfig.defaultVoice), false);
+    notify('VR UNAVAILABLE ON THIS DEVICE');
+  }
 });
 scene.addEventListener('enter-vr', () => {
   if (cloneView) endCloneViewNow();
@@ -1160,11 +1346,13 @@ scene.addEventListener('enter-vr', () => {
   rollController.reset();
   detachHarpoon();
   clearReleaseMomentum();
+  voiceThrustOn = false;
   if (gaze) gaze.setAttribute('visible', true);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
   closeDesktopMenu();
   releaseMouseLook();
+  setVoiceEnabled(vrConfig.defaultVoiceVr !== false, true);
   updateControls();
 });
 scene.addEventListener('exit-vr', () => {
@@ -1172,10 +1360,12 @@ scene.addEventListener('exit-vr', () => {
   rollController.reset();
   detachHarpoon();
   clearReleaseMomentum();
+  voiceThrustOn = false;
   if (gaze) gaze.setAttribute('visible', false);
   if (vrThrustNotice) vrThrustNotice.setAttribute('visible', false);
   closeVrMenu();
   if (vrDwellHud) vrDwellHud.setAttribute('visible', false);
+  setVoiceEnabled(Boolean(vrConfig.defaultVoice), false);
   updateControls();
 });
 
@@ -1617,6 +1807,7 @@ function startCloneView(target) {
       camera.setAttribute('look-controls', { enabled: false, touchEnabled: false });
     }
     if (!desktopAutoMode()) thrust = false;
+    voiceThrustOn = false;
     reverse = false;
     strafe = 0;
     pendingKnocks.length = 0;
@@ -1818,6 +2009,9 @@ AFRAME.registerComponent('flight-loop', {
       wasHarpoonCharging = false;
       if (rollController.takeHarpoonFire()) fireHarpoon(world, this.sampleWorld);
       thrustLevel = rollController.thrustLevel();
+      if (voiceThrustOn && rollController.mode() === 'manual' && !isVrMenuOpen()) {
+        thrustLevel = Math.max(thrustLevel, vrConfig.manualMaxThrust || 1);
+      }
       if (thrustLevel > 0) document.body.classList.add('in-flight');
     }
 
@@ -2698,6 +2892,7 @@ function isActionActive(choice) {
   if (choice === 'quick-gaze') return quickGaze;
   if (choice === 'day') return !nightOn;
   if (choice === 'night') return nightOn;
+  if (choice === 'voice') return voiceOn;
   if (choice === 'follow' || choice === 'release') return true;
   return false;
 }
@@ -2706,11 +2901,14 @@ function paintVrMenuButtons() {
   const mode = rollController.mode();
   const gravLabel = document.querySelector('.vr-menu-label[data-for="gravity"]');
   const gazeLabel = document.querySelector('.vr-menu-label[data-for="quick-gaze"]');
+  const voiceLabel = document.querySelector('.vr-menu-label[data-for="voice"]');
   const gravText = gravityOn ? 'GRAVITY: ON' : 'GRAVITY: OFF';
   const gazeSec = (activeDwellMs() / 1000).toFixed(1).replace(/\.0$/, '');
   const gazeText = quickGaze ? `GAZE: ${gazeSec}S (QUICK)` : `GAZE: ${gazeSec}S`;
+  const voiceText = voiceSupported() ? (voiceOn ? 'VOICE: ON' : 'VOICE: OFF') : 'VOICE: N/A';
   if (gravLabel && gravLabel.getAttribute('value') !== gravText) gravLabel.setAttribute('value', gravText);
   if (gazeLabel && gazeLabel.getAttribute('value') !== gazeText) gazeLabel.setAttribute('value', gazeText);
+  if (voiceLabel && voiceLabel.getAttribute('value') !== voiceText) voiceLabel.setAttribute('value', voiceText);
   if (vrMenuSubtitle) {
     const sub = `MODE: ${mode.toUpperCase()}  ·  GRAVITY: ${gravityOn ? 'ON' : 'OFF'}`;
     if (vrMenuSubtitle.getAttribute('value') !== sub) vrMenuSubtitle.setAttribute('value', sub);
@@ -2730,18 +2928,18 @@ function paintVrMenuButtons() {
       mainRelLbl.setAttribute('visible', following);
       if (following) {
         mainRes.setAttribute('width', '0.33');
-        mainRes.setAttribute('position', '0 -0.4 0.01');
-        mainResLbl.setAttribute('position', '0 -0.4 0.02');
+        mainRes.setAttribute('position', '0 -0.45 0.01');
+        mainResLbl.setAttribute('position', '0 -0.45 0.02');
         mainCls.setAttribute('width', '0.33');
-        mainCls.setAttribute('position', '0.36 -0.4 0.01');
-        mainClsLbl.setAttribute('position', '0.36 -0.4 0.02');
+        mainCls.setAttribute('position', '0.36 -0.45 0.01');
+        mainClsLbl.setAttribute('position', '0.36 -0.45 0.02');
       } else {
         mainRes.setAttribute('width', '0.51');
-        mainRes.setAttribute('position', '-0.27 -0.4 0.01');
-        mainResLbl.setAttribute('position', '-0.27 -0.4 0.02');
+        mainRes.setAttribute('position', '-0.27 -0.45 0.01');
+        mainResLbl.setAttribute('position', '-0.27 -0.45 0.02');
         mainCls.setAttribute('width', '0.51');
-        mainCls.setAttribute('position', '0.27 -0.4 0.01');
-        mainClsLbl.setAttribute('position', '0.27 -0.4 0.02');
+        mainCls.setAttribute('position', '0.27 -0.45 0.01');
+        mainClsLbl.setAttribute('position', '0.27 -0.45 0.02');
       }
     }
     const mapFollow = vrMapUi.querySelector('.vr-menu-item[data-action="follow"]');
@@ -2800,6 +2998,7 @@ function paintDesktopMenu() {
       const gazeSec = (activeDwellMs() / 1000).toFixed(1).replace(/\.0$/, '');
       button.textContent = quickGaze ? `GAZE: ${gazeSec}S (QUICK)` : `GAZE: ${gazeSec}S`;
     }
+    if (choice === 'voice') button.textContent = voiceSupported() ? (voiceOn ? 'VOICE: ON' : 'VOICE: OFF') : 'VOICE: N/A';
     button.classList.toggle('active', isActionActive(choice));
   });
   applyDesktopMenuRowColors();
@@ -2870,18 +3069,21 @@ function vrMenuAction(choice) {
   }
   if (choice === 'mode-manual') {
     rollController.setMode('manual');
+    voiceThrustOn = false;
     detachHarpoon();
     clearReleaseMomentum();
     playVrSound('modeManual');
     showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: MANUAL (NEAR RIGHT ROLL FIRES HARPOON)' : 'LOCOMOTION: MANUAL');
   } else if (choice === 'mode-auto' || choice === 'mode-constant') {
     rollController.setMode('auto');
+    voiceThrustOn = false;
     detachHarpoon();
     clearReleaseMomentum();
     playVrSound('modeAuto');
     showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: AUTO (ROLL LEFT TO TOGGLE)' : 'LOCOMOTION: AUTO (PRESS TO TOGGLE THRUST)');
   } else if (choice === 'mode-harpoon') {
     rollController.setMode('harpoon');
+    voiceThrustOn = false;
     playVrSound('modeHarpoon');
     showVrNotice(scene.is('vr-mode') ? 'LOCOMOTION: HARPOON (NEAR RIGHT ROLL)' : (touchFlightUi() ? 'LOCOMOTION: HARPOON (TAP THE VIEW)' : 'LOCOMOTION: HARPOON (CLICK OR SPACE)'));
   } else if (choice === 'gravity') {
@@ -2932,6 +3134,9 @@ function vrMenuAction(choice) {
     map?.rename();
     playVrSound('select');
     showVrNotice(`YOU ARE ${localName.toUpperCase()}`);
+  } else if (choice === 'voice') {
+    setVoiceEnabled(!voiceOn, true);
+    playVrSound('select');
   } else if (choice === 'close') {
     closeVrMenu();
     closeDesktopMenu();
@@ -3042,7 +3247,9 @@ else if (touchFlightQuery.addListener) touchFlightQuery.addListener(() => update
 window.glideVr = {
   config: vrConfig,
   mode: () => rollController.mode(),
-  setMode: (m) => { rollController.setMode(m); paintVrMenuButtons(); },
+  setMode: (m) => { rollController.setMode(m); voiceThrustOn = false; paintVrMenuButtons(); },
+  voice: () => voiceOn,
+  setVoice: (on) => setVoiceEnabled(on, false),
   gravity: () => gravityOn,
   setGravity: (on) => { gravityOn = Boolean(on); verticalVelocity = 0; grounded = false; walkGrounded = false; jumpQueuedUntil = 0; paintVrMenuButtons(); updateControls(); },
   quickGaze: () => quickGaze,
