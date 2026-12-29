@@ -14,6 +14,7 @@ caveFormations = true
 
 [terrain]
 # Broad rolling height and detail
+# broadAmplitude = 240
 broadAmplitude = 240
 broadScale = 330
 midAmplitude = 15
@@ -44,7 +45,8 @@ cliffInner = 34
 cliffOuter = 88
 
 [spires]
-spacing = 340
+# spacing = 340
+spacing = 240
 height = 190
 chance = 0.8
 knotChance = 0.7
