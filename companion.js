@@ -28,6 +28,7 @@
     visitRange: 78,
     exploreRange: 34,
     idleHideSec: 9,
+    pauseSpeakSec: 1.05,
     dissolveRate: 2.8,
     tetherCatch: 14
   });
@@ -169,6 +170,8 @@
       pendingLaugh: false,
       pendingHarpoon: null,
       pendingSpeech: false,
+      spokeThisPause: false,
+      greeted: false,
       presence: 0,
       presenceTarget: 0,
       lastMovedAt: 0,
@@ -185,11 +188,16 @@
     if (dist > 0.02 && dist < 12) {
       state.travel += dist;
       state.lastMovedAt = state.time;
+      state.spokeThisPause = false;
     }
     state.lastPlayer.x = player.x;
     state.lastPlayer.y = player.y;
     state.lastPlayer.z = player.z;
     return dist;
+  }
+
+  function isPaused(state) {
+    return state.arrived && state.time - state.lastMovedAt >= DEFAULTS.pauseSpeakSec;
   }
 
   function wantsPresence(state, ctx) {
@@ -267,11 +275,8 @@
       state.nextSpeak = state.time + 1.4;
       state.nextTease = state.time + randRange(random, DEFAULTS.teaseEveryMin, DEFAULTS.teaseEveryMax);
       state.nextLaugh = state.time + 0.6;
+      state.spokeThisPause = false;
       laugh(state, state.time);
-      speak(state, random, state.time);
-      state.speech.text = 'Hello. I came when the air started moving.';
-      state.speech.source = 'Companion';
-      state.speech.kind = 'hello';
     }
 
     state.presenceTarget = wantsPresence(state, ctx) ? 1 : 0;
@@ -299,16 +304,19 @@
     tetherToward(state, goal, seconds);
     keepClear(state, player);
 
+    const viewer = ctx.camera || player;
+    const dx = viewer.x - state.position.x;
+    const dy = viewer.y - state.position.y;
+    const dz = viewer.z - state.position.z;
+    const lookLen = hypot3(dx, dy, dz) || 1;
+    state.look.x = dx / lookLen;
+    state.look.y = dy / lookLen;
+    state.look.z = dz / lookLen;
+
     const boid = nearestBoid(ctx.boids, player, 48);
     if (boid && state.presence > 0.7) {
-      const pos = boid.position || boid;
-      const dx = pos.x - state.position.x;
-      const dz = pos.z - state.position.z;
-      const lookLen = Math.hypot(dx, dz) || 1;
-      state.look.x = dx / lookLen;
-      state.look.y = 0;
-      state.look.z = dz / lookLen;
       if (state.presenceTarget === 1 && state.time >= state.nextTease && !state.harpoon) {
+        const pos = boid.position || boid;
         const range = hypot3(pos.x - state.position.x, pos.y - state.position.y, pos.z - state.position.z);
         if (range < DEFAULTS.harpoonRange) {
           state.harpoon = {
@@ -323,18 +331,20 @@
         }
         state.nextTease = state.time + randRange(random, DEFAULTS.teaseEveryMin, DEFAULTS.teaseEveryMax);
       }
-    } else {
-      const dx = player.x - state.position.x;
-      const dz = player.z - state.position.z;
-      const lookLen = Math.hypot(dx, dz) || 1;
-      state.look.x = dx / lookLen;
-      state.look.y = 0;
-      state.look.z = dz / lookLen;
     }
 
     if (state.presenceTarget === 1 && state.presence > 0.7) {
       if (state.time >= state.nextLaugh) laugh(state, state.time);
-      if (state.time >= state.nextSpeak && !state.speech) speak(state, random, state.time);
+      if (isPaused(state) && !state.spokeThisPause && !state.speech) {
+        speak(state, random, state.time);
+        if (!state.greeted) {
+          state.speech.text = 'Hello. I came when the air started moving.';
+          state.speech.source = 'Companion';
+          state.speech.kind = 'hello';
+          state.greeted = true;
+        }
+        state.spokeThisPause = true;
+      }
     }
     return state;
   }
@@ -347,6 +357,7 @@
     shouldArrive,
     pickQuote,
     followTarget,
-    wantsPresence
+    wantsPresence,
+    isPaused
   };
 });

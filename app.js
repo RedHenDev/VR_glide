@@ -2321,6 +2321,7 @@ if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
 const companionState = window.GlideCompanion ? GlideCompanion.createCompanion() : null;
 let companionView = null;
 const companionLook = new THREE.Vector3();
+const companionCam = new THREE.Vector3();
 
 function prepareCompanionFace(image) {
   // Keep the PNG cutout as-is. Dark-pixel keying punched out pupils and the beanie.
@@ -2345,7 +2346,13 @@ function ensureCompanionView() {
   group.frustumCulled = false;
   const inner = new THREE.Mesh(
     new THREE.SphereGeometry(GlideCompanion.DEFAULTS.innerRadius, 28, 20),
-    new THREE.MeshLambertMaterial({ color: 0xf0d2b8, fog: false, transparent: true })
+    new THREE.MeshLambertMaterial({
+      color: 0xf0d2b8,
+      emissive: 0x7ec8e8,
+      emissiveIntensity: 0.18,
+      fog: false,
+      transparent: true
+    })
   );
   const faceHeight = GlideCompanion.DEFAULTS.innerRadius * 2.05;
   const faceWidth = faceHeight * (1758 / 2495);
@@ -2357,7 +2364,7 @@ function ensureCompanionView() {
       alphaTest: 0.08,
       fog: false,
       depthWrite: false,
-      side: THREE.DoubleSide
+      side: THREE.FrontSide
     })
   );
   face.position.z = GlideCompanion.DEFAULTS.innerRadius + 0.03;
@@ -2365,6 +2372,8 @@ function ensureCompanionView() {
     new THREE.SphereGeometry(GlideCompanion.DEFAULTS.glassRadius, 28, 20),
     new THREE.MeshPhongMaterial({
       color: 0xd8f4ff,
+      emissive: 0x8fd4f0,
+      emissiveIntensity: 0.22,
       transparent: true,
       opacity: 0.2,
       shininess: 90,
@@ -2446,9 +2455,12 @@ function paintCompanionBubble(speech) {
 
 function paintCompanionDissolve(view, presence, time) {
   const scatter = 1 - presence;
+  const night = Boolean(window.glideNight);
   view.inner.material.opacity = presence;
   view.face.material.opacity = presence;
   view.glass.material.opacity = 0.2 * presence;
+  view.inner.material.emissiveIntensity = (night ? 0.42 : 0.16) * presence;
+  view.glass.material.emissiveIntensity = (night ? 0.55 : 0.2) * presence;
   view.group.visible = presence > 0.04;
   view.artifacts.visible = scatter > 0.04;
   view.shards.forEach((shard, index) => {
@@ -2484,7 +2496,13 @@ function tickCompanionPresence(seconds, worldReady, heading) {
     boids: glideBoids,
     players: companionPlayers(),
     cloneView: Boolean(cloneView),
-    uiOpen: flightUiOpen()
+    uiOpen: flightUiOpen(),
+    camera: (() => {
+      const cam = activeCamera();
+      if (!cam || !cam.getWorldPosition) return player;
+      cam.getWorldPosition(companionCam);
+      return companionCam;
+    })()
   });
   if (!view) return;
   if (!companionState.arrived) {
@@ -2501,7 +2519,12 @@ function tickCompanionPresence(seconds, worldReady, heading) {
     companionState.position.y + companionState.look.y,
     companionState.position.z + companionState.look.z
   );
-  view.group.lookAt(companionLook);
+  if (scene.camera) {
+    scene.camera.getWorldPosition(companionCam);
+    view.group.lookAt(companionCam);
+  } else {
+    view.group.lookAt(companionLook);
+  }
   const laugh = 1 + companionState.laughPulse * 0.06;
   view.inner.scale.setScalar(laugh);
   view.face.scale.setScalar(laugh);

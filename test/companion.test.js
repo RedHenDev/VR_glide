@@ -148,6 +148,21 @@ test('companion dissolves after the player stays still, then returns when moveme
   assert.ok(companion.presence > 0.7);
 });
 
+test('companion waits for a pause before offering a line', () => {
+  const companion = createCompanion({ random: seeded(12) });
+  const player = { x: 0, y: 75, z: 120 };
+  for (let i = 0; i < 40; i += 1) tick(companion, 0.05, idleCtx(player));
+  for (let i = 0; i < 30; i += 1) {
+    player.z -= 0.5;
+    tick(companion, 0.05, idleCtx(player));
+  }
+  assert.equal(companion.arrived, true);
+  assert.equal(companion.speech, null);
+  for (let i = 0; i < 30; i += 1) tick(companion, 0.05, idleCtx(player));
+  assert.ok(companion.speech);
+  assert.equal(companion.speech.kind, 'hello');
+});
+
 test('pickQuote avoids recent lines when the pool allows', () => {
   const recent = QUOTES.slice(0, 6).map((quote) => quote.text);
   const quote = pickQuote(recent, seeded(21));
