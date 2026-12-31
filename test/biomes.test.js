@@ -5,6 +5,25 @@ const { surfaceHeight, setSeed, applyConfig, config, baseDensity } = require('..
 const biomeFeatures = require('../biome-formations');
 const { computeChunkColors, computeMossMask } = require('../geometry-utils');
 
+test('biome weights stay continuous when a third biome enters the blend', () => {
+  setSeed(0);
+  applyConfig({ biomePreview: -1 });
+  let previous = biomes.weightsAt(2396, 1530.1);
+  let maxStep = 0;
+  for (let x = 2397; x <= 2424; x++) {
+    const weights = biomes.weightsAt(x, 1530.1);
+    let sum = 0;
+    for (let i = 0; i < weights.length; i++) {
+      sum += weights[i];
+      maxStep = Math.max(maxStep, Math.abs(weights[i] - previous[i]));
+    }
+    assert.ok(Math.abs(sum - 1) < 1e-6, `weights should sum to 1, got ${sum}`);
+    previous = weights;
+  }
+  assert.ok(maxStep < 0.08, `biome weight jumped ${maxStep.toFixed(3)} across a triple border`);
+  applyConfig({ biomePreview: -1 });
+});
+
 test('opening spawn stays the wilds biome', () => {
   setSeed(0);
   applyConfig({ biomePreview: -1 });

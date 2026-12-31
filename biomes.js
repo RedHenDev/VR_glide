@@ -144,26 +144,19 @@
     return id;
   }
 
-  function nearestSites(x, z) {
+  function neighborhoodSites(x, z) {
     const [wx, wz] = warp(x, z);
     const cx = Math.floor(wx / state.cellSize);
     const cz = Math.floor(wz / state.cellSize);
-    let first = null;
-    let second = null;
+    const sites = [];
     for (let iz = cz - 1; iz <= cz + 1; iz++) {
       for (let ix = cx - 1; ix <= cx + 1; ix++) {
         const point = site(ix, iz);
-        const dist = Math.hypot(wx - point.x, wz - point.z);
-        const entry = { dist, biome: point.biome, x: point.x, z: point.z };
-        if (!first || dist < first.dist) {
-          second = first;
-          first = entry;
-        } else if (!second || dist < second.dist) {
-          second = entry;
-        }
+        sites.push({ dist: Math.hypot(wx - point.x, wz - point.z), biome: point.biome });
       }
     }
-    return { first, second: second || first };
+    sites.sort((a, b) => a.dist - b.dist);
+    return sites;
   }
 
   function emptyWeights() {
@@ -176,16 +169,23 @@
       weights[state.preview] = 1;
       return weights;
     }
-    const nearby = nearestSites(x, z);
-    const edge = Math.max(0, nearby.second.dist - nearby.first.dist);
-    const primary = nearby.first.biome;
-    const secondary = nearby.second.biome;
-    if (primary === secondary) {
-      weights[primary] = 1;
+    // Weight every nearby site by how much farther it is than the closest one.
+    // Blending only the two closest let a third biome replace the runner-up in
+    // one step, dropping Wilds geology from about 0.5 to 0 and raising a
+    // near-vertical wall that the flight sphere and chunk mesh disagreed on.
+    const sites = neighborhoodSites(x, z);
+    const nearest = sites[0].dist;
+    let total = 0;
+    for (const entry of sites) {
+      const raw = 1 - smoothstep(0, state.blend, entry.dist - nearest);
+      if (raw <= 0) continue;
+      weights[entry.biome] += raw;
+      total += raw;
+    }
+    if (total > 0) {
+      for (let i = 0; i < weights.length; i++) weights[i] /= total;
     } else {
-      const mix = 0.5 * (1 - smoothstep(0, state.blend, edge));
-      weights[primary] = 1 - mix;
-      weights[secondary] = mix;
+      weights[0] = 1;
     }
     const spawn = 1 - smoothstep(state.spawnRadius, state.spawnRadius + state.spawnFade, Math.hypot(x, z));
     if (spawn > 0) {
