@@ -2323,30 +2323,15 @@ let companionView = null;
 const companionLook = new THREE.Vector3();
 
 function prepareCompanionFace(image) {
-  const size = 512;
+  // Keep the PNG cutout as-is. Dark-pixel keying punched out pupils and the beanie.
+  const height = 512;
+  const width = Math.max(1, Math.round(height * (image.width / image.height)));
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
-  const scale = Math.max(size / image.width, size / image.height) * 1.04;
-  const width = image.width * scale;
-  const height = image.height * scale;
-  ctx.drawImage(image, (size - width) / 2, (size - height) / 2 - 18, width, height);
-  const pixels = ctx.getImageData(0, 0, size, size);
-  const data = pixels.data;
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size * 0.48;
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const i = (y * size + x) * 4;
-      const dx = x - cx;
-      const dy = y - cy;
-      const dark = data[i] < 24 && data[i + 1] < 24 && data[i + 2] < 24;
-      if (dark || dx * dx + dy * dy > radius * radius) data[i + 3] = 0;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(image, 0, 0, width, height);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
@@ -2362,11 +2347,20 @@ function ensureCompanionView() {
     new THREE.SphereGeometry(GlideCompanion.DEFAULTS.innerRadius, 28, 20),
     new THREE.MeshLambertMaterial({ color: 0xf0d2b8, fog: false, transparent: true })
   );
+  const faceHeight = GlideCompanion.DEFAULTS.innerRadius * 2.05;
+  const faceWidth = faceHeight * (1758 / 2495);
   const face = new THREE.Mesh(
-    new THREE.CircleGeometry(GlideCompanion.DEFAULTS.innerRadius * 0.92, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, fog: false, depthWrite: false })
+    new THREE.PlaneGeometry(faceWidth, faceHeight),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      alphaTest: 0.08,
+      fog: false,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
   );
-  face.position.z = GlideCompanion.DEFAULTS.innerRadius + 0.02;
+  face.position.z = GlideCompanion.DEFAULTS.innerRadius + 0.03;
   const glass = new THREE.Mesh(
     new THREE.SphereGeometry(GlideCompanion.DEFAULTS.glassRadius, 28, 20),
     new THREE.MeshPhongMaterial({
