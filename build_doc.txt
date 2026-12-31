@@ -38,7 +38,7 @@ custom Socket.IO and multiplayer test instructions.
 
 ## Current Dev
 
-0 Minimap screen. Topology.
+0 Minimap screen. Topology. DONE
 
 0 Remove brake. For desktop, non-VR mobile, thrust is not toggle.
 Instead, a thrust only as keydown/tap; also, extend desktop 
