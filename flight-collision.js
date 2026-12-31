@@ -19,7 +19,15 @@
     return { x, y, z, length: Math.hypot(x, y, z) };
   }
 
-  function contact(sample, position, radius, proximity) {
+  // Chunk cells are about 4.7 m, so a steep visible face can sit in front of the
+  // analytic contact. Heightfield clearance is in density units, and a steep
+  // wall gradient is often well above 1, so the extra gap is applied in metres.
+  // Sliding along that face can still close on a protruding triangle, so the
+  // margin is large enough to keep the camera about one metre outside.
+  const VERTICAL_WALL_MARGIN = 1.85;
+  const VERTICAL_WALL_NORMAL_Y = 0.8;
+
+  function contact(sample, position, radius, proximity, options = {}) {
     const density = sample(position.x, position.y, position.z);
     // Heightfield density is vertical separation, not distance to nearby rock.
     // A camera more than `proximity` above the ground can still overlap a lid,
@@ -57,16 +65,25 @@
     const gradient = field.length / (2 * epsilon);
     // Terrace risers make heightfield gradients huge, so a probe hit uses the
     // opposite probe direction instead of that unstable finite difference.
+    let hit;
     if (hitProbe && clearance > 0) {
       const length = Math.hypot(hitProbe[0], hitProbe[1], hitProbe[2]) || 1;
-      return {
+      hit = {
         clearance,
         normal: { x: -hitProbe[0] / length, y: -hitProbe[1] / length, z: -hitProbe[2] / length },
         gradient: Math.min(Math.max(gradient, 0.5), 3)
       };
+    } else if (gradient < 0.00001) {
+      hit = { clearance, normal: null, gradient: 0 };
+    } else {
+      hit = { clearance, normal: { x: -field.x / field.length, y: -field.y / field.length, z: -field.z / field.length }, gradient };
     }
-    if (gradient < 0.00001) return { clearance, normal: null, gradient: 0 };
-    return { clearance, normal: { x: -field.x / field.length, y: -field.y / field.length, z: -field.z / field.length }, gradient };
+    const margin = options.verticalMargin || 0;
+    const normalLimit = options.verticalNormalY === undefined ? VERTICAL_WALL_NORMAL_Y : options.verticalNormalY;
+    if (margin > 0 && hit.normal && Math.abs(hit.normal.y) < normalLimit) {
+      hit.clearance += margin * Math.max(hit.gradient, 0.5);
+    }
+    return hit;
   }
 
   function move(start, displacement, sample, options = {}) {
@@ -74,18 +91,22 @@
     const maxStep = options.maxStep || 0.75;
     const proximity = options.proximity || 12;
     const skin = 0.01;
+    const contactOptions = {
+      verticalMargin: options.verticalMargin === undefined ? VERTICAL_WALL_MARGIN : options.verticalMargin,
+      verticalNormalY: options.verticalNormalY
+    };
     const position = { x: start.x, y: start.y, z: start.z };
     const steps = Math.max(1, Math.ceil(Math.hypot(displacement.x, displacement.y, displacement.z) / maxStep));
     const step = { x: displacement.x / steps, y: displacement.y / steps, z: displacement.z / steps };
     let collided = false;
     const pushOut = () => {
-      let current = contact(sample, position, radius, proximity);
+      let current = contact(sample, position, radius, proximity, contactOptions);
       for (let attempt = 0; current.clearance > 0 && current.normal && attempt < 6; attempt++) {
         const push = Math.min(4, current.clearance / Math.max(current.gradient, 0.5) + skin);
         position.x += current.normal.x * push;
         position.y += current.normal.y * push;
         position.z += current.normal.z * push;
-        current = contact(sample, position, radius, proximity);
+        current = contact(sample, position, radius, proximity, contactOptions);
         collided = true;
       }
       return current;
@@ -97,7 +118,7 @@
       let remaining = { ...step };
       for (let attempt = 0; attempt < 3; attempt++) {
         const target = { x: position.x + remaining.x, y: position.y + remaining.y, z: position.z + remaining.z };
-        const next = contact(sample, target, radius, proximity);
+        const next = contact(sample, target, radius, proximity, contactOptions);
         if (next.clearance <= 0) { Object.assign(position, target); break; }
         collided = true;
         if (!next.normal) break;
@@ -129,5 +150,5 @@
     return { position, collided };
   }
 
-  return { move, contact };
+  return { move, contact, VERTICAL_WALL_MARGIN };
 });

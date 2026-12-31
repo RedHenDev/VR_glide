@@ -109,16 +109,18 @@
       0.2,
       options.skin
     );
-    const base = collision.move(lifted, { x: wish.x, y: 0, z: wish.z }, sample, { radius });
+    // Steep walkable slopes still slide. Only near-vertical contacts use the flight wall margin.
+    const wallOptions = { radius, verticalNormalY: 0.45 };
+    const base = collision.move(lifted, { x: wish.x, y: 0, z: wish.z }, sample, wallOptions);
     let chosen = base.position;
     let progress = hypot2(chosen.x - position.x, chosen.z - position.z);
     let collided = base.collided;
 
     if (progress < wanted * 0.94) {
-      const raised = collision.move(lifted, { x: 0, y: options.stepHeight, z: 0 }, sample, { radius });
+      const raised = collision.move(lifted, { x: 0, y: options.stepHeight, z: 0 }, sample, wallOptions);
       const rise = raised.position.y - lifted.y;
       if (rise > 0.08) {
-        const stepped = collision.move(raised.position, { x: wish.x, y: 0, z: wish.z }, sample, { radius });
+        const stepped = collision.move(raised.position, { x: wish.x, y: 0, z: wish.z }, sample, wallOptions);
         const stepProgress = hypot2(stepped.position.x - position.x, stepped.position.z - position.z);
         if (stepProgress > progress + 0.012) {
           chosen = stepped.position;
@@ -148,7 +150,7 @@
       y: verticalVelocity * seconds,
       z: wish.z
     };
-    const motion = collision.move(start, displacement, sample, { radius: options.radius });
+    const motion = collision.move(start, displacement, sample, { radius: options.radius, verticalNormalY: 0.45 });
     let position = motion.position;
     let vy = verticalVelocity;
     let grounded = false;

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { move, contact } = require('../flight-collision');
 const { baseDensity, surfaceHeight, applyConfig, setSeed, config, createField } = require('../cave-field');
+const { buildChunk } = require('../cave-mesh');
 const biomes = require('../biomes');
 const biomeFeatures = require('../biome-formations');
 const landscape = require('../landscape-config');
@@ -270,6 +271,144 @@ test('flying into a vertical mixed-biome wall keeps the sphere outside rock', ()
         }
       }
     }
+  } finally {
+    restoreDefaults();
+  }
+});
+
+function closestOnTriangle(point, a, b, c) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const ap = [point[0] - a[0], point[1] - a[1], point[2] - a[2]];
+  const d1 = ab[0] * ap[0] + ab[1] * ap[1] + ab[2] * ap[2];
+  const d2 = ac[0] * ap[0] + ac[1] * ap[1] + ac[2] * ap[2];
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = [point[0] - b[0], point[1] - b[1], point[2] - b[2]];
+  const d3 = ab[0] * bp[0] + ab[1] * bp[1] + ab[2] * bp[2];
+  const d4 = ac[0] * bp[0] + ac[1] * bp[1] + ac[2] * bp[2];
+  if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    return [a[0] + ab[0] * v, a[1] + ab[1] * v, a[2] + ab[2] * v];
+  }
+  const cp = [point[0] - c[0], point[1] - c[1], point[2] - c[2]];
+  const d5 = ab[0] * cp[0] + ab[1] * cp[1] + ab[2] * cp[2];
+  const d6 = ac[0] * cp[0] + ac[1] * cp[1] + ac[2] * cp[2];
+  if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    return [a[0] + ac[0] * w, a[1] + ac[1] * w, a[2] + ac[2] * w];
+  }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+    return [b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w];
+  }
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom;
+  const w = vc * denom;
+  return [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w];
+}
+
+const steepMeshCache = new Map();
+
+function steepMeshGap(position) {
+  const size = config.chunkSize;
+  const cells = config.cellsPerChunk;
+  const base = [
+    Math.floor(position.x / size) * size,
+    Math.floor(position.y / size) * size,
+    Math.floor(position.z / size) * size
+  ];
+  let best = Infinity;
+  const point = [position.x, position.y, position.z];
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const origin = [base[0] + ox * size, base[1] + oy * size, base[2] + oz * size];
+        const key = origin.join(',');
+        if (!steepMeshCache.has(key)) steepMeshCache.set(key, buildChunk(origin, size, cells, [], false, false));
+        const mesh = steepMeshCache.get(key);
+        for (let i = 0; i < mesh.indices.length; i += 3) {
+          const corners = [];
+          for (let k = 0; k < 3; k++) {
+            const index = mesh.indices[i + k] * 3;
+            corners.push([
+              origin[0] + mesh.positions[index],
+              origin[1] + mesh.positions[index + 1],
+              origin[2] + mesh.positions[index + 2]
+            ]);
+          }
+          const [a, b, c] = corners;
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          const nx = uy * vz - uz * vy;
+          const ny = uz * vx - ux * vz;
+          const nz = ux * vy - uy * vx;
+          const length = Math.hypot(nx, ny, nz) || 1;
+          if (Math.abs(ny / length) >= 0.55) continue;
+          const closest = closestOnTriangle(point, a, b, c);
+          const distance = Math.hypot(closest[0] - point[0], closest[1] - point[1], closest[2] - point[2]);
+          if (distance < best) best = distance;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function flyIntoWall(start, direction, sample, frames = 180) {
+  let position = { ...start };
+  let minGap = Infinity;
+  let collided = false;
+  for (let i = 0; i < frames; i++) {
+    const result = move(position, {
+      x: direction.x * 4 / 60,
+      y: 0,
+      z: direction.z * 4 / 60
+    }, sample, { radius: RADIUS });
+    position = result.position;
+    if (!result.collided) continue;
+    collided = true;
+    const gap = steepMeshGap(position);
+    if (gap < minGap) minGap = gap;
+  }
+  return { position, minGap, collided };
+}
+
+test('slow flight into a steep visible wall keeps the camera about one metre outside', () => {
+  applyLiveLandscape();
+  try {
+    setSeed(0);
+    applyConfig({ biomePreview: -1 });
+    const field = createField();
+    const sample = (x, y, z) => field.sample(x, y, z);
+    const approaches = [
+      {
+        start: { x: -168, y: surfaceHeight(-168, -186) + 2, z: -186 },
+        direction: { x: 0, y: 0, z: -1 }
+      },
+      {
+        start: { x: -209.6, y: 71.38109779587525, z: -216 },
+        direction: { x: 1, y: 0, z: 0 }
+      }
+    ];
+    for (const approach of approaches) {
+      assert.ok(sample(approach.start.x, approach.start.y, approach.start.z) < -0.4, 'wall approach should start in open air');
+      const result = flyIntoWall(approach.start, approach.direction, sample);
+      assert.equal(result.collided, true);
+      assert.ok(sample(result.position.x, result.position.y, result.position.z) < 0.05, 'camera entered rock');
+      assert.ok(result.minGap >= 1, `camera stayed ${result.minGap.toFixed(3)} m from the visible steep wall`);
+    }
+
+    let cave = { x: -18, y: -159, z: -786 };
+    for (let i = 0; i < 40; i++) {
+      cave = move(cave, { x: 0, y: 0, z: 4 / 60 }, sample, { radius: RADIUS }).position;
+    }
+    assert.ok(cave.z > -785.5, 'cave corridor should stay open');
+    assert.ok(sample(cave.x, cave.y, cave.z) < -1);
   } finally {
     restoreDefaults();
   }
