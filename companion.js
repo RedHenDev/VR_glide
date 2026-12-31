@@ -5,10 +5,10 @@
   const DEFAULTS = Object.freeze({
     arriveDelaySec: 3.2,
     arriveTravel: 9,
-    followDistance: 11.5,
-    followHeight: 2.4,
-    followSide: 5.8,
-    personalSpace: 6.2,
+    followDistance: 9.4,
+    followHeight: 1.9,
+    followSide: 4.6,
+    personalSpace: 5.1,
     hoverAmp: 0.52,
     hoverHz: 0.36,
     speakEveryMin: 10.5,
@@ -23,8 +23,8 @@
     harpoonRange: 38,
     harpoonHoldSec: 0.72,
     maxSpeed: 15.5,
-    innerRadius: 1.28,
-    glassRadius: 1.78,
+    innerRadius: 1.02,
+    glassRadius: 1.42,
     visitRange: 78,
     exploreRange: 34,
     idleHideSec: 9,
@@ -119,9 +119,9 @@
     const rz = fx;
     const hover = Math.sin(time * Math.PI * 2 * DEFAULTS.hoverHz) * DEFAULTS.hoverAmp;
     return {
-      x: player.x + rx * DEFAULTS.followSide + fx * 3.2,
+      x: player.x + rx * DEFAULTS.followSide + fx * 2.6,
       y: player.y + DEFAULTS.followHeight + hover,
-      z: player.z + rz * DEFAULTS.followSide + fz * 3.2
+      z: player.z + rz * DEFAULTS.followSide + fz * 2.6
     };
   }
 
