@@ -279,8 +279,15 @@
     const spireGridZ = Math.round((z + 220) / WORLD_CONFIG.spireSpacing);
     const spire = spireAt(spireGridX, spireGridZ);
     const knot = wilds >= 0.5 && spire.enabled && Math.abs(x - spire.x) < 90 && Math.abs(z - spire.z) < 90 ? spireKnotAt(spireGridX, spireGridZ) : null;
-    const biomeId = biomes.dominantAt(x, z);
-    const biomeForms = biomeId === 0 ? [] : biomeFeatures.featuresNear(biomeId, x, z, WORLD_CONFIG.seed, surfaceHeight);
+    const biomeForms = [];
+    const biomeWeights = biomes.weightsAt(x, z);
+    for (let biomeId = 1; biomeId <= 9; biomeId++) {
+      if (biomeWeights[biomeId] < 0.02) continue;
+      const nearby = biomeFeatures.featuresNear(biomeId, x, z, WORLD_CONFIG.seed, surfaceHeight);
+      for (const feature of nearby) {
+        if (biomes.dominantAt(feature.x, feature.z) === biomeId) biomeForms.push(feature);
+      }
+    }
     return {
       passageX: x - passageX,
       passageY: -88 + 15 * Math.sin(z * 0.004),
