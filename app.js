@@ -1,4 +1,4 @@
-/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideVoiceCommands, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideBiomes, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView */
+/* global AFRAME, THREE, io, lucide, GlideVrConfig, GlideVrAudio, GlideVoiceCommands, GlideFlightControls, GlideHarpoonSwing, GlideCollision, GlideWalkMotion, GlideRockCollision, GlidePlayerCollision, GlideBoids, GlideBoidsConfig, GlideCaveField, GlideBiomes, GlideLandscapeConfig, GlidePyramidSpace, GlidePyramidConfig, GlidePyramidAim, GlideMultiplayer, GlideCloneView, GlideCompanion */
 const scene = document.querySelector('#scene');
 const rig = document.querySelector('#rig');
 const camera = document.querySelector('#camera');
@@ -1357,6 +1357,7 @@ document.querySelector('#vr-button').addEventListener('click', async () => {
 });
 scene.addEventListener('enter-vr', () => {
   if (cloneView) endCloneViewNow();
+  document.body.classList.add('in-vr');
   if (window.GlideVrAudio) GlideVrAudio.unlock();
   rollController.reset();
   detachHarpoon();
@@ -1372,6 +1373,7 @@ scene.addEventListener('enter-vr', () => {
 });
 scene.addEventListener('exit-vr', () => {
   if (cloneView) endCloneViewNow();
+  document.body.classList.remove('in-vr');
   rollController.reset();
   detachHarpoon();
   clearReleaseMomentum();
@@ -2002,6 +2004,7 @@ AFRAME.registerComponent('flight-loop', {
     const seconds = Math.min(delta / 1000, 0.05);
     if (cloneView) {
       tickCloneView(this, time, delta, seconds);
+      tickCompanionPresence(seconds, Boolean(world && world.ready), this.direction);
       return;
     }
     scene.camera.getWorldQuaternion(this.quaternion);
@@ -2305,6 +2308,7 @@ AFRAME.registerComponent('flight-loop', {
       broadcastPose(this.rotation);
       lastBroadcast = time;
     }
+    tickCompanionPresence(seconds, Boolean(world && world.ready), this.direction);
   }
 });
 scene.setAttribute('flight-loop', '');
@@ -2313,6 +2317,200 @@ if (window.lucide) lucide.createIcons();
 const bootParams = new URLSearchParams(location.search);
 if (bootParams.get('capture')) document.body.classList.add('capture');
 if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
+
+const companionState = window.GlideCompanion ? GlideCompanion.createCompanion() : null;
+let companionView = null;
+const companionLook = new THREE.Vector3();
+const companionCam = new THREE.Vector3();
+
+function prepareCompanionFace(image) {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const scale = Math.max(size / image.width, size / image.height) * 1.04;
+  const width = image.width * scale;
+  const height = image.height * scale;
+  ctx.drawImage(image, (size - width) / 2, (size - height) / 2 - 18, width, height);
+  const pixels = ctx.getImageData(0, 0, size, size);
+  const data = pixels.data;
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = size * 0.48;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = (y * size + x) * 4;
+      const dx = x - cx;
+      const dy = y - cy;
+      const dark = data[i] < 24 && data[i + 1] < 24 && data[i + 2] < 24;
+      if (dark || dx * dx + dy * dy > radius * radius) data[i + 3] = 0;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function ensureCompanionView() {
+  if (companionView || !companionState) return companionView;
+  const group = new THREE.Group();
+  group.visible = false;
+  group.frustumCulled = false;
+  const inner = new THREE.Mesh(
+    new THREE.SphereGeometry(GlideCompanion.DEFAULTS.innerRadius, 28, 20),
+    new THREE.MeshLambertMaterial({ color: 0xf0d2b8, fog: false })
+  );
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(GlideCompanion.DEFAULTS.innerRadius * 0.92, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, fog: false, depthWrite: false })
+  );
+  face.position.z = GlideCompanion.DEFAULTS.innerRadius + 0.02;
+  const glass = new THREE.Mesh(
+    new THREE.SphereGeometry(GlideCompanion.DEFAULTS.glassRadius, 28, 20),
+    new THREE.MeshPhongMaterial({
+      color: 0xd8f4ff,
+      transparent: true,
+      opacity: 0.2,
+      shininess: 90,
+      specular: 0xffffff,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false
+    })
+  );
+  const bubble = document.createElement('a-entity');
+  bubble.setAttribute('visible', false);
+  bubble.innerHTML = '<a-plane width="2.55" height="0.78" color="#f7fbf8" material="shader: flat; transparent: true; opacity: 0.94"></a-plane><a-plane width="2.62" height="0.85" color="#35494e" position="0 0 -0.006" material="shader: flat; transparent: true; opacity: 0.55"></a-plane><a-text class="companion-source" value="" align="center" width="3.1" color="#3f6a64" position="0 0.24 0.01"></a-text><a-text class="companion-quote" value="" align="center" wrap-count="28" width="3.4" color="#173b38" position="0 -0.04 0.01"></a-text>';
+  const harpoonGeom = new THREE.CylinderGeometry(0.025, 0.025, 1, 6);
+  harpoonGeom.translate(0, 0.5, 0);
+  const harpoon = new THREE.Mesh(
+    harpoonGeom,
+    new THREE.MeshBasicMaterial({ color: 0x8be6d6, fog: false, transparent: true, opacity: 0.9 })
+  );
+  harpoon.visible = false;
+  harpoon.frustumCulled = false;
+  group.add(inner);
+  group.add(face);
+  group.add(glass);
+  scene.object3D.add(group);
+  scene.object3D.add(harpoon);
+  scene.appendChild(bubble);
+  companionView = { group, inner, face, glass, bubble, harpoon, faceReady: false };
+  const image = new Image();
+  image.onload = () => {
+    face.material.map = prepareCompanionFace(image);
+    face.material.needsUpdate = true;
+    companionView.faceReady = true;
+  };
+  image.src = 'assets/bn_1.png';
+  return companionView;
+}
+
+function paintCompanionBubble(speech) {
+  const html = document.querySelector('#companion-bubble');
+  const source = document.querySelector('#companion-bubble-source');
+  const text = document.querySelector('#companion-bubble-text');
+  const view = companionView;
+  if (!speech) {
+    if (html) html.hidden = true;
+    if (view) view.bubble.setAttribute('visible', false);
+    return;
+  }
+  const own = speech.kind === 'own';
+  if (html && source && text) {
+    html.hidden = Boolean(scene.is('vr-mode'));
+    html.classList.toggle('own', own);
+    source.textContent = speech.source || '';
+    text.textContent = speech.text;
+  }
+  if (!view) return;
+  view.bubble.setAttribute('visible', Boolean(scene.is('vr-mode')));
+  const quote = view.bubble.querySelector('.companion-quote');
+  const label = view.bubble.querySelector('.companion-source');
+  if (quote) {
+    quote.setAttribute('value', speech.text);
+    quote.setAttribute('color', own ? '#e0b000' : '#173b38');
+  }
+  if (label) label.setAttribute('value', (speech.source || '').toUpperCase());
+}
+
+function companionPlayers() {
+  const players = [];
+  remotePilots.forEach((pilot) => {
+    players.push(pilot.object3D.position);
+  });
+  return players;
+}
+
+function tickCompanionPresence(seconds, worldReady, heading) {
+  if (!companionState || !window.GlideCompanion) return;
+  const view = ensureCompanionView();
+  const player = playerPosition();
+  GlideCompanion.tick(companionState, seconds, {
+    worldReady,
+    player,
+    heading: heading ? { x: heading.x, y: heading.y, z: heading.z } : { x: 0, y: 0, z: -1 },
+    sample: boidWorldSample,
+    surfaceHeight: boidSurfaceHeight,
+    boids: glideBoids,
+    players: companionPlayers()
+  });
+  if (!view) return;
+  view.group.visible = Boolean(companionState.visible);
+  if (!companionState.visible) {
+    view.harpoon.visible = false;
+    paintCompanionBubble(null);
+    return;
+  }
+  view.group.position.set(companionState.position.x, companionState.position.y, companionState.position.z);
+  companionLook.set(
+    companionState.position.x + companionState.look.x,
+    companionState.position.y + companionState.look.y,
+    companionState.position.z + companionState.look.z
+  );
+  view.group.lookAt(companionLook);
+  const laugh = 1 + companionState.laughPulse * 0.06;
+  view.inner.scale.setScalar(laugh);
+  view.face.scale.setScalar(laugh);
+  view.glass.rotation.y += seconds * 0.35;
+  if (companionState.pendingLaugh) playVrSound('companionLaugh');
+  if (companionState.pendingHarpoon && companionState.pendingHarpoon.boid) {
+    const boid = companionState.pendingHarpoon.boid;
+    const dir = {
+      x: boid.position.x - companionState.position.x,
+      y: boid.position.y - companionState.position.y,
+      z: boid.position.z - companionState.position.z
+    };
+    const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    knockBoid(boid, { x: dir.x / len, y: dir.y / len, z: dir.z / len }, 7.5);
+    playVrSound('companionHarpoon');
+  }
+  if (companionState.harpoon) {
+    view.harpoon.visible = true;
+    const from = companionState.position;
+    const to = companionState.harpoon;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const length = Math.max(0.05, Math.hypot(dx, dy, dz));
+    view.harpoon.position.set(from.x, from.y, from.z);
+    view.harpoon.scale.set(1, length, 1);
+    view.harpoon.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / length, dy / length, dz / length));
+  } else {
+    view.harpoon.visible = false;
+  }
+  paintCompanionBubble(companionState.speech);
+  if (companionState.speech && scene.camera) {
+    scene.camera.getWorldPosition(companionCam);
+    view.bubble.object3D.position.set(companionState.position.x, companionState.position.y + 2.35, companionState.position.z);
+    view.bubble.object3D.lookAt(companionCam);
+  }
+}
+
+whenSceneCameraReady(() => ensureCompanionView());
 
 function boidWorldSample(x, y, z) {
   const loop = scene.components['flight-loop'];
