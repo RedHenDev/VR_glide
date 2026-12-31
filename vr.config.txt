@@ -71,7 +71,7 @@ defaultSky = day
 
 [voice]
 # Listen for spoken commands when entering VR: on or off
-defaultVoiceVr = on
+defaultVoiceVr = off
 # Listen for spoken commands outside VR: on or off
 defaultVoice = off
 
