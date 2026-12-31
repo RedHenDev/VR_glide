@@ -32,7 +32,7 @@ autoThrust = 0.5
 harpoonTriggerDeg = 15
 harpoonResetDeg = 8
 harpoonHoldMs = 600
-harpoonRange = 512
+harpoonRange = 222
 # Reel-in speed in m/s. The tether shortens at this rate while you swing.
 harpoonSpeed = 68
 harpoonArrivalRadius = 3.5
@@ -48,13 +48,15 @@ harpoonReleaseDamp = 4.5
 defaultGravity = on
 # Downward acceleration in m/s^2 when gravity is on.
 # The harpoon swing also uses this value while gravity is off.
-gravityAccel = 18
+gravityAccel = 180
+# default gravityAccel = 18
 # Terminal fall speed in m/s
 maxFallSpeed = 360
 # Movement speed in m/s while walking under gravity
 gravityMoveSpeed = 16
 # Upward jump speed in m/s for non-VR walking (Shift or the JUMP button)
-jumpSpeed = 8.5
+jumpSpeed = 22
+# default jumpSpeed = 8.5
 # Stand securely on slopes up to this gradient in degrees; steeper ground slides
 standSlopeDeg = 42
 
