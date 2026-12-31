@@ -87,7 +87,8 @@ spawnRadius = 560
 
 [streaming]
 # default chunkSize = 96
-chunkSize = 132
+# cool chunkSize = 132
+chunkSize = 112
 # default cellsPerChunk = 28
 cellsPerChunk = 28
 # Detailed terrain radius in chunks. 3 keeps a 7x7 chunk square, 672 m across.
@@ -98,7 +99,7 @@ cellsPerChunk = 28
 generatedChunkRadius = 3
 visibleChunkRadius = 7
 # visibleVerticalRadius = 2
-visibleVerticalRadius = 2
+visibleVerticalRadius = 3
 prefetchChunkRadius = 4
 retainChunkRadius = 5
 horizonChunkRadius = 12
