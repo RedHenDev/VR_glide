@@ -26,7 +26,10 @@
     innerRadius: 1.28,
     glassRadius: 1.78,
     visitRange: 78,
-    exploreRange: 34
+    exploreRange: 34,
+    idleHideSec: 9,
+    dissolveRate: 2.8,
+    tetherCatch: 14
   });
 
   const QUOTES = Object.freeze([
@@ -106,16 +109,6 @@
     return state.travel >= DEFAULTS.arriveTravel;
   }
 
-  function openHeight(ctx, x, z, fallbackY) {
-    const sample = ctx.sample;
-    const surface = ctx.surfaceHeight ? ctx.surfaceHeight(x, z) : 0;
-    const tries = [fallbackY, surface + 14, surface + 22, surface - 18, 24];
-    for (const y of tries) {
-      if (!sample || sample(x, y, z) < -4) return y;
-    }
-    return surface + 18;
-  }
-
   function followTarget(player, heading, time) {
     const hx = heading && Number.isFinite(heading.x) ? heading.x : 0;
     const hz = heading && Number.isFinite(heading.z) ? heading.z : -1;
@@ -142,20 +135,6 @@
       if (dist < bestDist) {
         bestDist = dist;
         best = boid;
-      }
-    }
-    return best;
-  }
-
-  function nearbyPlayer(players, self, range) {
-    if (!players || !players.length) return null;
-    let best = null;
-    let bestDist = range;
-    for (const player of players) {
-      const dist = hypot3(player.x - self.x, player.y - self.y, player.z - self.z);
-      if (dist > 8 && dist < bestDist) {
-        bestDist = dist;
-        best = player;
       }
     }
     return best;
@@ -189,6 +168,10 @@
       laughPulse: 0,
       pendingLaugh: false,
       pendingHarpoon: null,
+      pendingSpeech: false,
+      presence: 0,
+      presenceTarget: 0,
+      lastMovedAt: 0,
       random
     };
   }
@@ -196,13 +179,33 @@
   function noteTravel(state, player) {
     if (!state.lastPlayer) {
       state.lastPlayer = { x: player.x, y: player.y, z: player.z };
-      return;
+      return 0;
     }
     const dist = hypot3(player.x - state.lastPlayer.x, player.y - state.lastPlayer.y, player.z - state.lastPlayer.z);
-    if (dist > 0.02 && dist < 12) state.travel += dist;
+    if (dist > 0.02 && dist < 12) {
+      state.travel += dist;
+      state.lastMovedAt = state.time;
+    }
     state.lastPlayer.x = player.x;
     state.lastPlayer.y = player.y;
     state.lastPlayer.z = player.z;
+    return dist;
+  }
+
+  function wantsPresence(state, ctx) {
+    if (!state.arrived) return false;
+    if (ctx.cloneView || ctx.uiOpen) return false;
+    return state.time - state.lastMovedAt <= DEFAULTS.idleHideSec;
+  }
+
+  function tetherToward(state, target, dt) {
+    const catchUp = Math.min(1, dt * DEFAULTS.tetherCatch);
+    state.position.x += (target.x - state.position.x) * catchUp;
+    state.position.y += (target.y - state.position.y) * catchUp;
+    state.position.z += (target.z - state.position.z) * catchUp;
+    state.velocity.x = (target.x - state.position.x) / Math.max(dt, 0.008);
+    state.velocity.y = (target.y - state.position.y) / Math.max(dt, 0.008);
+    state.velocity.z = (target.z - state.position.z) / Math.max(dt, 0.008);
   }
 
   function speak(state, random, now) {
@@ -215,6 +218,7 @@
       kind: quote.kind,
       until: now + DEFAULTS.speakHoldSec
     };
+    state.pendingSpeech = true;
     state.nextSpeak = now + randRange(random, DEFAULTS.speakEveryMin, DEFAULTS.speakEveryMax);
   }
 
@@ -223,26 +227,6 @@
     state.laughPulse = 1;
     state.pendingLaugh = true;
     state.nextLaugh = now + randRange(state.random, DEFAULTS.laughEveryMin, DEFAULTS.laughEveryMax);
-  }
-
-  function steerToward(state, target, dt, maxSpeed) {
-    const dx = target.x - state.position.x;
-    const dy = target.y - state.position.y;
-    const dz = target.z - state.position.z;
-    const dist = hypot3(dx, dy, dz) || 1;
-    const speed = Math.min(maxSpeed, dist * 1.8);
-    state.velocity.x += ((dx / dist) * speed - state.velocity.x) * Math.min(1, dt * 3.4);
-    state.velocity.y += ((dy / dist) * speed - state.velocity.y) * Math.min(1, dt * 3.4);
-    state.velocity.z += ((dz / dist) * speed - state.velocity.z) * Math.min(1, dt * 3.4);
-    state.position.x += state.velocity.x * dt;
-    state.position.y += state.velocity.y * dt;
-    state.position.z += state.velocity.z * dt;
-    const lookLen = hypot3(state.velocity.x, state.velocity.y, state.velocity.z);
-    if (lookLen > 0.4) {
-      state.look.x = state.velocity.x / lookLen;
-      state.look.y = state.velocity.y / lookLen;
-      state.look.z = state.velocity.z / lookLen;
-    }
   }
 
   function keepClear(state, player) {
@@ -266,19 +250,21 @@
     noteTravel(state, player);
     state.pendingLaugh = false;
     state.pendingHarpoon = null;
+    state.pendingSpeech = false;
 
     if (!state.arrived) {
       if (!shouldArrive(state, ctx)) return state;
       const heading = ctx.heading || { x: 0, z: -1 };
       const spawn = followTarget(player, heading, state.time);
-      state.position.x = spawn.x + heading.x * 18;
-      state.position.y = spawn.y + 4;
-      state.position.z = spawn.z + heading.z * 18;
+      state.position.x = spawn.x;
+      state.position.y = spawn.y;
+      state.position.z = spawn.z;
       state.arrived = true;
-      state.visible = true;
-      state.mode = 'arriving';
+      state.mode = 'follow';
+      state.lastMovedAt = state.time;
+      state.presence = 0;
+      state.presenceTarget = 1;
       state.nextSpeak = state.time + 1.4;
-      state.nextExplore = state.time + randRange(random, DEFAULTS.exploreEveryMin, DEFAULTS.exploreEveryMax);
       state.nextTease = state.time + randRange(random, DEFAULTS.teaseEveryMin, DEFAULTS.teaseEveryMax);
       state.nextLaugh = state.time + 0.6;
       laugh(state, state.time);
@@ -288,31 +274,43 @@
       state.speech.kind = 'hello';
     }
 
+    state.presenceTarget = wantsPresence(state, ctx) ? 1 : 0;
+    const fade = Math.min(1, seconds * DEFAULTS.dissolveRate);
+    state.presence += (state.presenceTarget - state.presence) * fade;
+    if (state.presence < 0.02 && state.presenceTarget === 0) state.presence = 0;
+    if (state.presence > 0.98 && state.presenceTarget === 1) state.presence = 1;
+    state.visible = state.arrived;
+
+    if (state.presenceTarget === 0) {
+      state.speech = null;
+      state.harpoon = null;
+      state.mode = 'dissolved';
+    } else if (state.mode === 'dissolved') {
+      state.mode = 'follow';
+    }
+
     if (state.speech && state.time >= state.speech.until) state.speech = null;
     if (state.harpoon && state.time >= state.harpoon.until) state.harpoon = null;
     state.laughPulse = Math.max(0, state.laughUntil - state.time) / 0.85;
 
     const heading = ctx.heading || { x: 0, y: 0, z: -1 };
-    let goal = followTarget(player, heading, state.time);
-    let speed = DEFAULTS.maxSpeed;
+    const goal = followTarget(player, heading, state.time);
+    if (state.laughPulse > 0) goal.y += state.laughPulse * 0.28;
+    tetherToward(state, goal, seconds);
+    keepClear(state, player);
 
-    if (state.mode === 'arriving') {
-      const dist = hypot3(goal.x - state.position.x, goal.y - state.position.y, goal.z - state.position.z);
-      if (dist < 2.4) state.mode = 'follow';
-    } else if (state.mode === 'explore' && state.time < state.exploreUntil) {
-      goal = state.target;
-      speed = 11;
-    } else if (state.mode === 'tease' && state.time < state.teaseUntil) {
-      const boid = nearestBoid(ctx.boids, state.position, 90) || nearestBoid(ctx.boids, player, 90);
-      if (boid) {
-        const pos = boid.position || boid;
-        goal = {
-          x: pos.x + Math.sin(state.time * 2.1) * 3.4,
-          y: pos.y + 2.1 + Math.sin(state.time * 3.2) * 0.4,
-          z: pos.z + Math.cos(state.time * 2.1) * 3.4
-        };
-        speed = 14;
-        if (!state.harpoon && state.time > state.teaseUntil - 2.4 && hypot3(pos.x - state.position.x, pos.y - state.position.y, pos.z - state.position.z) < DEFAULTS.harpoonRange) {
+    const boid = nearestBoid(ctx.boids, player, 48);
+    if (boid && state.presence > 0.7) {
+      const pos = boid.position || boid;
+      const dx = pos.x - state.position.x;
+      const dz = pos.z - state.position.z;
+      const lookLen = Math.hypot(dx, dz) || 1;
+      state.look.x = dx / lookLen;
+      state.look.y = 0;
+      state.look.z = dz / lookLen;
+      if (state.presenceTarget === 1 && state.time >= state.nextTease && !state.harpoon) {
+        const range = hypot3(pos.x - state.position.x, pos.y - state.position.y, pos.z - state.position.z);
+        if (range < DEFAULTS.harpoonRange) {
           state.harpoon = {
             x: pos.x,
             y: pos.y,
@@ -323,41 +321,9 @@
           state.pendingHarpoon = state.harpoon;
           laugh(state, state.time);
         }
-      } else {
-        state.mode = 'follow';
-      }
-    } else if (state.mode === 'visit' && state.time < state.visitUntil) {
-      const other = nearbyPlayer(ctx.players, player, DEFAULTS.visitRange);
-      if (other) {
-        goal = followTarget(other, heading, state.time);
-        speed = 13;
-      } else {
-        state.mode = 'follow';
+        state.nextTease = state.time + randRange(random, DEFAULTS.teaseEveryMin, DEFAULTS.teaseEveryMax);
       }
     } else {
-      state.mode = 'follow';
-      if (state.time >= state.nextExplore) {
-        const angle = random() * Math.PI * 2;
-        const dist = 16 + random() * DEFAULTS.exploreRange;
-        const x = player.x + Math.cos(angle) * dist;
-        const z = player.z + Math.sin(angle) * dist;
-        const y = openHeight(ctx, x, z, player.y + 3);
-        state.target = { x, y, z };
-        state.mode = 'explore';
-        state.exploreUntil = state.time + 4.2 + random() * 2.4;
-        state.nextExplore = state.time + randRange(random, DEFAULTS.exploreEveryMin, DEFAULTS.exploreEveryMax);
-        goal = state.target;
-      } else if (state.time >= state.nextTease && nearestBoid(ctx.boids, player, 70)) {
-        state.mode = 'tease';
-        state.teaseUntil = state.time + 3.6 + random() * 1.8;
-        state.nextTease = state.time + randRange(random, DEFAULTS.teaseEveryMin, DEFAULTS.teaseEveryMax);
-      } else if (state.time >= state.nextSpeak && nearbyPlayer(ctx.players, player, DEFAULTS.visitRange) && random() < 0.35) {
-        state.mode = 'visit';
-        state.visitUntil = state.time + 4.5;
-      }
-    }
-
-    if (state.mode === 'follow' || state.mode === 'arriving') {
       const dx = player.x - state.position.x;
       const dz = player.z - state.position.z;
       const lookLen = Math.hypot(dx, dz) || 1;
@@ -366,16 +332,10 @@
       state.look.z = dz / lookLen;
     }
 
-    goal.y = openHeight(ctx, goal.x, goal.z, goal.y);
-    if (state.laughPulse > 0) goal.y += state.laughPulse * 0.38;
-    steerToward(state, goal, seconds, speed);
-    keepClear(state, player);
-    if (ctx.sample && ctx.sample(state.position.x, state.position.y, state.position.z) > -2.2) {
-      state.position.y += 6 * seconds;
+    if (state.presenceTarget === 1 && state.presence > 0.7) {
+      if (state.time >= state.nextLaugh) laugh(state, state.time);
+      if (state.time >= state.nextSpeak && !state.speech) speak(state, random, state.time);
     }
-
-    if (state.time >= state.nextLaugh && state.mode !== 'waiting') laugh(state, state.time);
-    if (state.time >= state.nextSpeak && !state.speech) speak(state, random, state.time);
     return state;
   }
 
@@ -386,6 +346,7 @@
     tick,
     shouldArrive,
     pickQuote,
-    followTarget
+    followTarget,
+    wantsPresence
   };
 });

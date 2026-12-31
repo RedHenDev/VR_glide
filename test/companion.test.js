@@ -67,9 +67,9 @@ test('follow hover stays a gentle sine around the player without crowding', () =
   companion.age = 10;
   companion.travel = 20;
   companion.nextSpeak = 999;
-  companion.nextExplore = 999;
   companion.nextTease = 999;
   companion.nextLaugh = 999;
+  companion.lastMovedAt = 10;
   const player = { x: 4, y: 70, z: 10 };
   const start = followTarget(player, { x: 0, z: -1 }, 0);
   companion.position.x = start.x;
@@ -92,6 +92,60 @@ test('follow hover stays a gentle sine around the player without crowding', () =
   assert.ok(maxY - minY < 2.2);
   const hover = followTarget(player, { x: 0, z: -1 }, 0.4);
   assert.ok(Math.abs(hover.y - (player.y + DEFAULTS.followHeight)) <= DEFAULTS.hoverAmp + 0.001);
+});
+
+test('tethered companion stays near the player follow offset while flying', () => {
+  const companion = createCompanion({ random: seeded(5) });
+  companion.arrived = true;
+  companion.mode = 'follow';
+  companion.presence = 1;
+  companion.presenceTarget = 1;
+  companion.age = 12;
+  companion.travel = 20;
+  companion.time = 12;
+  companion.lastMovedAt = 12;
+  companion.nextSpeak = 999;
+  companion.nextTease = 999;
+  companion.nextLaugh = 999;
+  const player = { x: 0, y: 72, z: 40 };
+  const start = followTarget(player, { x: 0, z: -1 }, 12);
+  companion.position.x = start.x;
+  companion.position.y = start.y;
+  companion.position.z = start.z;
+  for (let i = 0; i < 30; i += 1) {
+    player.z -= 0.8;
+    companion.lastMovedAt = companion.time + 0.05;
+    tick(companion, 0.05, idleCtx(player));
+    const goal = followTarget(player, { x: 0, z: -1 }, companion.time);
+    const dist = Math.hypot(
+      companion.position.x - goal.x,
+      companion.position.y - goal.y,
+      companion.position.z - goal.z
+    );
+    assert.ok(dist < 2.4);
+  }
+});
+
+test('companion dissolves after the player stays still, then returns when movement resumes', () => {
+  const companion = createCompanion({ random: seeded(8) });
+  const player = { x: 0, y: 75, z: 120 };
+  for (let i = 0; i < 40; i += 1) tick(companion, 0.05, idleCtx(player));
+  for (let i = 0; i < 24; i += 1) {
+    player.z -= 0.5;
+    tick(companion, 0.05, idleCtx(player));
+  }
+  for (let i = 0; i < 20; i += 1) tick(companion, 0.05, idleCtx(player));
+  assert.equal(companion.arrived, true);
+  assert.ok(companion.presence > 0.8);
+  for (let i = 0; i < 220; i += 1) tick(companion, 0.05, idleCtx(player));
+  assert.ok(companion.presence < 0.15);
+  player.z -= 1.2;
+  tick(companion, 0.05, idleCtx(player));
+  for (let i = 0; i < 30; i += 1) {
+    player.z -= 0.4;
+    tick(companion, 0.05, idleCtx(player));
+  }
+  assert.ok(companion.presence > 0.7);
 });
 
 test('pickQuote avoids recent lines when the pool allows', () => {

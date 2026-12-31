@@ -229,6 +229,11 @@
         tone(audio, 740, 0, 0.08, 0.16, 'sine', 988);
         tone(audio, 1174.66, 0.05, 0.1, 0.12, 'triangle');
         break;
+      case 'companionMessage':
+        tone(audio, 659.25, 0, 0.07, 0.14, 'sine');
+        tone(audio, 783.99, 0.07, 0.08, 0.13, 'sine');
+        tone(audio, 987.77, 0.15, 0.12, 0.12, 'triangle');
+        break;
       default:
         tone(audio, 659.25, 0, 0.08, 0.24, 'sine');
         break;
