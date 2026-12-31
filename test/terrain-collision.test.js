@@ -222,6 +222,59 @@ test('biome landforms stay solid across a biome border sample', () => {
   }
 });
 
+test('mixed biome borders stay continuous where a third biome meets', () => {
+  applyLiveLandscape();
+  try {
+    setSeed(0);
+    applyConfig({ biomePreview: -1 });
+    let previousHeight = surfaceHeight(2396, 1530.1);
+    let previousWilds = biomes.weightsAt(2396, 1530.1)[0];
+    let maxHeightJump = 0;
+    let maxWildsJump = 0;
+    for (let x = 2397; x <= 2424; x++) {
+      const height = surfaceHeight(x, 1530.1);
+      const wilds = biomes.weightsAt(x, 1530.1)[0];
+      maxHeightJump = Math.max(maxHeightJump, Math.abs(height - previousHeight));
+      maxWildsJump = Math.max(maxWildsJump, Math.abs(wilds - previousWilds));
+      previousHeight = height;
+      previousWilds = wilds;
+    }
+    assert.ok(maxHeightJump < 4, `biome corner height jumped ${maxHeightJump.toFixed(2)} m in 1 m`);
+    assert.ok(maxWildsJump < 0.08, `Wilds weight jumped ${maxWildsJump.toFixed(3)} in 1 m`);
+  } finally {
+    restoreDefaults();
+  }
+});
+
+test('flying into a vertical mixed-biome wall keeps the sphere outside rock', () => {
+  applyLiveLandscape();
+  try {
+    setSeed(0);
+    applyConfig({ biomePreview: -1 });
+    const radius = RADIUS;
+    const start = { x: 2423.26, y: surfaceHeight(2423.26, 1534.89) + 8, z: 1534.89 };
+    assert.ok(baseDensity(start.x, start.y, start.z) < -0.4, 'start should be in open air');
+    const ax = -0.9396926207859082;
+    const az = -0.3420201433256686;
+    for (const speed of [18, 36, 68]) {
+      for (const angle of [0, -25, 20]) {
+        const rad = angle * Math.PI / 180;
+        const dx = ax * Math.cos(rad) - az * Math.sin(rad);
+        const dz = az * Math.cos(rad) + ax * Math.sin(rad);
+        let position = { ...start };
+        for (let i = 0; i < 80; i++) {
+          position = move(position, { x: dx * speed / 60, y: 0, z: dz * speed / 60 }, baseDensity, { radius }).position;
+          const overlap = sphereMaxDensity(baseDensity, position, radius);
+          assert.ok(overlap <= 0.25, `biome wall overlap ${overlap.toFixed(3)} at speed ${speed} angle ${angle} frame ${i}`);
+          assert.ok(baseDensity(position.x, position.y, position.z) < 0.05, `camera entered rock at speed ${speed} angle ${angle}`);
+        }
+      }
+    }
+  } finally {
+    restoreDefaults();
+  }
+});
+
 test('opening wilds spawn still collides with the ground and keeps caves', () => {
   applyLiveLandscape();
   try {
