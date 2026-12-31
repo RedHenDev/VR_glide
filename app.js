@@ -2321,7 +2321,6 @@ if (bootParams.get('warp')) warpTo(bootParams.get('warp'));
 const companionState = window.GlideCompanion ? GlideCompanion.createCompanion() : null;
 let companionView = null;
 const companionLook = new THREE.Vector3();
-const companionCam = new THREE.Vector3();
 
 function prepareCompanionFace(image) {
   const size = 512;
@@ -2361,7 +2360,7 @@ function ensureCompanionView() {
   group.frustumCulled = false;
   const inner = new THREE.Mesh(
     new THREE.SphereGeometry(GlideCompanion.DEFAULTS.innerRadius, 28, 20),
-    new THREE.MeshLambertMaterial({ color: 0xf0d2b8, fog: false })
+    new THREE.MeshLambertMaterial({ color: 0xf0d2b8, fog: false, transparent: true })
   );
   const face = new THREE.Mesh(
     new THREE.CircleGeometry(GlideCompanion.DEFAULTS.innerRadius * 0.92, 32),
@@ -2381,9 +2380,24 @@ function ensureCompanionView() {
       fog: false
     })
   );
-  const bubble = document.createElement('a-entity');
-  bubble.setAttribute('visible', false);
-  bubble.innerHTML = '<a-plane width="2.55" height="0.78" color="#f7fbf8" material="shader: flat; transparent: true; opacity: 0.94"></a-plane><a-plane width="2.62" height="0.85" color="#35494e" position="0 0 -0.006" material="shader: flat; transparent: true; opacity: 0.55"></a-plane><a-text class="companion-source" value="" align="center" width="3.1" color="#3f6a64" position="0 0.24 0.01"></a-text><a-text class="companion-quote" value="" align="center" wrap-count="28" width="3.4" color="#173b38" position="0 -0.04 0.01"></a-text>';
+  const artifacts = new THREE.Group();
+  artifacts.frustumCulled = false;
+  const shards = [];
+  for (let i = 0; i < 18; i += 1) {
+    const shard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08 + (i % 3) * 0.04, 0.05, 0.08),
+      new THREE.MeshBasicMaterial({
+        color: i % 2 ? 0x8fd4f0 : 0x7ec8e8,
+        transparent: true,
+        opacity: 0.7,
+        fog: false,
+        depthWrite: false
+      })
+    );
+    shard.frustumCulled = false;
+    artifacts.add(shard);
+    shards.push(shard);
+  }
   const harpoonGeom = new THREE.CylinderGeometry(0.025, 0.025, 1, 6);
   harpoonGeom.translate(0, 0.5, 0);
   const harpoon = new THREE.Mesh(
@@ -2396,9 +2410,9 @@ function ensureCompanionView() {
   group.add(face);
   group.add(glass);
   scene.object3D.add(group);
+  scene.object3D.add(artifacts);
   scene.object3D.add(harpoon);
-  scene.appendChild(bubble);
-  companionView = { group, inner, face, glass, bubble, harpoon, faceReady: false };
+  companionView = { group, inner, face, glass, artifacts, shards, harpoon, faceReady: false, lastSpeech: '' };
   const image = new Image();
   image.onload = () => {
     face.material.map = prepareCompanionFace(image);
@@ -2413,10 +2427,12 @@ function paintCompanionBubble(speech) {
   const html = document.querySelector('#companion-bubble');
   const source = document.querySelector('#companion-bubble-source');
   const text = document.querySelector('#companion-bubble-text');
-  const view = companionView;
+  const vrBubble = document.querySelector('#vr-companion-bubble');
+  const vrQuote = document.querySelector('#vr-companion-quote');
+  const vrSource = document.querySelector('#vr-companion-source');
   if (!speech) {
     if (html) html.hidden = true;
-    if (view) view.bubble.setAttribute('visible', false);
+    if (vrBubble) vrBubble.setAttribute('visible', false);
     return;
   }
   const own = speech.kind === 'own';
@@ -2426,15 +2442,31 @@ function paintCompanionBubble(speech) {
     source.textContent = speech.source || '';
     text.textContent = speech.text;
   }
-  if (!view) return;
-  view.bubble.setAttribute('visible', Boolean(scene.is('vr-mode')));
-  const quote = view.bubble.querySelector('.companion-quote');
-  const label = view.bubble.querySelector('.companion-source');
-  if (quote) {
-    quote.setAttribute('value', speech.text);
-    quote.setAttribute('color', own ? '#e0b000' : '#173b38');
+  if (vrBubble) vrBubble.setAttribute('visible', Boolean(scene.is('vr-mode')));
+  if (vrQuote) {
+    vrQuote.setAttribute('value', speech.text);
+    vrQuote.setAttribute('color', own ? '#e0b000' : '#173b38');
   }
-  if (label) label.setAttribute('value', (speech.source || '').toUpperCase());
+  if (vrSource) vrSource.setAttribute('value', (speech.source || '').toUpperCase());
+}
+
+function paintCompanionDissolve(view, presence, time) {
+  const scatter = 1 - presence;
+  view.inner.material.opacity = presence;
+  view.face.material.opacity = presence;
+  view.glass.material.opacity = 0.2 * presence;
+  view.group.visible = presence > 0.04;
+  view.artifacts.visible = scatter > 0.04;
+  view.shards.forEach((shard, index) => {
+    const wobble = time * (1.4 + (index % 5) * 0.17) + index;
+    shard.position.set(
+      Math.sin(wobble) * (0.35 + scatter * 1.55),
+      Math.cos(wobble * 1.3) * (0.28 + scatter * 1.2),
+      Math.sin(wobble * 0.7 + 1.2) * (0.35 + scatter * 1.55)
+    );
+    shard.rotation.set(wobble, wobble * 0.6, 0);
+    shard.material.opacity = scatter > 0.04 ? 0.28 + scatter * 0.55 : 0;
+  });
 }
 
 function companionPlayers() {
@@ -2456,16 +2488,20 @@ function tickCompanionPresence(seconds, worldReady, heading) {
     sample: boidWorldSample,
     surfaceHeight: boidSurfaceHeight,
     boids: glideBoids,
-    players: companionPlayers()
+    players: companionPlayers(),
+    cloneView: Boolean(cloneView),
+    uiOpen: flightUiOpen()
   });
   if (!view) return;
-  view.group.visible = Boolean(companionState.visible);
-  if (!companionState.visible) {
+  if (!companionState.arrived) {
+    view.group.visible = false;
+    view.artifacts.visible = false;
     view.harpoon.visible = false;
     paintCompanionBubble(null);
     return;
   }
   view.group.position.set(companionState.position.x, companionState.position.y, companionState.position.z);
+  view.artifacts.position.copy(view.group.position);
   companionLook.set(
     companionState.position.x + companionState.look.x,
     companionState.position.y + companionState.look.y,
@@ -2476,8 +2512,9 @@ function tickCompanionPresence(seconds, worldReady, heading) {
   view.inner.scale.setScalar(laugh);
   view.face.scale.setScalar(laugh);
   view.glass.rotation.y += seconds * 0.35;
-  if (companionState.pendingLaugh) playVrSound('companionLaugh');
-  if (companionState.pendingHarpoon && companionState.pendingHarpoon.boid) {
+  paintCompanionDissolve(view, companionState.presence, companionState.time);
+  if (companionState.pendingLaugh && companionState.presence > 0.6) playVrSound('companionLaugh');
+  if (companionState.pendingHarpoon && companionState.pendingHarpoon.boid && companionState.presence > 0.6) {
     const boid = companionState.pendingHarpoon.boid;
     const dir = {
       x: boid.position.x - companionState.position.x,
@@ -2488,7 +2525,7 @@ function tickCompanionPresence(seconds, worldReady, heading) {
     knockBoid(boid, { x: dir.x / len, y: dir.y / len, z: dir.z / len }, 7.5);
     playVrSound('companionHarpoon');
   }
-  if (companionState.harpoon) {
+  if (companionState.harpoon && companionState.presence > 0.5) {
     view.harpoon.visible = true;
     const from = companionState.position;
     const to = companionState.harpoon;
@@ -2502,12 +2539,11 @@ function tickCompanionPresence(seconds, worldReady, heading) {
   } else {
     view.harpoon.visible = false;
   }
-  paintCompanionBubble(companionState.speech);
-  if (companionState.speech && scene.camera) {
-    scene.camera.getWorldPosition(companionCam);
-    view.bubble.object3D.position.set(companionState.position.x, companionState.position.y + 2.35, companionState.position.z);
-    view.bubble.object3D.lookAt(companionCam);
-  }
+  const speech = companionState.presence > 0.55 ? companionState.speech : null;
+  paintCompanionBubble(speech);
+  const speechKey = speech ? speech.text : '';
+  if (speechKey && speechKey !== view.lastSpeech) playVrSound('companionMessage');
+  view.lastSpeech = speechKey;
 }
 
 whenSceneCameraReady(() => ensureCompanionView());
