@@ -45,6 +45,7 @@
   <script defer src="multiplayer.js"></script>
   <script defer src="topo-map.js"></script>
   <script defer src="clone-view.js"></script>
+  <script defer src="companion.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -154,6 +155,10 @@
     <div class="aim-hint" id="aim-hint" aria-hidden="true"></div>
     <div class="portal-fade" id="portal-fade" aria-hidden="true"></div>
     <div class="notice" id="notice" role="status" aria-live="polite"></div>
+    <div class="companion-bubble" id="companion-bubble" hidden>
+      <p class="companion-bubble-source" id="companion-bubble-source"></p>
+      <p class="companion-bubble-text" id="companion-bubble-text"></p>
+    </div>
     <div class="clone-view-hud" id="clone-view-hud" hidden>
       <span id="clone-view-name">CLONE VIEW</span>
       <button id="clone-view-exit" type="button">EXIT VIEW</button>

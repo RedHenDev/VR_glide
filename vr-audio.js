@@ -219,6 +219,16 @@
         chipSweep(audio, [1046.5, 783.99, 659.25, 523.25, 392], 0.065, 0.36, 0.26);
         tone(audio, 392, 0.22, 0.32, 0.18, 'triangle', 196);
         break;
+      case 'companionLaugh':
+        tone(audio, 523.25, 0, 0.07, 0.22, 'sine', 659.25);
+        tone(audio, 659.25, 0.09, 0.07, 0.2, 'sine', 783.99);
+        tone(audio, 587.33, 0.18, 0.08, 0.18, 'triangle', 698.46);
+        tone(audio, 783.99, 0.28, 0.1, 0.16, 'sine');
+        break;
+      case 'companionHarpoon':
+        tone(audio, 740, 0, 0.08, 0.16, 'sine', 988);
+        tone(audio, 1174.66, 0.05, 0.1, 0.12, 'triangle');
+        break;
       default:
         tone(audio, 659.25, 0, 0.08, 0.24, 'sine');
         break;
