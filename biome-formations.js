@@ -18,8 +18,7 @@
   }
 
   function cylinder(x, y, z, cx, cz, radius, y0, y1) {
-    if (y < y0 || y > y1) return -Infinity;
-    return radius - Math.hypot(x - cx, z - cz);
+    return Math.min(radius - Math.hypot(x - cx, z - cz), y - y0, y1 - y);
   }
 
   const SPACING = {
@@ -76,12 +75,16 @@
     const along = (x - feature.x) * Math.cos(feature.phase) + (z - feature.z) * Math.sin(feature.phase);
     const across = -(x - feature.x) * Math.sin(feature.phase) + (z - feature.z) * Math.cos(feature.phase);
     const length = 46 * feature.scale;
-    if (Math.abs(along) > length) return -Infinity;
-    const crest = feature.y + 8 + 26 * feature.scale * (1 - (along / length) ** 2);
+    const taper = Math.min(1, (along / length) ** 2);
+    const crest = feature.y + 8 + 26 * feature.scale * (1 - taper);
     const curve = 7 * Math.sin(along * 0.07 + feature.phase);
     const thickness = 5.5 * feature.scale;
-    if (y < feature.y - 4 || y > crest) return -Infinity;
-    return thickness - Math.abs(across - curve);
+    return Math.min(
+      thickness - Math.abs(across - curve),
+      y - (feature.y - 4),
+      crest - y,
+      length - Math.abs(along)
+    );
   }
 
   function faultNeedles(feature, x, y, z) {
@@ -106,9 +109,8 @@
     const outer = 13 * feature.scale;
     const inner = 7.5 * feature.scale;
     const top = feature.y + 42 * feature.scale;
-    if (y < feature.y - 6 || y > top) return -Infinity;
     const radial = Math.hypot(x - feature.x, z - feature.z);
-    return Math.min(outer - radial, radial - inner);
+    return Math.min(outer - radial, radial - inner, y - (feature.y - 6), top - y);
   }
 
   function terraceDrum(feature, x, y, z) {
@@ -118,9 +120,8 @@
       const radius = (26 - step * 4.5) * feature.scale;
       const y0 = feature.y + step * 9 * feature.scale;
       const y1 = y0 + 8 * feature.scale;
-      if (y < y0 || y > y1) continue;
       const radial = Math.hypot(x - feature.x, z - feature.z);
-      density = Math.max(density, Math.min(radius - radial, radial - hole));
+      density = Math.max(density, Math.min(radius - radial, radial - hole, y - y0, y1 - y));
     }
     return density;
   }
@@ -135,9 +136,13 @@
       const across = (x - feature.x) * nx + (z - feature.z) * nz;
       const height = (36 + i * 10) * feature.scale;
       const width = (18 - i * 3) * feature.scale;
-      if (y < feature.y - 3 || y > feature.y + height) continue;
-      const taper = 1 - (y - feature.y) / height;
-      density = Math.max(density, Math.min(width * taper - Math.abs(along), 4.8 * feature.scale - Math.abs(across)));
+      const taper = Math.max(0.08, 1 - (y - feature.y) / height);
+      density = Math.max(density, Math.min(
+        width * taper - Math.abs(along),
+        4.8 * feature.scale - Math.abs(across),
+        y - (feature.y - 3),
+        feature.y + height - y
+      ));
     }
     return density;
   }
@@ -187,9 +192,11 @@
     for (let ring = 0; ring < 3; ring++) {
       const cy = feature.y + 12 * feature.scale + ring * 12 * feature.scale;
       const radial = Math.hypot(x - feature.x, z - feature.z);
-      if (Math.abs(y - cy) < 3.4 * feature.scale) {
-        density = Math.max(density, Math.min(14 * feature.scale - radial, radial - 8 * feature.scale));
-      }
+      density = Math.max(density, Math.min(
+        14 * feature.scale - radial,
+        radial - 8 * feature.scale,
+        3.4 * feature.scale - Math.abs(y - cy)
+      ));
     }
     return density;
   }
