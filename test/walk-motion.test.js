@@ -114,6 +114,31 @@ test('walking still stops at a wall', () => {
   assert.ok(sample(position.x, position.y, position.z) < 0.2);
 });
 
+test('walking into a wall does not snap backward', () => {
+  const sample = wall();
+  let position = { x: -6, y: 1.5, z: 0 };
+  let grounded = true;
+  let maxBack = 0;
+  for (let i = 0; i < 90; i++) {
+    const before = position.x;
+    const result = walk.move({
+      start: position,
+      wish: { x: 4 / 60, z: 0 },
+      verticalVelocity: 0,
+      seconds: 1 / 60,
+      grounded,
+      sample,
+      radius: 1.5
+    });
+    position = result.position;
+    grounded = result.grounded;
+    maxBack = Math.max(maxBack, before - position.x);
+  }
+  assert.ok(maxBack < 0.08, `walk snapped back ${maxBack.toFixed(3)} m`);
+  assert.ok(position.x <= -2.5, `walker closed to ${position.x.toFixed(3)} m from the wall`);
+  assert.equal(grounded, true);
+});
+
 test('a jump leaves the ground and can land again', () => {
   const sample = floor();
   let position = { x: 0, y: 1.5, z: 0 };

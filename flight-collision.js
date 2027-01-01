@@ -47,6 +47,11 @@
     let clearance = density + radius * center.length / (2 * epsilon);
     let point = position;
     let hitProbe = null;
+    const margin = options.verticalMargin || 0;
+    const normalLimit = options.verticalNormalY === undefined ? VERTICAL_WALL_NORMAL_Y : options.verticalNormalY;
+    let steepClearance = -Infinity;
+    let steepProbe = null;
+    let steepPoint = null;
     for (let index = 0; index < SPHERE_PROBES.length; index++) {
       const probe = SPHERE_PROBES[index];
       const candidate = {
@@ -59,6 +64,17 @@
         clearance = value;
         point = candidate;
         hitProbe = probe;
+      }
+      // A floor can be the closest contact while a steep face is already
+      // inside the wall buffer. A sideways probe only counts when the field
+      // there is actually a steep face, not merely open floor beside the camera.
+      if (margin > 0 && value > density + 0.02 && value > steepClearance) {
+        const probeField = gradientAt(sample, candidate, epsilon);
+        if (probeField.length > 0.00001 && Math.abs(probeField.y / probeField.length) < normalLimit) {
+          steepClearance = value;
+          steepProbe = probe;
+          steepPoint = candidate;
+        }
       }
     }
     const field = point === position ? center : gradientAt(sample, point, epsilon);
@@ -78,10 +94,28 @@
     } else {
       hit = { clearance, normal: { x: -field.x / field.length, y: -field.y / field.length, z: -field.z / field.length }, gradient };
     }
-    const margin = options.verticalMargin || 0;
-    const normalLimit = options.verticalNormalY === undefined ? VERTICAL_WALL_NORMAL_Y : options.verticalNormalY;
-    if (margin > 0 && hit.normal && Math.abs(hit.normal.y) < normalLimit) {
-      hit.clearance += margin * Math.max(hit.gradient, 0.5);
+    if (margin > 0) {
+      let steep = null;
+      if (hit.normal && Math.abs(hit.normal.y) < normalLimit) steep = hit;
+      if (steepProbe) {
+        const steepField = gradientAt(sample, steepPoint, epsilon);
+        const steepGradient = Math.min(Math.max(steepField.length / (2 * epsilon), 0.5), 3);
+        const length = Math.hypot(steepProbe[0], steepProbe[1], steepProbe[2]) || 1;
+        const probeSteep = {
+          clearance: steepClearance,
+          normal: { x: -steepProbe[0] / length, y: -steepProbe[1] / length, z: -steepProbe[2] / length },
+          gradient: steepGradient
+        };
+        if (!steep || probeSteep.clearance + margin * probeSteep.gradient > steep.clearance + margin * Math.max(steep.gradient, 0.5)) {
+          steep = probeSteep;
+        }
+      }
+      if (steep) {
+        const buffered = steep.clearance + margin * Math.max(steep.gradient, 0.5);
+        if (buffered > hit.clearance) {
+          hit = { clearance: buffered, normal: steep.normal, gradient: steep.gradient };
+        }
+      }
     }
     return hit;
   }
@@ -91,34 +125,61 @@
     const maxStep = options.maxStep || 0.75;
     const proximity = options.proximity || 12;
     const skin = 0.01;
+    const margin = options.verticalMargin === undefined ? VERTICAL_WALL_MARGIN : options.verticalMargin;
     const contactOptions = {
-      verticalMargin: options.verticalMargin === undefined ? VERTICAL_WALL_MARGIN : options.verticalMargin,
+      verticalMargin: margin,
       verticalNormalY: options.verticalNormalY
     };
     const position = { x: start.x, y: start.y, z: start.z };
     const steps = Math.max(1, Math.ceil(Math.hypot(displacement.x, displacement.y, displacement.z) / maxStep));
     const step = { x: displacement.x / steps, y: displacement.y / steps, z: displacement.z / steps };
     let collided = false;
-    const pushOut = () => {
-      let current = contact(sample, position, radius, proximity, contactOptions);
+    // The steep-wall margin is a stopping distance. Only real solid overlap is
+    // pushed out, so a pose that is merely inside the buffer is not yanked back.
+    const solidContact = (point) => contact(sample, point, radius, proximity);
+    const bufferContact = (point, solid) => {
+      if (margin <= 0) return solid || solidContact(point);
+      const base = solid || solidContact(point);
+      // Far-field free flight has no contact normal, so the wall buffer cannot apply.
+      if (!base.normal && base.clearance < -proximity) return base;
+      return contact(sample, point, radius, proximity, contactOptions);
+    };
+    let recoveredSolid = false;
+    const pushAlong = (readContact) => {
+      let current = readContact(position);
       for (let attempt = 0; current.clearance > 0 && current.normal && attempt < 6; attempt++) {
         const push = Math.min(4, current.clearance / Math.max(current.gradient, 0.5) + skin);
         position.x += current.normal.x * push;
         position.y += current.normal.y * push;
         position.z += current.normal.z * push;
-        current = contact(sample, position, radius, proximity, contactOptions);
+        current = readContact(position);
         collided = true;
       }
       return current;
     };
-    let current = pushOut();
+    const pushOutSolid = () => {
+      let sawSolid = false;
+      const current = pushAlong((point) => {
+        const hit = solidContact(point);
+        if (hit.clearance > 0) sawSolid = true;
+        return hit;
+      });
+      if (sawSolid) recoveredSolid = true;
+      // Restore the visible-wall gap only after a real solid overlap. A pose
+      // that is merely inside the buffer is left in place.
+      if (recoveredSolid && margin > 0) return pushAlong((point) => bufferContact(point));
+      return current;
+    };
+    let current = pushOutSolid();
     if (current.clearance > 0) return { position, collided: true };
 
     for (let index = 0; index < steps; index++) {
       let remaining = { ...step };
       for (let attempt = 0; attempt < 3; attempt++) {
         const target = { x: position.x + remaining.x, y: position.y + remaining.y, z: position.z + remaining.z };
-        const next = contact(sample, target, radius, proximity, contactOptions);
+        const solid = solidContact(target);
+        const bufferedOnly = solid.clearance <= 0;
+        const next = bufferedOnly ? bufferContact(target, solid) : solid;
         if (next.clearance <= 0) { Object.assign(position, target); break; }
         collided = true;
         if (!next.normal) break;
@@ -127,14 +188,23 @@
         for (let iteration = 0; iteration < 6; iteration++) {
           const middle = (low + high) / 2;
           const probe = { x: position.x + remaining.x * middle, y: position.y + remaining.y * middle, z: position.z + remaining.z * middle };
-          const centerDensity = sample(probe.x, probe.y, probe.z);
-          const edgeDensity = sample(probe.x - next.normal.x * radius, probe.y - next.normal.y * radius, probe.z - next.normal.z * radius);
-          if (Math.max(edgeDensity, centerDensity + radius * next.gradient) <= 0) low = middle;
-          else high = middle;
+          if (bufferedOnly) {
+            if (bufferContact(probe).clearance <= 0) low = middle;
+            else high = middle;
+          } else {
+            const centerDensity = sample(probe.x, probe.y, probe.z);
+            const edgeDensity = sample(probe.x - next.normal.x * radius, probe.y - next.normal.y * radius, probe.z - next.normal.z * radius);
+            if (Math.max(edgeDensity, centerDensity + radius * next.gradient) <= 0) low = middle;
+            else high = middle;
+          }
         }
-        position.x += remaining.x * low + next.normal.x * skin;
-        position.y += remaining.y * low + next.normal.y * skin;
-        position.z += remaining.z * low + next.normal.z * skin;
+        // A pose already inside the buffer stays put instead of taking an
+        // outward skin step on every blocked frame.
+        const alreadyBuffered = bufferedOnly && bufferContact(position).clearance > 0;
+        const outward = alreadyBuffered ? 0 : skin;
+        position.x += remaining.x * low + next.normal.x * outward;
+        position.y += remaining.y * low + next.normal.y * outward;
+        position.z += remaining.z * low + next.normal.z * outward;
         const left = 1 - low;
         const dot = remaining.x * next.normal.x + remaining.y * next.normal.y + remaining.z * next.normal.z;
         const inward = Math.min(0, dot);
@@ -146,7 +216,7 @@
         if (Math.hypot(remaining.x, remaining.y, remaining.z) < 0.0001) break;
       }
     }
-    if (collided) pushOut();
+    if (collided || recoveredSolid) pushOutSolid();
     return { position, collided };
   }
 
