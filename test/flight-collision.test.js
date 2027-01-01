@@ -55,3 +55,66 @@ test('allows passage through an open cave entrance', () => {
   assert.ok(result.position.y < entrance.y - 90);
   assert.ok(baseDensity(result.position.x, result.position.y, result.position.z) < 0);
 });
+
+test('a wall buffer does not yank the camera backward', () => {
+  const sample = (x) => x;
+  const radius = 1.5;
+  const held = move({ x: -2.4, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, sample, { radius });
+  assert.ok(Math.abs(held.position.x + 2.4) < 0.02, `buffer hold moved to ${held.position.x}`);
+
+  for (const direction of [{ x: 1, z: 0 }, { x: 0.7, z: 0.7 }]) {
+    let position = { x: -6, y: 0, z: 0 };
+    let maxBack = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = { ...position };
+      const result = move(position, { x: direction.x * 4 / 60, y: 0, z: direction.z * 4 / 60 }, sample, { radius });
+      position = result.position;
+      const along = (position.x - before.x) * direction.x + (position.z - before.z) * direction.z;
+      maxBack = Math.max(maxBack, -along);
+    }
+    assert.ok(maxBack < 0.03, `backward step ${maxBack.toFixed(3)} m toward the wall`);
+    assert.ok(position.x <= -2.5, `camera closed to ${position.x.toFixed(3)} m from the wall plane`);
+    assert.ok(sample(position.x) < 0, 'camera entered the wall');
+  }
+});
+
+test('a camera inside the wall buffer can retreat and slide', () => {
+  const sample = (x) => x;
+  const radius = 1.5;
+  const start = { x: -2.4, y: 0, z: 0 };
+
+  const approach = move(start, { x: 0.07, y: 0, z: 0 }, sample, { radius });
+  assert.ok(approach.position.x <= start.x + 0.001, `approach entered deeper to ${approach.position.x}`);
+
+  const retreat = move(start, { x: -0.07, y: 0, z: 0 }, sample, { radius });
+  assert.ok(retreat.position.x < start.x - 0.06, `retreat stayed at ${retreat.position.x}`);
+  assert.ok(sample(retreat.position.x) < 0);
+
+  const tangent = move(start, { x: 0, y: 0, z: 0.07 }, sample, { radius });
+  assert.ok(Math.abs(tangent.position.x - start.x) < 0.002, `tangent drifted to x ${tangent.position.x}`);
+  assert.ok(tangent.position.z > 0.06, `tangent stayed at z ${tangent.position.z}`);
+
+  let position = { ...start };
+  for (let i = 0; i < 8; i++) {
+    position = move(position, { x: -0.07, y: 0, z: 0 }, sample, { radius }).position;
+  }
+  assert.ok(position.x < start.x - 0.5, `repeated retreat only reached ${position.x}`);
+
+  position = { ...start };
+  for (let i = 0; i < 8; i++) {
+    position = move(position, { x: 0, y: 0, z: 0.07 }, sample, { radius }).position;
+  }
+  assert.ok(position.z > 0.5, `repeated slide only reached ${position.z}`);
+  assert.ok(position.x <= start.x + 0.002, `repeated slide closed to ${position.x}`);
+});
+
+test('repeated glancing slides do not creep through the wall buffer', () => {
+  const sample = (x) => x;
+  let position = { x: -3.349, y: 0, z: 0 };
+  for (let i = 0; i < 1000; i++) {
+    position = move(position, { x: 0.0019, y: 0, z: 0.065 }, sample, { radius: 1.5 }).position;
+  }
+  assert.ok(position.x <= -3.34, `glancing slide closed to ${position.x}`);
+  assert.ok(position.z > 60, `glancing slide stalled at z ${position.z}`);
+  assert.ok(sample(position.x) < -1.5, 'camera entered the wall');
+});

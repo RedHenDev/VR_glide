@@ -414,6 +414,62 @@ test('slow flight into a steep visible wall keeps the camera about one metre out
   }
 });
 
+test('slow flight toward a steep wall does not jolt backward', () => {
+  applyLiveLandscape();
+  try {
+    setSeed(0);
+    applyConfig({ biomePreview: -1 });
+    const field = createField();
+    const sample = (x, y, z) => field.sample(x, y, z);
+    const approaches = [
+      {
+        start: { x: -168, y: surfaceHeight(-168, -186) + 2, z: -182 },
+        direction: { x: 0, z: -1 }
+      },
+      {
+        start: { x: -168, y: surfaceHeight(-168, -186) + 2, z: -182 },
+        direction: { x: 0.62, z: -0.78 }
+      },
+      {
+        // Known #72 slide approach. Frame 0 may still recover a real overlap,
+        // so the jolt limit applies after that recovery.
+        start: { x: -209.6, y: 71.38109779587525, z: -216 },
+        direction: { x: 1, z: 0 },
+        ignoreFirst: true
+      }
+    ];
+    for (const approach of approaches) {
+      let position = { ...approach.start };
+      let maxBack = 0;
+      let minGap = Infinity;
+      let collided = false;
+      const length = Math.hypot(approach.direction.x, approach.direction.z) || 1;
+      const direction = { x: approach.direction.x / length, z: approach.direction.z / length };
+      for (let i = 0; i < 220; i++) {
+        const before = { ...position };
+        const result = move(position, {
+          x: direction.x * 4 / 60,
+          y: 0,
+          z: direction.z * 4 / 60
+        }, sample, { radius: RADIUS });
+        position = result.position;
+        const along = (position.x - before.x) * direction.x + (position.z - before.z) * direction.z;
+        if (!approach.ignoreFirst || i > 0) maxBack = Math.max(maxBack, -along);
+        if (!result.collided) continue;
+        collided = true;
+        const gap = steepMeshGap(position);
+        if (gap < minGap) minGap = gap;
+      }
+      assert.equal(collided, true);
+      assert.ok(maxBack < 0.08, `wall approach jolted back ${maxBack.toFixed(3)} m`);
+      assert.ok(minGap >= 1, `camera stayed ${minGap.toFixed(3)} m from the visible steep wall`);
+      assert.ok(sample(position.x, position.y, position.z) < 0.05, 'camera entered rock');
+    }
+  } finally {
+    restoreDefaults();
+  }
+});
+
 test('opening wilds spawn still collides with the ground and keeps caves', () => {
   applyLiveLandscape();
   try {
