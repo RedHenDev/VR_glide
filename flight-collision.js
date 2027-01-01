@@ -199,10 +199,17 @@
         const here = bufferedOnly ? readContact(position) : null;
         const hereDepth = here ? bufferDepthMetres(here) : 0;
         const targetDepth = bufferDepthMetres(next);
+        const normal = (here && here.normal) || next.normal;
+        // Normal points out of the wall, so a negative dot is motion into it.
+        // Reject that inward part before any depth slack. A 2 mm allowance
+        // would otherwise accumulate across repeated glancing frames.
+        const inwardMotion = normal
+          ? remaining.x * normal.x + remaining.y * normal.y + remaining.z * normal.z
+          : 0;
         // Already inside the buffer, a physically clear step may leave or slide
         // as long as it does not move deeper. Requiring the whole step to exit
         // the buffer traps ordinary retreat and tangent motion.
-        if (bufferedOnly && hereDepth > 0 && targetDepth <= hereDepth + 0.002) {
+        if (bufferedOnly && hereDepth > 0 && inwardMotion >= -1e-6 && targetDepth <= hereDepth + 1e-6) {
           Object.assign(position, target);
           break;
         }

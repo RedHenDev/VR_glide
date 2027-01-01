@@ -107,3 +107,14 @@ test('a camera inside the wall buffer can retreat and slide', () => {
   assert.ok(position.z > 0.5, `repeated slide only reached ${position.z}`);
   assert.ok(position.x <= start.x + 0.002, `repeated slide closed to ${position.x}`);
 });
+
+test('repeated glancing slides do not creep through the wall buffer', () => {
+  const sample = (x) => x;
+  let position = { x: -3.349, y: 0, z: 0 };
+  for (let i = 0; i < 1000; i++) {
+    position = move(position, { x: 0.0019, y: 0, z: 0.065 }, sample, { radius: 1.5 }).position;
+  }
+  assert.ok(position.x <= -3.34, `glancing slide closed to ${position.x}`);
+  assert.ok(position.z > 60, `glancing slide stalled at z ${position.z}`);
+  assert.ok(sample(position.x) < -1.5, 'camera entered the wall');
+});
