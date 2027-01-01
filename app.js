@@ -2432,13 +2432,16 @@ function paintCompanionBubble(speech) {
   const text = document.querySelector('#companion-bubble-text');
   const vrBubble = document.querySelector('#vr-companion-bubble');
   const vrQuote = document.querySelector('#vr-companion-quote');
+  const vrOutline = document.querySelector('#vr-companion-quote-outline');
   const vrSource = document.querySelector('#vr-companion-source');
   if (!speech) {
     if (html) html.hidden = true;
     if (vrBubble) vrBubble.setAttribute('visible', false);
+    if (vrOutline) vrOutline.setAttribute('visible', false);
     return;
   }
   const own = speech.kind === 'own';
+  const quoteWidth = own ? 1.98 : 1.85;
   if (html && source && text) {
     html.hidden = Boolean(scene.is('vr-mode'));
     html.classList.toggle('own', own);
@@ -2449,6 +2452,14 @@ function paintCompanionBubble(speech) {
   if (vrQuote) {
     vrQuote.setAttribute('value', speech.text);
     vrQuote.setAttribute('color', own ? '#e0b000' : '#173b38');
+    vrQuote.setAttribute('width', quoteWidth);
+  }
+  if (vrOutline) {
+    vrOutline.setAttribute('visible', own);
+    vrOutline.querySelectorAll('a-text').forEach((stroke) => {
+      stroke.setAttribute('value', own ? speech.text : '');
+      stroke.setAttribute('width', quoteWidth);
+    });
   }
   if (vrSource) vrSource.setAttribute('value', (speech.source || '').toUpperCase());
 }
